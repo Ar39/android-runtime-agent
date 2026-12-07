@@ -1,10 +1,10 @@
-# Android Runtime Agent — Phase 2
+# Android Runtime Agent — Phase 3A
 
-Hermes Agent + local Python 3.12 Runtime Engine for **authorized runtime reconnaissance and governed dynamic testing of an explicitly selected, running Android app**.
+Hermes Agent + local Python 3.12 Runtime Engine for **authorized runtime reconnaissance and governed dynamic security testing of an explicitly selected, running Android app**.
 
-Phase 1 provides device/process discovery, Frida environment checks, connection-only Runtime Sessions, structured Observations, and safe lifecycle management. Phase 2 adds Runtime Task Contracts, a local Task Execution Engine, and governed dynamic Frida JavaScript execution with syntax/policy/target validation, monitoring, stop handling, and auditable Evidence. It is not an APK static scanner and does not turn LLM analysis into automatic vulnerability verdicts.
+Phase 1 provides device/process discovery, Frida environment checks, connection-only Runtime Sessions, structured Observations, and safe lifecycle management. Phase 2 adds Runtime Task Contracts, a local Task Execution Engine, and governed dynamic Frida JavaScript execution. Phase 3A adds evidence-linked WebView runtime security testing: discovery, configuration, JavaScript Bridge, navigation, SSL handling, file URL analysis, and structured Findings. It is not an APK static scanner and does not turn LLM analysis or configuration presence into automatic vulnerability verdicts.
 
-**Verification:** Phase 1 evidence is retained in [Phase 1 delivery report](docs/phase1_report.md). Current Phase 2 architecture and verification are documented in [Phase 2 guide](docs/phase2.md) and [Phase 2 delivery report](docs/phase2_report.md). Frida Server version can remain `null` when the Python API does not expose it, and device/app-specific behavior can vary.
+**Verification:** Phase 1 evidence is retained in [Phase 1 delivery report](docs/phase1_report.md). Phase 2 architecture is documented in [Phase 2 guide](docs/phase2.md). WebView architecture and verification are documented in [Phase 3A guide](docs/phase3a_webview.md) and [Phase 3A delivery report](docs/phase3a_report.md). Frida Server version can remain `null` when the Python API does not expose it, and device/app-specific behavior can vary.
 
 ## Architecture
 
@@ -13,7 +13,7 @@ User
   │
   ▼
 Hermes Agent v0.23+
-  │  native Plugin: sixteen governed JSON tools + namespaced Skill
+  │  native Plugin: eighteen governed JSON tools + two namespaced Skills
   │  loopback HTTP only; no ADB/Frida MCP server
   ▼
 FastAPI on 127.0.0.1:8765
@@ -22,6 +22,8 @@ FastAPI on 127.0.0.1:8765
   │   └── Script Governance ─ syntax/policy/target validation, Frida 17 Bridge composition
   │       ├── Script Executor / Monitor ─ load, messages, timeout, stop/unload state
   │       └── Evidence Collector ─ original/executed source, messages, observations
+  ├── WebView Test Runner ─ scoped planning, Task/Observation collection, Finding validation
+  │   └── WebView Script Generator ─ discovery/config/bridge/navigation/SSL/file URL segments
   ├── Device Manager ─── ADB Adapter ─── explicit `adb -s SERIAL` read-only operations
   │                  └── Frida Adapter ── Session and governed Script lifecycle APIs
   ├── Runtime Inspector
@@ -189,6 +191,39 @@ Contracts:
 
 See [Phase 2 architecture and examples](docs/phase2.md) for Task types, Script Governance, Native Hook API, and Evidence details.
 
+## Phase 3A WebView Security Testing
+
+After attaching an authorized Session, pass its exact target and start-time identity:
+
+```text
+android_webview_security_test(
+  device_serial=serial,
+  session_id=session_id,
+  package_name=package_name,
+  process_name=process_name,
+  pid=pid,
+  process_identity=process_identity,
+  test_scope=["DISCOVERY", "CONFIGURATION", "JAVASCRIPT_BRIDGE"],
+  test_constraints={
+    "observe_only": True,
+    "allow_network": False,
+    "allow_file_reads": False,
+    "max_script_timeout": 30
+  },
+  custom_scripts=[]
+)
+```
+
+Use `android_get_webview_test_report(test_run_id)` to retrieve the persisted report and `android_get_script_evidence(execution_id)` for exact Task/Script evidence. Load the WebView Skill with `skill_view("android-runtime:android-webview-security-testing")`.
+
+WebView Contracts:
+
+- `contracts/webview_test_input.schema.json`
+- `contracts/webview_finding.schema.json`
+- `contracts/webview_test_report.schema.json`
+
+A controlled runtime fixture may be used for Live testing, but it is not evidence of natural host behavior or a host vulnerability. See [Phase 3A architecture](docs/phase3a_webview.md).
+
 ## Tests
 
 ```bash
@@ -225,6 +260,8 @@ Default state: `.runtime/sessions.json`, relative to the project working directo
 - [Runtime API reference](docs/api.md)
 - [Hermes integration](docs/hermes_integration.md)
 - [Testing and live evidence](docs/testing.md)
+- [Phase 3A WebView architecture and governance](docs/phase3a_webview.md)
+- [Phase 3A WebView delivery report](docs/phase3a_report.md)
 - [Phase 2 architecture, governance, and examples](docs/phase2.md)
 - [Phase 2 delivery report](docs/phase2_report.md)
 - [Phase 1 delivery report](docs/phase1_report.md)
@@ -237,6 +274,7 @@ Default state: `.runtime/sessions.json`, relative to the project working directo
 - Live verification in this delivery used one Pixel 4 XL with Android 13. The documented Pixel 6 Pro / Android 12 AVD was not simultaneously available.
 - Frida 17 no longer exposes a built-in `Java` global to custom agents. This project composes the official Bridge shipped by `frida-tools`; its version/hash and the composed execution-source hash are preserved in Evidence.
 - Static policy checks cannot constrain all process-external side effects. Frida JavaScript is not sandboxed, and CPU/memory isolation is not guaranteed. Prohibited operations are blocked conservatively, not proven impossible by obfuscation or semantic equivalence.
-- A loaded Native Hook without a matching runtime invocation is `NOT RUN`/`BLOCKED`, not a Native PASS.
+- A loaded Native Hook without a matching runtime invocation is `NOT RUN`/`BLOCKED`, not a Native PASS. Likewise, WebView registration is not a vulnerability, and an empty reflection-derived exposed-method list is not proof of a callable Bridge method.
+- Controlled WebView fixtures prove the test harness only; they must not be reported as natural App behavior or host vulnerabilities.
 - Some apps can time out during Frida Attach or lack a usable Java runtime. These are environment/process-specific errors and are not automatically labeled anti-debugging or successful Hooks.
 - Third-party `TestClient` currently emits a deprecation warning about its httpx integration; tests pass, and real Uvicorn startup is separately covered.

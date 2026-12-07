@@ -1,0 +1,127 @@
+{
+  "$defs": {
+    "FindingConfidence": {
+      "enum": [
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+        "UNKNOWN"
+      ],
+      "title": "FindingConfidence",
+      "type": "string"
+    },
+    "FindingSeverity": {
+      "enum": [
+        "CRITICAL",
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+        "INFO"
+      ],
+      "title": "FindingSeverity",
+      "type": "string"
+    },
+    "FindingValidationStatus": {
+      "enum": [
+        "CONFIRMED",
+        "POTENTIAL",
+        "NOT_REPRODUCED",
+        "INCONCLUSIVE"
+      ],
+      "title": "FindingValidationStatus",
+      "type": "string"
+    }
+  },
+  "$id": "https://local.android-runtime/contracts/webview_finding.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "affected_component": {
+      "title": "Affected Component",
+      "type": "string"
+    },
+    "category": {
+      "title": "Category",
+      "type": "string"
+    },
+    "confidence": {
+      "$ref": "#/$defs/FindingConfidence"
+    },
+    "evidence_refs": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Evidence Refs",
+      "type": "array"
+    },
+    "finding_id": {
+      "pattern": "^FND_[a-f0-9]{24}$",
+      "title": "Finding Id",
+      "type": "string"
+    },
+    "impact": {
+      "title": "Impact",
+      "type": "string"
+    },
+    "limitations": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Limitations",
+      "type": "array"
+    },
+    "observation_refs": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Observation Refs",
+      "type": "array"
+    },
+    "package_name": {
+      "title": "Package Name",
+      "type": "string"
+    },
+    "process_name": {
+      "title": "Process Name",
+      "type": "string"
+    },
+    "remediation": {
+      "title": "Remediation",
+      "type": "string"
+    },
+    "root_cause": {
+      "title": "Root Cause",
+      "type": "string"
+    },
+    "severity": {
+      "$ref": "#/$defs/FindingSeverity"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "validation_status": {
+      "$ref": "#/$defs/FindingValidationStatus"
+    }
+  },
+  "required": [
+    "finding_id",
+    "title",
+    "category",
+    "severity",
+    "confidence",
+    "affected_component",
+    "package_name",
+    "process_name",
+    "evidence_refs",
+    "observation_refs",
+    "root_cause",
+    "impact",
+    "validation_status",
+    "remediation"
+  ],
+  "title": "WebViewFinding",
+  "type": "object"
+}

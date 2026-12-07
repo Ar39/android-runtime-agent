@@ -1,0 +1,169 @@
+from __future__ import annotations
+
+import uuid
+
+from android_runtime.tasks.models import TaskObservation
+from android_runtime.webview.analysis import FindingValidator
+from android_runtime.webview.models import FindingSeverity, FindingValidationStatus
+from tests.fakes.frida import make_session, make_target
+
+EXECUTION_ID = f"EXE_{uuid.uuid4().hex}"
+
+
+def obs(observation_type, payload=None, **target_updates):
+    target = make_target(make_session()).model_copy(update=target_updates)
+    return TaskObservation(
+        observation_type="FRIDA_MESSAGE",
+        source=f"frida://{EXECUTION_ID}",
+        target=target,
+        data={"message_type": "send", "payload": {"type": observation_type, **(payload or {})}},
+        confidence="RUNTIME_REPORTED",
+        evidence_ref=f"script://{EXECUTION_ID}/message/{uuid.uuid4().hex[:8]}",
+    )
+
+
+def instance(config=None, java_class="android.webkit.WebView", **target_updates):
+    return obs(
+        "webview_instance",
+        {
+            "instance_id": 42,
+            "java_class": java_class,
+            "activity_context_class": "com.example.app.MainActivity",
+            "current_url": "https://example.test",
+            "progress": 100,
+            "configuration": config or {},
+        },
+        **target_updates,
+    )
+
+
+def test_no_webview_is_normal_negative_result():
+    result = FindingValidator().analyze([])
+    assert result.findings == []
+    assert len(result.skipped_tests) == 1
+    assert result.skipped_tests[0].status == "NOT_RUN"
+    assert result.limitations
+
+
+def test_unavailable_configuration_is_limitation_not_vulnerability():
+    result = FindingValidator().analyze([instance({
+        "javascript_enabled": {"status": "UNAVAILABLE", "error": "getter failed"},
+        "allow_file_access": {"status": "UNAVAILABLE", "error": "hidden API"},
+    })])
+    assert all(item.severity == FindingSeverity.INFO for item in result.findings)
+    assert len(result.limitations) == 2
+    assert "getter failed" in result.limitations[0]
+
+
+def test_unavailable_interface_enumeration_is_explicit_limitation():
+    result = FindingValidator().analyze([
+        obs("javascript_interfaces_unavailable", {"error": "TypeError: not a function"})
+    ])
+    assert result.limitations[0] == "Existing JavaScript interfaces could not be enumerated: TypeError: not a function"
+    assert len(result.limitations) == 2
+
+
+def test_javascript_enabled_is_info_not_vulnerability():
+    result = FindingValidator().analyze([instance({
+        "javascript_enabled": {"status": "CONFIRMED", "value": True}
+    })])
+    finding = next(item for item in result.findings if item.category == "WEBVIEW_CONFIGURATION")
+    assert finding.severity == FindingSeverity.INFO
+    assert finding.validation_status == FindingValidationStatus.CONFIRMED
+
+
+def test_bridge_registration_is_not_automatically_vulnerability():
+    result = FindingValidator().analyze([obs(
+        "javascript_interface_registered",
+        {"interface_name": "safe", "java_class": "com.example.SafeBridge", "exposed_methods": [{"name": "toString", "parameter_count": 0}]},
+    )])
+    bridge = next(item for item in result.findings if item.category == "JAVASCRIPT_BRIDGE")
+    assert bridge.severity == FindingSeverity.INFO
+    assert bridge.validation_status == FindingValidationStatus.CONFIRMED
+    assert all(item.severity not in {FindingSeverity.HIGH, FindingSeverity.MEDIUM} or item.category != "JAVASCRIPT_BRIDGE" for item in result.findings)
+
+
+def test_sensitive_bridge_method_is_potential_without_invocation():
+    result = FindingValidator().analyze([obs(
+        "javascript_interface_registered",
+        {"interface_name": "native", "java_class": "com.example.Bridge", "exposed_methods": [{"name": "readFile", "parameter_count": 1}]},
+    )])
+    finding = next(item for item in result.findings if item.title.startswith("Potentially sensitive"))
+    assert finding.validation_status == FindingValidationStatus.POTENTIAL
+    assert finding.severity == FindingSeverity.MEDIUM
+
+
+def test_untrusted_sensitive_bridge_invocation_is_confirmed_with_evidence():
+    result = FindingValidator().analyze([obs(
+        "javascript_bridge_call",
+        {"java_class": "com.example.Bridge", "method_name": "readFile", "url": "http://example.test", "call_observed": True},
+    )])
+    finding = result.findings[0]
+    assert finding.severity == FindingSeverity.HIGH
+    assert finding.validation_status == FindingValidationStatus.CONFIRMED
+    assert finding.evidence_refs and finding.observation_refs
+
+
+def test_http_load_request_and_completion_are_different_evidence_levels():
+    requested = FindingValidator().analyze([obs("webview_url_load", {"url": "http://example.test"})]).findings[0]
+    assert requested.validation_status == FindingValidationStatus.POTENTIAL
+    completed = FindingValidator().analyze([obs(
+        "webview_navigation_callback", {"callback": "onPageFinished", "url": "http://example.test"}
+    )]).findings[0]
+    assert completed.validation_status == FindingValidationStatus.CONFIRMED
+    assert completed.severity == FindingSeverity.LOW
+
+
+def test_ssl_callback_proceed_and_cancel_are_distinct():
+    callback_only = FindingValidator().analyze([obs("ssl_error_callback", {"url": "https://example.test"})]).findings[0]
+    assert callback_only.validation_status == FindingValidationStatus.INCONCLUSIVE
+    proceed = FindingValidator().analyze([obs("ssl_handler_proceed", {"unconditional": True})]).findings[0]
+    assert proceed.severity == FindingSeverity.HIGH
+    assert proceed.validation_status == FindingValidationStatus.CONFIRMED
+    cancel = FindingValidator().analyze([obs("ssl_handler_cancel", {})]).findings[0]
+    assert cancel.severity == FindingSeverity.INFO
+
+
+def test_file_access_config_and_actual_file_load_change_validation():
+    config = {
+        "allow_universal_access_from_file_urls": {"status": "CONFIRMED", "value": True}
+    }
+    potential = next(
+        item for item in FindingValidator().analyze([instance(config)]).findings
+        if item.category == "WEBVIEW_FILE_ACCESS"
+    )
+    assert potential.validation_status == FindingValidationStatus.POTENTIAL
+    confirmed = next(
+        item for item in FindingValidator().analyze([
+            instance(config),
+            obs("webview_file_url_load", {"url": "file:///android_asset/test.html"}),
+        ]).findings
+        if item.title == "Universal access from file URLs is enabled"
+    )
+    assert confirmed.validation_status == FindingValidationStatus.CONFIRMED
+    assert confirmed.severity == FindingSeverity.HIGH
+
+
+def test_suspicious_url_scheme_is_potential_not_confirmed():
+    result = FindingValidator().analyze([obs("webview_url_load", {"url": "intent://example.test"})])
+    finding = next(item for item in result.findings if item.category == "WEBVIEW_NAVIGATION")
+    assert finding.validation_status == FindingValidationStatus.POTENTIAL
+    assert finding.severity == FindingSeverity.MEDIUM
+
+
+def test_multiple_instances_are_inventory_not_vulnerability():
+    result = FindingValidator().analyze([
+        instance(java_class="android.webkit.WebView"),
+        instance(java_class="com.example.CustomWebView", process_name="com.example.app:remote"),
+    ])
+    assert all(item.severity == FindingSeverity.INFO for item in result.findings)
+    assert result.findings[0].validation_status == FindingValidationStatus.CONFIRMED
+
+
+def test_duplicate_observations_do_not_create_duplicate_findings():
+    observations = [obs("webview_url_load", {"url": "http://example.test"})]
+    once = FindingValidator().analyze(observations).findings
+    repeated = FindingValidator().analyze(observations * 2).findings
+    assert len(repeated) == len(once)
+    for finding in repeated:
+        assert finding.evidence_refs and finding.observation_refs

@@ -19,6 +19,7 @@ _PACKAGE_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+$
 _SESSION_RE = re.compile(r"^SES_[a-f0-9]{32}$")
 _TASK_RE = re.compile(r"^TASK_[a-f0-9]{32}$")
 _EXECUTION_RE = re.compile(r"^EXE_[a-f0-9]{32}$")
+_WEBVIEW_RUN_RE = re.compile(r"^WVR_[a-f0-9]{32}$")
 _SECRET_RE = re.compile(r"(?i)(token|password|secret|api[_-]?key|authorization)(\s*[:=]\s*)([^\s,;]+)")
 
 
@@ -526,6 +527,118 @@ def android_get_script_evidence(args: dict, **kwargs: Any) -> str:
     return _json_result(action)
 
 
+def _webview_custom_script(value: Any) -> dict[str, Any]:
+    allowed = {"script_id", "script_version", "source", "purpose", "capabilities", "expected_observations", "timeout", "metadata"}
+    _validate_keys(value, allowed, {"source", "purpose", "capabilities", "script_version"})
+    source = value.get("source")
+    purpose = value.get("purpose")
+    capabilities = value.get("capabilities")
+    version = value.get("script_version")
+    expected = value.get("expected_observations", [])
+    metadata = value.get("metadata", {})
+    known = {"JAVA_HOOK", "NATIVE_HOOK", "METHOD_TRACE", "ARGUMENT_INSPECTION", "RETURN_VALUE_INSPECTION", "STACK_TRACE", "MEMORY_INSPECTION"}
+    if not isinstance(source, str) or not source.strip() or len(source) > 131_072:
+        raise ToolFailure("INVALID_TOOL_ARGUMENTS", "custom script source must be non-empty and at most 128 KiB")
+    if not isinstance(purpose, str) or not purpose.strip() or len(purpose) > 500:
+        raise ToolFailure("INVALID_TOOL_ARGUMENTS", "custom script purpose is invalid")
+    if isinstance(version, bool) or not isinstance(version, int) or not 1 <= version <= 1_000_000:
+        raise ToolFailure("INVALID_TOOL_ARGUMENTS", "custom script_version is invalid")
+    if not isinstance(capabilities, list) or not capabilities or len(set(capabilities)) != len(capabilities) or any(item not in known for item in capabilities):
+        raise ToolFailure("INVALID_TOOL_ARGUMENTS", "custom script capabilities are invalid")
+    if not isinstance(expected, list) or any(not isinstance(item, str) or not item.strip() or len(item) > 200 for item in expected):
+        raise ToolFailure("INVALID_TOOL_ARGUMENTS", "custom expected_observations are invalid")
+    if not isinstance(metadata, dict):
+        raise ToolFailure("INVALID_TOOL_ARGUMENTS", "custom script metadata must be an object")
+    result = {
+        "source": source,
+        "purpose": purpose,
+        "capabilities": capabilities,
+        "script_version": version,
+        "expected_observations": expected,
+        "metadata": metadata,
+    }
+    if "script_id" in value:
+        script_id = value["script_id"]
+        if not isinstance(script_id, str) or not re.fullmatch(r"SCR_[a-f0-9]{32}", script_id):
+            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "custom script_id is invalid")
+        result["script_id"] = script_id
+    if "timeout" in value:
+        result["timeout"] = _timeout(value)
+    return result
+
+
+def _webview_input(args: dict[str, Any]) -> dict[str, Any]:
+    allowed = {"device_serial", "session_id", "package_name", "process_name", "pid", "process_identity", "test_scope", "test_constraints", "custom_scripts", "metadata"}
+    required = {"device_serial", "session_id", "package_name", "process_name", "pid", "process_identity", "test_scope", "test_constraints"}
+    _validate_keys(args, allowed, required)
+    package_name = args.get("package_name")
+    process_name = args.get("process_name")
+    pid = args.get("pid")
+    identity = args.get("process_identity")
+    scope = args.get("test_scope")
+    constraints = args.get("test_constraints")
+    metadata = args.get("metadata", {})
+    custom_scripts = args.get("custom_scripts", [])
+    if not isinstance(package_name, str) or not _PACKAGE_RE.fullmatch(package_name):
+        raise ToolFailure("INVALID_TOOL_ARGUMENTS", "package_name is invalid")
+    if not isinstance(process_name, str) or not process_name.strip() or len(process_name) > 255:
+        raise ToolFailure("INVALID_TOOL_ARGUMENTS", "process_name is invalid")
+    if isinstance(pid, bool) or not isinstance(pid, int) or not 1 <= pid <= 4_194_304:
+        raise ToolFailure("INVALID_TOOL_ARGUMENTS", "pid is invalid")
+    if not isinstance(identity, str) or not identity.strip() or len(identity) > 80:
+        raise ToolFailure("INVALID_TOOL_ARGUMENTS", "process_identity is invalid")
+    known_scopes = {"DISCOVERY", "CONFIGURATION", "JAVASCRIPT_BRIDGE", "NAVIGATION", "SSL", "FILE_ACCESS"}
+    if not isinstance(scope, list) or not scope or len(set(scope)) != len(scope) or any(item not in known_scopes for item in scope):
+        raise ToolFailure("INVALID_TOOL_ARGUMENTS", "test_scope contains an unknown or duplicate entry")
+    _validate_keys(constraints, {"observe_only", "allow_network", "allow_file_reads", "allow_runtime_fixture", "max_script_timeout", "max_findings"})
+    if constraints.get("observe_only", True) is not True:
+        raise ToolFailure("INVALID_TOOL_ARGUMENTS", "observe_only must remain true")
+    for key in ("allow_network", "allow_file_reads", "allow_runtime_fixture"):
+        if key in constraints and not isinstance(constraints[key], bool):
+            raise ToolFailure("INVALID_TOOL_ARGUMENTS", f"{key} must be boolean")
+    if "max_script_timeout" in constraints:
+        _timeout({"timeout": constraints["max_script_timeout"]})
+    if "max_findings" in constraints:
+        maximum = constraints["max_findings"]
+        if isinstance(maximum, bool) or not isinstance(maximum, int) or not 1 <= maximum <= 200:
+            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "max_findings must be between 1 and 200")
+    if not isinstance(custom_scripts, list) or len(custom_scripts) > 8:
+        raise ToolFailure("INVALID_TOOL_ARGUMENTS", "custom_scripts must be an array with at most 8 entries")
+    if not isinstance(metadata, dict):
+        raise ToolFailure("INVALID_TOOL_ARGUMENTS", "metadata must be an object")
+    return {
+        "device_serial": _serial(args),
+        "session_id": _session(args),
+        "package_name": package_name,
+        "process_name": process_name,
+        "pid": pid,
+        "process_identity": identity,
+        "test_scope": scope,
+        "test_constraints": constraints,
+        "custom_scripts": [_webview_custom_script(item) for item in custom_scripts],
+        "metadata": metadata,
+    }
+
+
+def android_webview_security_test(args: dict, **kwargs: Any) -> str:
+    def action() -> dict[str, Any]:
+        body = _webview_input(args)
+        return _get_client().request("POST", "/api/v1/webview/tests", body)
+
+    return _json_result(action)
+
+
+def android_get_webview_test_report(args: dict, **kwargs: Any) -> str:
+    def action() -> dict[str, Any]:
+        _validate_keys(args, {"test_run_id"}, {"test_run_id"})
+        test_run_id = args.get("test_run_id")
+        if not isinstance(test_run_id, str) or not _WEBVIEW_RUN_RE.fullmatch(test_run_id):
+            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "test_run_id has an invalid format")
+        return _get_client().request("GET", f"/api/v1/webview/tests/{_quoted(test_run_id)}")
+
+    return _json_result(action)
+
+
 HANDLERS = {
     "android_runtime_status": android_runtime_status,
     "android_list_devices": android_list_devices,
@@ -543,4 +656,6 @@ HANDLERS = {
     "android_get_script_execution": android_get_script_execution,
     "android_stop_script_execution": android_stop_script_execution,
     "android_get_script_evidence": android_get_script_evidence,
+    "android_webview_security_test": android_webview_security_test,
+    "android_get_webview_test_report": android_get_webview_test_report,
 }

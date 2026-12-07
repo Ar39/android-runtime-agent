@@ -1,0 +1,501 @@
+{
+  "$defs": {
+    "ExecutedWebViewTest": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence Ref"
+        },
+        "execution_id": {
+          "title": "Execution Id",
+          "type": "string"
+        },
+        "script_status": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScriptExecutionStatus"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "task_id": {
+          "title": "Task Id",
+          "type": "string"
+        },
+        "task_status": {
+          "$ref": "#/$defs/TaskStatus"
+        },
+        "test_name": {
+          "title": "Test Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "test_name",
+        "task_id",
+        "execution_id",
+        "task_status"
+      ],
+      "title": "ExecutedWebViewTest",
+      "type": "object"
+    },
+    "FindingConfidence": {
+      "enum": [
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+        "UNKNOWN"
+      ],
+      "title": "FindingConfidence",
+      "type": "string"
+    },
+    "FindingSeverity": {
+      "enum": [
+        "CRITICAL",
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+        "INFO"
+      ],
+      "title": "FindingSeverity",
+      "type": "string"
+    },
+    "FindingValidationStatus": {
+      "enum": [
+        "CONFIRMED",
+        "POTENTIAL",
+        "NOT_REPRODUCED",
+        "INCONCLUSIVE"
+      ],
+      "title": "FindingValidationStatus",
+      "type": "string"
+    },
+    "ScriptExecutionStatus": {
+      "enum": [
+        "SCRIPT_CREATED",
+        "SCRIPT_VALIDATING",
+        "SCRIPT_READY",
+        "SCRIPT_RUNNING",
+        "SCRIPT_STOP_REQUESTED",
+        "SCRIPT_STOPPED",
+        "SCRIPT_COMPLETED",
+        "SCRIPT_FAILED",
+        "SCRIPT_TIMED_OUT",
+        "SCRIPT_STOP_UNCONFIRMED"
+      ],
+      "title": "ScriptExecutionStatus",
+      "type": "string"
+    },
+    "SkippedWebViewTest": {
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "status": {
+          "default": "NOT_RUN",
+          "enum": [
+            "NOT_RUN",
+            "BLOCKED"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "test_name": {
+          "title": "Test Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "test_name",
+        "reason"
+      ],
+      "title": "SkippedWebViewTest",
+      "type": "object"
+    },
+    "TaskObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confidence"
+        },
+        "data": {
+          "additionalProperties": true,
+          "title": "Data",
+          "type": "object"
+        },
+        "evidence_ref": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence Ref"
+        },
+        "observation_id": {
+          "pattern": "^OBS_[a-f0-9]{32}$",
+          "title": "Observation Id",
+          "type": "string"
+        },
+        "observation_type": {
+          "pattern": "^[A-Z][A-Z0-9_]{1,80}$",
+          "title": "Observation Type",
+          "type": "string"
+        },
+        "source": {
+          "maxLength": 300,
+          "title": "Source",
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/$defs/TaskTarget"
+        },
+        "timestamp": {
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        }
+      },
+      "required": [
+        "observation_type",
+        "source",
+        "target",
+        "data"
+      ],
+      "title": "TaskObservation",
+      "type": "object"
+    },
+    "TaskStatus": {
+      "enum": [
+        "PENDING",
+        "VALIDATING",
+        "RUNNING",
+        "SUCCEEDED",
+        "FAILED",
+        "TIMED_OUT",
+        "CANCEL_REQUESTED",
+        "CANCELLED",
+        "STOP_UNCONFIRMED"
+      ],
+      "title": "TaskStatus",
+      "type": "string"
+    },
+    "TaskTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "device_serial": {
+          "title": "Device Serial",
+          "type": "string"
+        },
+        "package_name": {
+          "title": "Package Name",
+          "type": "string"
+        },
+        "pid": {
+          "title": "Pid",
+          "type": "integer"
+        },
+        "process_identity": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Process Identity"
+        },
+        "process_name": {
+          "title": "Process Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "device_serial",
+        "package_name",
+        "process_name",
+        "pid"
+      ],
+      "title": "TaskTarget",
+      "type": "object"
+    },
+    "WebViewExecutionSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "completed_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Completed At"
+        },
+        "failed": {
+          "minimum": 0,
+          "title": "Failed",
+          "type": "integer"
+        },
+        "findings_count": {
+          "minimum": 0,
+          "title": "Findings Count",
+          "type": "integer"
+        },
+        "skipped": {
+          "minimum": 0,
+          "title": "Skipped",
+          "type": "integer"
+        },
+        "started_at": {
+          "format": "date-time",
+          "title": "Started At",
+          "type": "string"
+        },
+        "succeeded": {
+          "minimum": 0,
+          "title": "Succeeded",
+          "type": "integer"
+        },
+        "total_tests": {
+          "minimum": 0,
+          "title": "Total Tests",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "total_tests",
+        "succeeded",
+        "failed",
+        "skipped",
+        "findings_count",
+        "started_at"
+      ],
+      "title": "WebViewExecutionSummary",
+      "type": "object"
+    },
+    "WebViewFinding": {
+      "additionalProperties": false,
+      "properties": {
+        "affected_component": {
+          "title": "Affected Component",
+          "type": "string"
+        },
+        "category": {
+          "title": "Category",
+          "type": "string"
+        },
+        "confidence": {
+          "$ref": "#/$defs/FindingConfidence"
+        },
+        "evidence_refs": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "finding_id": {
+          "pattern": "^FND_[a-f0-9]{24}$",
+          "title": "Finding Id",
+          "type": "string"
+        },
+        "impact": {
+          "title": "Impact",
+          "type": "string"
+        },
+        "limitations": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Limitations",
+          "type": "array"
+        },
+        "observation_refs": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Observation Refs",
+          "type": "array"
+        },
+        "package_name": {
+          "title": "Package Name",
+          "type": "string"
+        },
+        "process_name": {
+          "title": "Process Name",
+          "type": "string"
+        },
+        "remediation": {
+          "title": "Remediation",
+          "type": "string"
+        },
+        "root_cause": {
+          "title": "Root Cause",
+          "type": "string"
+        },
+        "severity": {
+          "$ref": "#/$defs/FindingSeverity"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "validation_status": {
+          "$ref": "#/$defs/FindingValidationStatus"
+        }
+      },
+      "required": [
+        "finding_id",
+        "title",
+        "category",
+        "severity",
+        "confidence",
+        "affected_component",
+        "package_name",
+        "process_name",
+        "evidence_refs",
+        "observation_refs",
+        "root_cause",
+        "impact",
+        "validation_status",
+        "remediation"
+      ],
+      "title": "WebViewFinding",
+      "type": "object"
+    },
+    "WebViewTestPlan": {
+      "additionalProperties": false,
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "planned_tests": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Planned Tests",
+          "type": "array"
+        },
+        "target": {
+          "$ref": "#/$defs/TaskTarget"
+        },
+        "test_run_id": {
+          "pattern": "^WVR_[a-f0-9]{32}$",
+          "title": "Test Run Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "test_run_id",
+        "target",
+        "planned_tests"
+      ],
+      "title": "WebViewTestPlan",
+      "type": "object"
+    }
+  },
+  "$id": "https://local.android-runtime/contracts/webview_test_report.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "evidence_refs": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Evidence Refs",
+      "type": "array"
+    },
+    "executed_tests": {
+      "items": {
+        "$ref": "#/$defs/ExecutedWebViewTest"
+      },
+      "title": "Executed Tests",
+      "type": "array"
+    },
+    "execution_summary": {
+      "$ref": "#/$defs/WebViewExecutionSummary"
+    },
+    "findings": {
+      "items": {
+        "$ref": "#/$defs/WebViewFinding"
+      },
+      "title": "Findings",
+      "type": "array"
+    },
+    "limitations": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Limitations",
+      "type": "array"
+    },
+    "observations": {
+      "items": {
+        "$ref": "#/$defs/TaskObservation"
+      },
+      "title": "Observations",
+      "type": "array"
+    },
+    "skipped_tests": {
+      "items": {
+        "$ref": "#/$defs/SkippedWebViewTest"
+      },
+      "title": "Skipped Tests",
+      "type": "array"
+    },
+    "test_plan": {
+      "$ref": "#/$defs/WebViewTestPlan"
+    }
+  },
+  "required": [
+    "test_plan",
+    "executed_tests",
+    "observations",
+    "findings",
+    "evidence_refs",
+    "skipped_tests",
+    "limitations",
+    "execution_summary"
+  ],
+  "title": "WebViewTestReport",
+  "type": "object"
+}

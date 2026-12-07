@@ -242,6 +242,70 @@ ANDROID_GET_SCRIPT_EVIDENCE = _schema(
     },
 )
 
+_WEBVIEW_CUSTOM_SCRIPT = {
+    "type": "object",
+    "properties": {
+        "script_id": {"type": "string", "pattern": "^SCR_[a-f0-9]{32}$"},
+        "script_version": {"type": "integer", "minimum": 1, "maximum": 1000000},
+        "source": {"type": "string", "minLength": 1, "maxLength": 131072},
+        "purpose": {"type": "string", "minLength": 1, "maxLength": 500},
+        "capabilities": _CAPABILITIES,
+        "expected_observations": {"type": "array", "maxItems": 32, "items": {"type": "string", "maxLength": 200}},
+        "timeout": _TIMEOUT,
+        "metadata": {"type": "object"},
+    },
+    "required": ["source", "purpose", "capabilities", "script_version"],
+    "additionalProperties": False,
+}
+
+ANDROID_WEBVIEW_SECURITY_TEST = _schema(
+    "android_webview_security_test",
+    "Run an authorized WebView runtime security test through the existing governed Runtime Task engine. Discover instances/configuration/bridges/navigation/SSL/file URLs, optionally execute complete custom Frida Scripts, and return evidence-linked Findings—not automatic vulnerability verdicts.",
+    {
+        "type": "object",
+        "properties": {
+            "device_serial": _SERIAL,
+            "session_id": _SESSION,
+            "package_name": _PACKAGE,
+            "process_name": {"type": "string", "minLength": 1, "maxLength": 255},
+            "pid": _PID,
+            "process_identity": {"type": "string", "minLength": 1, "maxLength": 80},
+            "test_scope": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": True,
+                "items": {"type": "string", "enum": ["DISCOVERY", "CONFIGURATION", "JAVASCRIPT_BRIDGE", "NAVIGATION", "SSL", "FILE_ACCESS"]},
+            },
+            "test_constraints": {
+                "type": "object",
+                "properties": {
+                    "observe_only": {"type": "boolean", "const": True},
+                    "allow_network": {"type": "boolean"},
+                    "allow_file_reads": {"type": "boolean"},
+                    "allow_runtime_fixture": {"type": "boolean"},
+                    "max_script_timeout": _TIMEOUT,
+                    "max_findings": {"type": "integer", "minimum": 1, "maximum": 200},
+                },
+                "additionalProperties": False,
+            },
+            "custom_scripts": {"type": "array", "maxItems": 8, "items": _WEBVIEW_CUSTOM_SCRIPT},
+            "metadata": {"type": "object"},
+        },
+        "required": ["device_serial", "session_id", "package_name", "process_name", "pid", "process_identity", "test_scope", "test_constraints"],
+        "additionalProperties": False,
+    },
+)
+ANDROID_GET_WEBVIEW_TEST_REPORT = _schema(
+    "android_get_webview_test_report",
+    "Get a persisted WebView test plan, execution summary, Observations, Findings, Evidence refs, skipped tests, and limitations by test_run_id.",
+    {
+        "type": "object",
+        "properties": {"test_run_id": {"type": "string", "pattern": "^WVR_[a-f0-9]{32}$"}},
+        "required": ["test_run_id"],
+        "additionalProperties": False,
+    },
+)
+
 TOOL_SCHEMAS = {
     schema["name"]: schema
     for schema in (
@@ -261,5 +325,7 @@ TOOL_SCHEMAS = {
         ANDROID_GET_SCRIPT_EXECUTION,
         ANDROID_STOP_SCRIPT_EXECUTION,
         ANDROID_GET_SCRIPT_EVIDENCE,
+        ANDROID_WEBVIEW_SECURITY_TEST,
+        ANDROID_GET_WEBVIEW_TEST_REPORT,
     )
 }

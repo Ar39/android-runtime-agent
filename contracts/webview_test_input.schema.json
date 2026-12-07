@@ -1,0 +1,218 @@
+{
+  "$defs": {
+    "ScriptCapability": {
+      "enum": [
+        "JAVA_HOOK",
+        "NATIVE_HOOK",
+        "METHOD_TRACE",
+        "ARGUMENT_INSPECTION",
+        "RETURN_VALUE_INSPECTION",
+        "STACK_TRACE",
+        "MEMORY_INSPECTION"
+      ],
+      "title": "ScriptCapability",
+      "type": "string"
+    },
+    "WebViewCustomScript": {
+      "additionalProperties": false,
+      "properties": {
+        "capabilities": {
+          "items": {
+            "$ref": "#/$defs/ScriptCapability"
+          },
+          "maxItems": 7,
+          "minItems": 1,
+          "title": "Capabilities",
+          "type": "array"
+        },
+        "expected_observations": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Expected Observations",
+          "type": "array"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        },
+        "purpose": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Purpose",
+          "type": "string"
+        },
+        "script_id": {
+          "default": "",
+          "title": "Script Id",
+          "type": "string"
+        },
+        "script_version": {
+          "default": 1,
+          "maximum": 1000000,
+          "minimum": 1,
+          "title": "Script Version",
+          "type": "integer"
+        },
+        "source": {
+          "maxLength": 131072,
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        },
+        "timeout": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.1,
+              "maximum": 300,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Timeout"
+        }
+      },
+      "required": [
+        "source",
+        "purpose",
+        "capabilities"
+      ],
+      "title": "WebViewCustomScript",
+      "type": "object"
+    },
+    "WebViewTestConstraints": {
+      "additionalProperties": false,
+      "properties": {
+        "allow_file_reads": {
+          "default": false,
+          "title": "Allow File Reads",
+          "type": "boolean"
+        },
+        "allow_network": {
+          "default": false,
+          "title": "Allow Network",
+          "type": "boolean"
+        },
+        "allow_runtime_fixture": {
+          "default": false,
+          "title": "Allow Runtime Fixture",
+          "type": "boolean"
+        },
+        "max_findings": {
+          "default": 50,
+          "maximum": 200,
+          "minimum": 1,
+          "title": "Max Findings",
+          "type": "integer"
+        },
+        "max_script_timeout": {
+          "default": 30.0,
+          "exclusiveMinimum": 0.1,
+          "maximum": 300,
+          "title": "Max Script Timeout",
+          "type": "number"
+        },
+        "observe_only": {
+          "const": true,
+          "default": true,
+          "title": "Observe Only",
+          "type": "boolean"
+        }
+      },
+      "title": "WebViewTestConstraints",
+      "type": "object"
+    },
+    "WebViewTestScope": {
+      "enum": [
+        "DISCOVERY",
+        "CONFIGURATION",
+        "JAVASCRIPT_BRIDGE",
+        "NAVIGATION",
+        "SSL",
+        "FILE_ACCESS"
+      ],
+      "title": "WebViewTestScope",
+      "type": "string"
+    }
+  },
+  "$id": "https://local.android-runtime/contracts/webview_test_input.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "custom_scripts": {
+      "items": {
+        "$ref": "#/$defs/WebViewCustomScript"
+      },
+      "maxItems": 8,
+      "title": "Custom Scripts",
+      "type": "array"
+    },
+    "device_serial": {
+      "title": "Device Serial",
+      "type": "string"
+    },
+    "metadata": {
+      "additionalProperties": true,
+      "title": "Metadata",
+      "type": "object"
+    },
+    "package_name": {
+      "title": "Package Name",
+      "type": "string"
+    },
+    "pid": {
+      "title": "Pid",
+      "type": "integer"
+    },
+    "process_identity": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Process Identity",
+      "type": "string"
+    },
+    "process_name": {
+      "title": "Process Name",
+      "type": "string"
+    },
+    "session_id": {
+      "title": "Session Id",
+      "type": "string"
+    },
+    "test_constraints": {
+      "$ref": "#/$defs/WebViewTestConstraints",
+      "default": {
+        "allow_file_reads": false,
+        "allow_network": false,
+        "allow_runtime_fixture": false,
+        "max_findings": 50,
+        "max_script_timeout": 30.0,
+        "observe_only": true
+      }
+    },
+    "test_scope": {
+      "items": {
+        "$ref": "#/$defs/WebViewTestScope"
+      },
+      "maxItems": 6,
+      "minItems": 1,
+      "title": "Test Scope",
+      "type": "array"
+    }
+  },
+  "required": [
+    "device_serial",
+    "session_id",
+    "package_name",
+    "process_name",
+    "pid",
+    "process_identity",
+    "test_scope"
+  ],
+  "title": "WebViewTestInput",
+  "type": "object"
+}

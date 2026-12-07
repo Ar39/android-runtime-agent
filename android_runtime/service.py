@@ -12,6 +12,7 @@ from .scripts.evidence import ScriptEvidenceCollector
 from .scripts.executor import ScriptExecutor
 from .scripts.validator import ScriptValidator
 from .tasks.manager import TaskManager
+from .webview.runner import WebViewTestRunner
 
 
 class RuntimeService:
@@ -43,6 +44,7 @@ class RuntimeService:
             config.tasks.state_dir,
             max_workers=config.tasks.max_workers,
         )
+        self.webview = WebViewTestRunner(self.tasks, self.sessions, config.tasks.state_dir)
 
     def shutdown(self) -> None:
         self.tasks.shutdown()
