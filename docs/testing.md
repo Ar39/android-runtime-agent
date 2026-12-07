@@ -81,6 +81,7 @@ Phase 2 adds independent suites for:
 - `test_phase2_validators.py` — Session/target/attachment/start-time identity, Node syntax, policy rejection, Java/Native capability declaration.
 - `test_script_executor.py` — real callback lifecycle using controlled Frida fakes: compile/load/messages/completion/timeout/stop/unload, stop-unconfirmed retry, output limits, Session loss, redaction, and Frida 17 Bridge/source Evidence.
 - `test_task_manager.py` — success/failure/timeout/cancel, per-Session serialization, cross-Session parallelism, Task/Script status mapping, stop-task control-plane behavior, and durable results.
+- `test_phase2_review_recovery_cancellation.py` — restart recovery with valid/missing/corrupt Evidence, no fake Frida handle, and controlled cancellation races before creation, before Load, while running, after unload failure, and after repeated cancellation.
 - `test_hermes_plugin.py` — all sixteen tools, governed Task request construction, no client hash, target/capability/ID validation.
 - `test_runtime_api.py` — ordinary Task lifecycle plus dynamic Java Task → Observation → Stop → Evidence → Detach through real FastAPI routes.
 

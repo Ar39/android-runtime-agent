@@ -78,14 +78,14 @@ class ScriptEvidenceCollector:
         self._atomic_write(self._execution_source_path(record.execution_id), execution_source)
         self.persist(record, [], [])
 
-    def persist(
+    def build(
         self,
         record: ScriptExecutionRecord,
         messages: list[FridaMessageRecord],
         console: list[ConsoleOutputRecord],
-    ) -> None:
+    ) -> ScriptEvidence:
         contract = record.contract
-        evidence = ScriptEvidence(
+        return ScriptEvidence(
             script_id=contract.script_id,
             script_version=contract.script_version,
             execution_id=record.execution_id,
@@ -106,11 +106,23 @@ class ScriptEvidenceCollector:
             execution_started_at=record.execution_started_at,
             execution_completed_at=record.execution_completed_at,
             execution_status=record.status,
+            message_count=record.message_count,
+            dropped_message_count=record.dropped_message_count,
+            output_bytes=record.output_bytes,
+            stop_requested_at=record.stop_requested_at,
             frida_messages=messages,
             console_output=console,
             error=record.error,
             observation_refs=[item.evidence_ref for item in record.observations if item.evidence_ref],
         )
+
+    def persist(
+        self,
+        record: ScriptExecutionRecord,
+        messages: list[FridaMessageRecord],
+        console: list[ConsoleOutputRecord],
+    ) -> None:
+        evidence = self.build(record, messages, console)
         self._atomic_write(
             self._evidence_path(record.execution_id),
             evidence.model_dump_json(indent=2),

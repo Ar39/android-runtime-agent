@@ -14,7 +14,7 @@ from ..core.device_manager import DeviceManager
 from ..core.session_manager import SessionManager
 from ..errors import ErrorDetail, RuntimeEngineError, conflict, not_found, sanitize_text
 from ..models import FridaSessionState, SessionState, utc_now
-from ..tasks.models import TaskObservation
+from ..tasks.models import TaskObservation, TaskResult
 from .bridges import ScriptBridgeManager
 from .evidence import ScriptEvidenceCollector
 from .models import (
@@ -51,6 +51,8 @@ class _Runtime:
     output_limited: bool = False
     script_created: bool = False
     cancel_event: threading.Event | None = None
+    recovered: bool = False
+    evidence_available: bool = True
 
 
 class ScriptExecutor:
@@ -142,6 +144,102 @@ class ScriptExecutor:
             )
         return session.frida_attachment_id
 
+    def recover_execution(
+        self,
+        contract: FridaScriptContract,
+        execution_id: str,
+        task_result: TaskResult,
+    ) -> ScriptExecutionRecord:
+        """Rebuild a query-only record without restoring any Frida handle."""
+        with self._lock:
+            existing = self._records.get(execution_id)
+            if existing is not None:
+                return existing.model_copy(deep=True)
+        stored = None
+        recovery_error: ErrorDetail | None = None
+        try:
+            stored = self.evidence.get_evidence(execution_id)
+            validation = stored.validation_result
+        except RuntimeEngineError as exc:
+            recovery_error = ErrorDetail(
+                error_code="SCRIPT_EVIDENCE_UNAVAILABLE",
+                error_message="Persisted Script Evidence is missing or unreadable; the recovered Script remains stop-unconfirmed",
+                retryable=False,
+                context={
+                    "execution_id": execution_id,
+                    "evidence_error_code": exc.error_code,
+                },
+            )
+            validation = ScriptValidationResult(
+                accepted=False,
+                syntax_method="NOT_VALIDATED",
+                checks=[ScriptCheck(
+                    name="SCRIPT_EVIDENCE_UNAVAILABLE",
+                    status="WARN",
+                    message=recovery_error.error_message,
+                )],
+            )
+        message_count = 0
+        dropped_count = 0
+        output_bytes = 0
+        if stored is not None:
+            message_count = stored.message_count if stored.message_count is not None else len(stored.frida_messages)
+            dropped_count = stored.dropped_message_count or 0
+            output_bytes = stored.output_bytes or 0
+        execution_source_hash = (
+            stored.execution_source_hash
+            if stored is not None
+            else task_result.result.get("execution_source_hash")
+        )
+        execution_source_ref = stored.execution_source_ref if stored is not None else None
+        if execution_source_ref is None and execution_source_hash:
+            execution_source_ref = self.evidence.execution_source_ref(execution_id)
+        evidence_refs = list(task_result.evidence_refs)
+        if stored is not None:
+            evidence_refs.append(self.evidence.evidence_ref(execution_id))
+        record = ScriptExecutionRecord(
+            execution_id=execution_id,
+            contract=contract,
+            validation_result=validation,
+            status=ScriptExecutionStatus.SCRIPT_STOP_UNCONFIRMED,
+            created_at=contract.created_at,
+            execution_started_at=(
+                stored.execution_started_at if stored is not None else task_result.started_at
+            ),
+            execution_completed_at=None,
+            stop_requested_at=stored.stop_requested_at if stored is not None else None,
+            operation_may_still_be_running=True,
+            message_count=message_count,
+            dropped_message_count=dropped_count,
+            output_bytes=output_bytes,
+            execution_source_hash=execution_source_hash,
+            execution_source_ref=execution_source_ref,
+            runtime_bridge=stored.runtime_bridge if stored is not None else None,
+            observations=task_result.observations,
+            evidence_refs=list(dict.fromkeys(evidence_refs)),
+            error=stored.error if stored is not None else recovery_error,
+        )
+        runtime = _Runtime(
+            window_started=time.monotonic(),
+            recovered=True,
+            evidence_available=stored is not None,
+            script_created=False,
+        )
+        if stored is not None:
+            runtime.messages = list(stored.frida_messages)
+            runtime.console = list(stored.console_output)
+        with self._lock:
+            existing = self._records.get(execution_id)
+            if existing is not None:
+                return existing.model_copy(deep=True)
+            self._records[execution_id] = record
+            self._runtime[execution_id] = runtime
+            if stored is not None:
+                # Persist only the conservative local recovery state. No Frida
+                # device/adapter method is invoked by recovery or its queries.
+                self._persist(execution_id)
+            return record.model_copy(deep=True)
+
     def record_validation_failure(
         self,
         contract: FridaScriptContract,
@@ -189,6 +287,7 @@ class ScriptExecutor:
         validation_result: ScriptValidationResult,
         execution_id: str,
         cancel_event: threading.Event | None = None,
+        cancellation_status: ScriptExecutionStatus | None = None,
     ) -> ScriptExecutionRecord:
         record = ScriptExecutionRecord(
             execution_id=execution_id,
@@ -269,15 +368,21 @@ class ScriptExecutor:
             error = exc if isinstance(exc, RuntimeEngineError) else self._error(
                 "SCRIPT_EXECUTION_FAILED", f"{type(exc).__name__}: {exc}", execution_id
             )
+            cancellation_requested = bool(cancel_event and cancel_event.is_set())
+            failure_status = cancellation_status or (
+                ScriptExecutionStatus.SCRIPT_STOPPED
+                if cancellation_requested
+                else ScriptExecutionStatus.SCRIPT_FAILED
+            )
             if runtime.script_created:
                 self._request_stop(
                     execution_id,
-                    final_status=ScriptExecutionStatus.SCRIPT_FAILED,
+                    final_status=failure_status,
                     error=error,
                 )
             else:
                 with self._lock:
-                    record.status = ScriptExecutionStatus.SCRIPT_FAILED
+                    record.status = failure_status
                     record.error = error.detail
                     record.operation_may_still_be_running = False
                     record.execution_completed_at = utc_now()
@@ -459,6 +564,17 @@ class ScriptExecutor:
         with runtime.stop_lock:
             with self._lock:
                 record = self._records[execution_id]
+                if runtime.recovered:
+                    record.status = ScriptExecutionStatus.SCRIPT_STOP_UNCONFIRMED
+                    record.operation_may_still_be_running = True
+                    record.execution_completed_at = None
+                    record.error = ErrorDetail(
+                        error_code="SCRIPT_HANDLE_UNAVAILABLE_AFTER_RESTART",
+                        error_message="The original Frida handle was not restored; no remote unload was attempted",
+                        retryable=False,
+                        context={"execution_id": execution_id},
+                    )
+                    return record.model_copy(deep=True)
                 if not record.operation_may_still_be_running:
                     return record.model_copy(deep=True)
                 previous_final_status = runtime.final_status
@@ -503,6 +619,16 @@ class ScriptExecutor:
             ),
         )
 
+    def cancel_execution(self, execution_id: str) -> ScriptExecutionRecord | None:
+        """Cancel when known; absence means pre-creation and is handled by cancel_event."""
+        with self._lock:
+            record = self._records.get(execution_id)
+            if record is None:
+                return None
+            if not record.operation_may_still_be_running:
+                return record.model_copy(deep=True)
+        return self.stop_execution(execution_id)
+
     def stop_execution(self, execution_id: str) -> ScriptExecutionRecord:
         return self._request_stop(
             execution_id,
@@ -515,7 +641,22 @@ class ScriptExecutor:
             return self._snapshot(execution_id)
 
     def get_evidence(self, execution_id: str) -> ScriptEvidence:
-        return self.evidence.get_evidence(execution_id)
+        try:
+            return self.evidence.get_evidence(execution_id)
+        except RuntimeEngineError:
+            with self._lock:
+                record = self._records.get(execution_id)
+                if record is None or record.status != ScriptExecutionStatus.SCRIPT_STOP_UNCONFIRMED:
+                    raise
+                runtime = self._runtime[execution_id]
+                if record.error is None:
+                    record.error = ErrorDetail(
+                        error_code="SCRIPT_EVIDENCE_UNAVAILABLE",
+                        error_message="Persisted Script Evidence is missing or unreadable; this view was rebuilt from Task state only",
+                        retryable=False,
+                        context={"execution_id": execution_id},
+                    )
+                return self.evidence.build(record, runtime.messages, runtime.console)
 
     def shutdown(self) -> None:
         with self._lock:

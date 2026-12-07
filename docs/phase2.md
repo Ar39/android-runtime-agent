@@ -185,7 +185,8 @@ PENDING → VALIDATING → RUNNING → SUCCEEDED | FAILED
 - `STOP_UNCONFIRMED` means unload could not be verified and retains a manageable Script handle for retry.
 - `operation_may_still_be_running` explicitly separates late/pending work from final results.
 - Valid Observations are retained after Task/Script failure.
-- Runtime restart turns active Script records into stop-unconfirmed evidence, not false success.
+- Runtime restart turns active Script records into stop-unconfirmed evidence, not false success. Execution/Evidence queries rebuild IDs, target identity, validation, hashes, and available messages from persisted Task/Evidence state. Missing or corrupt Evidence produces `SCRIPT_EVIDENCE_UNAVAILABLE`; no Frida handle is restored and no remote unload is attempted.
+- Cancellation before the Execution Record exists is accepted through `cancel_event`, preventing subsequent create/Load. Cancellation before Load unloads the created Script; running cancellation waits for actual unload; unload failure remains stop-unconfirmed and can be retried. Repeated cancellation is idempotent and never maps a mere request directly to `CANCELLED`.
 
 Script states include `SCRIPT_CREATED`, `SCRIPT_VALIDATING`, `SCRIPT_READY`, `SCRIPT_RUNNING`, `SCRIPT_STOP_REQUESTED`, `SCRIPT_STOPPED`, `SCRIPT_COMPLETED`, `SCRIPT_FAILED`, `SCRIPT_TIMED_OUT`, and `SCRIPT_STOP_UNCONFIRMED`.
 
