@@ -80,7 +80,7 @@ Frida handles are process-local and never persisted. On restoration, an `ATTACHE
 
 ## Request deadlines and completion semantics
 
-The HTTP middleware deadline does not cancel FastAPI's synchronous worker thread. ADB and Frida retain independent deadlines and Frida cancellation contexts. For Attach/Detach, a `REQUEST_TIMEOUT` response contains `operation_pending=true`, the Session ID, operation name, and a status poll URL. It is explicitly not a final operation result and is not blindly retryable. Polling serializes with the worker and exposes its eventual committed state; no background task queue is introduced.
+The HTTP middleware deadline does not cancel FastAPI's synchronous worker thread. ADB and Frida retain independent deadlines and Frida cancellation contexts. For Attach/Detach, a `REQUEST_TIMEOUT` response contains `operation_may_still_be_running=true`, the Session ID, operation name, and a status poll URL. It is explicitly not a final operation result and is not blindly retryable. Polling serializes with the worker and exposes its eventual committed state; no background task queue is introduced.
 
 ## Observation semantics
 

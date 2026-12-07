@@ -9,3 +9,9 @@ frida:
   timeout_seconds: 10.0
 sessions:
   state_file: .runtime/sessions.json
+tasks:
+  state_dir: .runtime/tasks
+  max_workers: 4
+  script_output_max_bytes: 1048576
+  script_output_rate_per_second: 100
+  session_poll_seconds: 0.5

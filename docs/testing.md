@@ -73,6 +73,27 @@ The live test performs and records:
 
 Detailed evidence defaults to `artifacts/live_smoke_evidence.json`; override with `ANDROID_RUNTIME_LIVE_EVIDENCE`. `artifacts/` is Git-ignored. The test attempts Detach in failure cleanup and reports cleanup errors instead of hiding them.
 
+## Phase 2 Runtime Task and Script tests
+
+Phase 2 adds independent suites for:
+
+- `test_phase2_contracts.py` — all eight Task types, independent parameter Schemas, Task/Script JSON Schema, source/hash/timeout/target/capability validation.
+- `test_phase2_validators.py` — Session/target/attachment/start-time identity, Node syntax, policy rejection, Java/Native capability declaration.
+- `test_script_executor.py` — real callback lifecycle using controlled Frida fakes: compile/load/messages/completion/timeout/stop/unload, stop-unconfirmed retry, output limits, Session loss, redaction, and Frida 17 Bridge/source Evidence.
+- `test_task_manager.py` — success/failure/timeout/cancel, per-Session serialization, cross-Session parallelism, Task/Script status mapping, stop-task control-plane behavior, and durable results.
+- `test_hermes_plugin.py` — all sixteen tools, governed Task request construction, no client hash, target/capability/ID validation.
+- `test_runtime_api.py` — ordinary Task lifecycle plus dynamic Java Task → Observation → Stop → Evidence → Detach through real FastAPI routes.
+
+Run real dynamic Hook integration only with an explicit authorized device and running app:
+
+```bash
+ANDROID_RUNTIME_LIVE_SERIAL=emulator-5554 \
+ANDROID_RUNTIME_LIVE_PACKAGE=com.example.app \
+uv run pytest tests/live/test_phase2_frida_scripts.py -q -s
+```
+
+The Java Live scenario hooks `java.lang.String.length`, invokes the original method, and requires an actual returned value in Evidence. The Native scenario hooks `libc:getpid` through Frida 17's `Module.getGlobalExportByName` and requires an actual `native_hook` message. If the Native invocation is not observed, it reports `NOT RUN/SKIPPED`; loading alone is not a pass.
+
 ## Full verification
 
 ```bash
@@ -84,7 +105,7 @@ uv run python scripts/check_environment.py
 hermes plugins doctor hermes/plugin/android_runtime --ci
 ```
 
-`uv run pytest -q` skips only the live test when its explicit live variables are absent. The environment checker is independent and will fail if no ready device exists; it does not treat a skipped live test as environmental readiness.
+`uv run pytest -q` skips Live tests when their explicit live variables are absent. The environment checker is independent and will fail if no ready device exists; it does not treat a skipped Live test as environmental readiness.
 
 ## Evidence integrity
 

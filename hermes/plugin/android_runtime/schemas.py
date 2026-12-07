@@ -108,6 +108,140 @@ ANDROID_DETACH_SESSION = _schema(
     },
 )
 
+_TARGET = {
+    "type": "object",
+    "properties": {
+        "device_serial": _SERIAL,
+        "package_name": _PACKAGE,
+        "process_name": {"type": "string", "minLength": 1, "maxLength": 255},
+        "pid": _PID,
+        "process_identity": {
+            "type": ["string", "null"],
+            "maxLength": 80,
+            "description": "Start-time process identity returned by Session creation; required for dynamic Scripts.",
+        },
+    },
+    "required": ["device_serial", "package_name", "process_name", "pid"],
+    "additionalProperties": False,
+}
+_TASK_ID = {"type": "string", "pattern": "^TASK_[a-f0-9]{32}$"}
+_EXECUTION_ID = {"type": "string", "pattern": "^EXE_[a-f0-9]{32}$"}
+_TIMEOUT = {"type": "number", "exclusiveMinimum": 0.1, "maximum": 300}
+_CAPABILITIES = {
+    "type": "array",
+    "minItems": 1,
+    "uniqueItems": True,
+    "items": {
+        "type": "string",
+        "enum": [
+            "JAVA_HOOK", "NATIVE_HOOK", "METHOD_TRACE", "ARGUMENT_INSPECTION",
+            "RETURN_VALUE_INSPECTION", "STACK_TRACE", "MEMORY_INSPECTION",
+        ],
+    },
+}
+
+ANDROID_SUBMIT_RUNTIME_TASK = _schema(
+    "android_submit_runtime_task",
+    "Submit a governed non-Script Runtime Task for an explicit Session and target. Dynamic Scripts must use android_execute_frida_script instead.",
+    {
+        "type": "object",
+        "properties": {
+            "task_type": {
+                "type": "string",
+                "enum": ["DEVICE_INFO", "APP_PROCESS_LIST", "APP_PROCESS_INFO", "RUNTIME_OBSERVATION", "APP_RUNTIME_ATTACH", "APP_RUNTIME_DETACH"],
+            },
+            "session_id": _SESSION,
+            "target": _TARGET,
+            "parameters": {"type": "object"},
+            "timeout": _TIMEOUT,
+            "metadata": {"type": "object"},
+        },
+        "required": ["task_type", "session_id", "target"],
+        "additionalProperties": False,
+    },
+)
+ANDROID_EXECUTE_FRIDA_SCRIPT = _schema(
+    "android_execute_frida_script",
+    "Submit complete LLM-generated Frida JavaScript through FRIDA_SCRIPT_EXECUTE governance. The Runtime computes the hash, validates target/policy/syntax, executes, monitors, and collects evidence. Capability labels are not a sandbox.",
+    {
+        "type": "object",
+        "properties": {
+            "session_id": _SESSION,
+            "target": _TARGET,
+            "source": {"type": "string", "minLength": 1, "maxLength": 131072},
+            "purpose": {"type": "string", "minLength": 1, "maxLength": 500},
+            "capabilities": _CAPABILITIES,
+            "script_version": {"type": "integer", "minimum": 1, "maximum": 1000000},
+            "script_id": {"type": "string", "pattern": "^SCR_[a-f0-9]{32}$"},
+            "expected_observations": {"type": "array", "maxItems": 32, "items": {"type": "string", "maxLength": 200}},
+            "timeout": _TIMEOUT,
+            "metadata": {"type": "object"},
+        },
+        "required": ["session_id", "target", "source", "purpose", "capabilities", "script_version"],
+        "additionalProperties": False,
+    },
+)
+ANDROID_GET_RUNTIME_TASK = _schema(
+    "android_get_runtime_task",
+    "Get the current structured Runtime Task Result, including actual timeout/cancellation state and linked Observations.",
+    {
+        "type": "object",
+        "properties": {"task_id": _TASK_ID},
+        "required": ["task_id"],
+        "additionalProperties": False,
+    },
+)
+ANDROID_CANCEL_RUNTIME_TASK = _schema(
+    "android_cancel_runtime_task",
+    "Request Task cancellation and return the actual result. Cancellation or timeout does not prove that underlying work stopped.",
+    {
+        "type": "object",
+        "properties": {"task_id": _TASK_ID},
+        "required": ["task_id"],
+        "additionalProperties": False,
+    },
+)
+ANDROID_GET_TASK_OBSERVATIONS = _schema(
+    "android_get_task_observations",
+    "Get normalized runtime Observations linked to a Runtime Task. These are evidence, not automatic vulnerability verdicts.",
+    {
+        "type": "object",
+        "properties": {"task_id": _TASK_ID},
+        "required": ["task_id"],
+        "additionalProperties": False,
+    },
+)
+ANDROID_GET_SCRIPT_EXECUTION = _schema(
+    "android_get_script_execution",
+    "Get dynamic Script status, target, validation, message counts, stop state, and Observation links.",
+    {
+        "type": "object",
+        "properties": {"execution_id": _EXECUTION_ID},
+        "required": ["execution_id"],
+        "additionalProperties": False,
+    },
+)
+ANDROID_STOP_SCRIPT_EXECUTION = _schema(
+    "android_stop_script_execution",
+    "Request Script unload and return actual stopped or stop-unconfirmed state. Do not assume the request alone stopped the Script.",
+    {
+        "type": "object",
+        "properties": {"execution_id": _EXECUTION_ID},
+        "required": ["execution_id"],
+        "additionalProperties": False,
+    },
+)
+ANDROID_GET_SCRIPT_EVIDENCE = _schema(
+    "android_get_script_evidence",
+    "Get auditable Script Evidence linked to the exact script version, source hash, target process, messages, and execution status.",
+    {
+        "type": "object",
+        "properties": {"execution_id": _EXECUTION_ID},
+        "required": ["execution_id"],
+        "additionalProperties": False,
+    },
+)
+
 TOOL_SCHEMAS = {
     schema["name"]: schema
     for schema in (
@@ -119,5 +253,13 @@ TOOL_SCHEMAS = {
         ANDROID_GET_SESSION_STATUS,
         ANDROID_RUNTIME_RECON,
         ANDROID_DETACH_SESSION,
+        ANDROID_SUBMIT_RUNTIME_TASK,
+        ANDROID_EXECUTE_FRIDA_SCRIPT,
+        ANDROID_GET_RUNTIME_TASK,
+        ANDROID_CANCEL_RUNTIME_TASK,
+        ANDROID_GET_TASK_OBSERVATIONS,
+        ANDROID_GET_SCRIPT_EXECUTION,
+        ANDROID_STOP_SCRIPT_EXECUTION,
+        ANDROID_GET_SCRIPT_EVIDENCE,
     )
 }

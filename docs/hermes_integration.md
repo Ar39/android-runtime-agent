@@ -12,7 +12,7 @@ Integration was developed against the locally installed **Hermes Agent v0.23.1**
 
 No ADB MCP Server, Frida MCP Server, private Hermes monkeypatch, or alternate Agent Framework is used.
 
-`hermes plugins doctor hermes/plugin/android_runtime --ci` verifies discovery, manifest parsing, import, and real registration. The delivery run registered eight tools and zero hooks successfully.
+`hermes plugins doctor hermes/plugin/android_runtime --ci` verifies discovery, manifest parsing, import, and real registration. Phase 1 registered eight tools; the Phase 2 Plugin now registers sixteen tools and zero hooks.
 
 ## Tools
 
@@ -30,6 +30,23 @@ No ADB MCP Server, Frida MCP Server, private Hermes monkeypatch, or alternate Ag
 The two Attach argument forms are mutually exclusive. The create form always requires an explicit PID so the model cannot silently choose between multiple app processes. An existing-Session call cannot override its device, package, or PID.
 
 Every schema uses `additionalProperties: false` and explicit formats/ranges. Handlers repeat business validation so direct invocation cannot bypass it.
+
+## Phase 2 Task and Script tools
+
+| Tool | Responsibility |
+|---|---|
+| `android_submit_runtime_task` | Submit one of six ordinary Task types with an exact Session target |
+| `android_execute_frida_script` | Submit complete generated JavaScript through `FRIDA_SCRIPT_EXECUTE` governance |
+| `android_get_runtime_task` | Query Task status, result, Observations, and errors |
+| `android_cancel_runtime_task` | Request cancellation and inspect actual completion state |
+| `android_get_task_observations` | Retrieve normalized Task Observations |
+| `android_get_script_execution` | Query Script validation/load/run/stop state |
+| `android_stop_script_execution` | Request unload and inspect stopped/stop-unconfirmed state |
+| `android_get_script_evidence` | Retrieve source/version/target/message Evidence |
+
+Dynamic Script input includes the exact `session_id`, complete Session target with `process_identity`, full `source`, `purpose`, `capabilities`, and `script_version`. The Plugin never accepts a client `script_hash`; the Runtime computes it. Frida 17 Java Bridge composition is performed by the Runtime, not by an LLM `require()` call. Every dynamic execution goes through the same Task API and Script Governance as local callers.
+
+The Skill explains how Hermes generates source from authorized goals and prior Observations, how to use structured `send()` messages, when to request completion/stop, and why generated source or LLM analysis is not itself a vulnerability finding.
 
 ## Loopback client behavior
 
@@ -84,7 +101,7 @@ android-runtime:android-runtime-testing
 
 Load it explicitly with `skill_view("android-runtime:android-runtime-testing")`. Plugin Skills are read-only and intentionally not injected into the general automatic Skill index. A standalone source copy is retained at `hermes/skills/android-runtime-testing/SKILL.md`; tests ensure it is identical to the bundled copy.
 
-The Skill tells the Agent to discover, require explicit selection, establish/reconcile Sessions, interpret observations and errors, and always detach. It specifically forbids vulnerability tests and arbitrary shell/Frida workarounds in Phase 1.
+The Skill tells the Agent to discover, require explicit selection, establish/reconcile Sessions and Tasks, generate only governed dynamic Scripts, interpret observations/evidence and errors, and always stop/detach. It forbids ungoverned shell/Frida workarounds and does not treat generated source or LLM analysis as a vulnerability verdict.
 
 ## Real end-to-end verification
 

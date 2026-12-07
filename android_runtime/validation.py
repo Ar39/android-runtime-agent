@@ -8,7 +8,9 @@ SERIAL_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
 PACKAGE_PATTERN = r"^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+$"
 PROCESS_PATTERN = r"^[^\x00-\x1F\x7F]{1,255}$"
 SESSION_PATTERN = r"^SES_[a-f0-9]{32}$"
+TASK_PATTERN = r"^TASK_[a-f0-9]{32}$"
 ATTACHMENT_PATTERN = r"^FRS_[a-f0-9]{32}$"
+EXECUTION_PATTERN = r"^EXE_[a-f0-9]{32}$"
 OBSERVATION_PATTERN = r"^OBS_[a-f0-9]{32}$"
 
 _SERIAL_RE = re.compile(SERIAL_PATTERN)
@@ -16,6 +18,7 @@ _PACKAGE_RE = re.compile(PACKAGE_PATTERN)
 _PROCESS_RE = re.compile(PROCESS_PATTERN)
 _SESSION_RE = re.compile(SESSION_PATTERN)
 _ATTACHMENT_RE = re.compile(ATTACHMENT_PATTERN)
+_EXECUTION_RE = re.compile(EXECUTION_PATTERN)
 
 
 def validate_serial(value: str) -> str:
@@ -57,6 +60,12 @@ def validate_session_id(value: str) -> str:
 def validate_attachment_id(value: str) -> str:
     if not isinstance(value, str) or not _ATTACHMENT_RE.fullmatch(value):
         raise ValueError("frida attachment id has an invalid format")
+    return value
+
+
+def validate_execution_id(value: str) -> str:
+    if not isinstance(value, str) or not _EXECUTION_RE.fullmatch(value):
+        raise ValueError("script execution id has an invalid format")
     return value
 
 

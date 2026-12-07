@@ -1,24 +1,57 @@
 #!/usr/bin/env python3
-"""Export the standalone Runtime Observation JSON Schema from its Pydantic contract."""
+"""Export Observation, Runtime Task, and Frida Script JSON Schemas."""
 
 from __future__ import annotations
 
+import copy
 import json
 from pathlib import Path
 
 from android_runtime.models import RuntimeObservation
+from android_runtime.scripts.models import FridaScriptContract
+from android_runtime.tasks.models import RuntimeTask
+from android_runtime.tasks.registry import get_task_registry
+
+
+def _runtime_task_schema() -> dict:
+    base = RuntimeTask.model_json_schema()
+    definitions = dict(base.pop("$defs", {}))
+    variants = []
+    for task_type, registration in get_task_registry().items():
+        parameter_schema = registration.parameter_model.model_json_schema()
+        definitions.update(parameter_schema.pop("$defs", {}))
+        variant = copy.deepcopy(base)
+        variant["title"] = f"{task_type.value.title().replace('_', '')}RuntimeTask"
+        variant["properties"]["task_type"] = {
+            "const": task_type.value,
+            "description": f"Discriminator for {task_type.value}",
+        }
+        variant["properties"]["parameters"] = parameter_schema
+        variants.append(variant)
+    return {
+        "title": "RuntimeTask",
+        "type": "object",
+        "oneOf": variants,
+        "$defs": definitions,
+    }
 
 
 def main() -> None:
     project = Path(__file__).resolve().parents[1]
-    schema = {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "$id": "https://local.android-runtime/contracts/runtime_observation.schema.json",
-        **RuntimeObservation.model_json_schema(),
+    documents = {
+        "runtime_observation.schema.json": RuntimeObservation.model_json_schema(),
+        "runtime_task.schema.json": _runtime_task_schema(),
+        "frida_script.schema.json": FridaScriptContract.model_json_schema(),
     }
-    target = project / "contracts" / "runtime_observation.schema.json"
-    target.write_text(json.dumps(schema, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    print(target)
+    for filename, model_schema in documents.items():
+        schema = {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": f"https://local.android-runtime/contracts/{filename}",
+            **model_schema,
+        }
+        target = project / "contracts" / filename
+        target.write_text(json.dumps(schema, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        print(target)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,533 @@
+"""Governed Frida Script execution, monitoring, stop, and observation capture."""
+
+from __future__ import annotations
+
+import json
+import threading
+import time
+import uuid
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any
+
+from ..core.device_manager import DeviceManager
+from ..core.session_manager import SessionManager
+from ..errors import ErrorDetail, RuntimeEngineError, conflict, not_found, sanitize_text
+from ..models import FridaSessionState, SessionState, utc_now
+from ..tasks.models import TaskObservation
+from .bridges import ScriptBridgeManager
+from .evidence import ScriptEvidenceCollector
+from .models import (
+    ConsoleOutputRecord,
+    FridaMessageRecord,
+    FridaScriptContract,
+    ScriptCheck,
+    ScriptEvidence,
+    ScriptExecutionRecord,
+    ScriptExecutionStatus,
+    ScriptValidationResult,
+)
+from .validator import ScriptValidator
+
+_TERMINAL_STOPPED = {
+    ScriptExecutionStatus.SCRIPT_STOPPED,
+    ScriptExecutionStatus.SCRIPT_COMPLETED,
+    ScriptExecutionStatus.SCRIPT_FAILED,
+    ScriptExecutionStatus.SCRIPT_TIMED_OUT,
+}
+
+
+@dataclass
+class _Runtime:
+    completion: threading.Event = field(default_factory=threading.Event)
+    monitor_stop: threading.Event = field(default_factory=threading.Event)
+    stop_lock: threading.Lock = field(default_factory=threading.Lock)
+    messages: list[FridaMessageRecord] = field(default_factory=list)
+    console: list[ConsoleOutputRecord] = field(default_factory=list)
+    final_status: ScriptExecutionStatus = ScriptExecutionStatus.SCRIPT_STOPPED
+    sequence: int = 0
+    window_started: float = 0.0
+    window_count: int = 0
+    output_limited: bool = False
+    script_created: bool = False
+    cancel_event: threading.Event | None = None
+
+
+class ScriptExecutor:
+    def __init__(
+        self,
+        sessions: SessionManager,
+        devices: DeviceManager,
+        validator: ScriptValidator,
+        evidence: ScriptEvidenceCollector,
+        *,
+        output_max_bytes: int = 1_048_576,
+        output_rate_per_second: int = 100,
+        session_poll_seconds: float = 0.5,
+        bridge_manager: ScriptBridgeManager | None = None,
+    ) -> None:
+        self.sessions = sessions
+        self.devices = devices
+        self.validator = validator
+        self.evidence = evidence
+        self.output_max_bytes = output_max_bytes
+        self.output_rate_per_second = output_rate_per_second
+        self.session_poll_seconds = session_poll_seconds
+        self.bridges = bridge_manager or ScriptBridgeManager()
+        self._records: dict[str, ScriptExecutionRecord] = {}
+        self._runtime: dict[str, _Runtime] = {}
+        self._lock = threading.RLock()
+
+    @staticmethod
+    def _error(code: str, message: str, execution_id: str, *, retryable: bool = False) -> RuntimeEngineError:
+        return RuntimeEngineError(
+            code,
+            message,
+            retryable=retryable,
+            context={"execution_id": execution_id},
+            http_status=504 if retryable else 409,
+        )
+
+    def _snapshot(self, execution_id: str) -> ScriptExecutionRecord:
+        record = self._records.get(execution_id)
+        if record is None:
+            raise not_found(
+                "SCRIPT_EXECUTION_NOT_FOUND",
+                "The Script execution does not exist",
+                {"execution_id": execution_id},
+            )
+        return record.model_copy(deep=True)
+
+    def _persist(self, execution_id: str) -> None:
+        record = self._records[execution_id]
+        runtime = self._runtime[execution_id]
+        self.evidence.persist(record, runtime.messages, runtime.console)
+
+    def _validate_target(self, contract: FridaScriptContract) -> str:
+        session = self.sessions.get_session(contract.session_id)
+        target = contract.target
+        mismatches = (
+            target.device_serial != session.device_serial,
+            target.package_name != session.package_name,
+            target.process_name != session.process_name,
+            target.pid != session.pid,
+        )
+        if any(mismatches) or target.process_identity != session.process_identity:
+            raise conflict(
+                "SCRIPT_TARGET_MISMATCH",
+                "Script target no longer matches the Session start-time identity",
+                {
+                    "task_id": contract.task_id,
+                    "session_id": session.session_id,
+                    "expected_process_identity": session.process_identity,
+                    "actual_process_identity": target.process_identity,
+                },
+            )
+        if session.status != SessionState.ATTACHED or not session.frida_attachment_id:
+            raise conflict(
+                "SESSION_NOT_ATTACHED",
+                "Script execution requires an ATTACHED Session",
+                {"session_id": session.session_id, "status": session.status.value},
+            )
+        attachment = self.devices.get_frida_session_status(session.frida_attachment_id)
+        if (
+            attachment.status != FridaSessionState.ATTACHED
+            or attachment.device_serial != session.device_serial
+            or attachment.pid != session.pid
+        ):
+            raise conflict(
+                "FRIDA_ATTACHMENT_MISMATCH",
+                "The Frida attachment is not live for the exact Script target",
+                {"session_id": session.session_id, "frida_attachment_id": session.frida_attachment_id},
+            )
+        return session.frida_attachment_id
+
+    def record_validation_failure(
+        self,
+        contract: FridaScriptContract,
+        error: RuntimeEngineError,
+        execution_id: str,
+    ) -> ScriptExecutionRecord:
+        """Persist an auditable failure that happened before Frida compilation."""
+        validation = ScriptValidationResult(
+            accepted=False,
+            syntax_method="NOT_VALIDATED",
+            checks=[ScriptCheck(
+                name="TARGET_VALIDATION",
+                status="FAIL",
+                message=error.detail.error_message,
+            )],
+        )
+        record = ScriptExecutionRecord(
+            execution_id=execution_id,
+            contract=contract,
+            validation_result=validation,
+            status=ScriptExecutionStatus.SCRIPT_FAILED,
+            operation_may_still_be_running=False,
+            execution_completed_at=utc_now(),
+            error=error.detail,
+            evidence_refs=[self.evidence.evidence_ref(execution_id)],
+        )
+        runtime = _Runtime(window_started=time.monotonic())
+        execution_source, execution_hash, bridge_info = self.bridges.compose(contract)
+        record.execution_source_hash = execution_hash
+        record.execution_source_ref = self.evidence.execution_source_ref(execution_id)
+        record.runtime_bridge = bridge_info
+        with self._lock:
+            if execution_id in self._records:
+                return self._records[execution_id].model_copy(deep=True)
+            self._records[execution_id] = record
+            self._runtime[execution_id] = runtime
+            runtime.completion.set()
+            runtime.monitor_stop.set()
+        self.evidence.initialize(record, execution_source)
+        return record.model_copy(deep=True)
+
+    def execute(
+        self,
+        contract: FridaScriptContract,
+        validation_result: ScriptValidationResult,
+        execution_id: str,
+        cancel_event: threading.Event | None = None,
+    ) -> ScriptExecutionRecord:
+        record = ScriptExecutionRecord(
+            execution_id=execution_id,
+            contract=contract,
+            validation_result=validation_result,
+            status=ScriptExecutionStatus.SCRIPT_VALIDATING,
+            operation_may_still_be_running=True,
+            evidence_refs=[self.evidence.evidence_ref(execution_id)],
+        )
+        runtime = _Runtime(window_started=time.monotonic(), cancel_event=cancel_event)
+        with self._lock:
+            if execution_id in self._records:
+                raise conflict(
+                    "SCRIPT_EXECUTION_EXISTS",
+                    "The Script execution_id already exists",
+                    {"execution_id": execution_id},
+                )
+            self._records[execution_id] = record
+            self._runtime[execution_id] = runtime
+        try:
+            execution_source, execution_hash, bridge_info = self.bridges.compose(contract)
+            record.execution_source_hash = execution_hash
+            record.execution_source_ref = self.evidence.execution_source_ref(execution_id)
+            record.runtime_bridge = bridge_info
+            if cancel_event and cancel_event.is_set():
+                raise self._error("SCRIPT_CANCELLED", "Script was cancelled before compilation", execution_id)
+            self.evidence.initialize(record, execution_source)
+            if not validation_result.accepted:
+                raise self._error(
+                    "SCRIPT_VALIDATION_FAILED",
+                    "Script syntax/policy validation rejected execution",
+                    execution_id,
+                )
+            attachment_id = self._validate_target(contract)
+            # Serialize compile/load with external stop requests. Once a stop
+            # can run, the Script either exists and is manageable or was never
+            # created; no stop/load race is hidden inside the adapter.
+            with runtime.stop_lock:
+                if cancel_event and cancel_event.is_set():
+                    raise self._error("SCRIPT_CANCELLED", "Script was cancelled before compilation", execution_id)
+                self.devices.create_script(
+                    attachment_id,
+                    execution_id,
+                    execution_source,
+                    lambda message, data=None: self._on_message(execution_id, message),
+                )
+                runtime.script_created = True
+                with self._lock:
+                    record.status = ScriptExecutionStatus.SCRIPT_READY
+                    self._persist(execution_id)
+                if cancel_event and cancel_event.is_set():
+                    raise self._error("SCRIPT_CANCELLED", "Script was cancelled before load", execution_id)
+                self.devices.load_script(execution_id)
+                with self._lock:
+                    record.status = ScriptExecutionStatus.SCRIPT_RUNNING
+                    record.execution_started_at = utc_now()
+                    self._persist(execution_id)
+            monitor = threading.Thread(
+                target=self._monitor,
+                args=(execution_id,),
+                name=f"script-monitor-{execution_id[-8:]}",
+                daemon=True,
+            )
+            monitor.start()
+            if not runtime.completion.wait(contract.timeout):
+                timeout_error = self._error(
+                    "SCRIPT_EXECUTION_TIMEOUT",
+                    f"Script exceeded its {contract.timeout:g}s execution deadline; stop will be attempted",
+                    execution_id,
+                    retryable=True,
+                )
+                self._request_stop(
+                    execution_id,
+                    final_status=ScriptExecutionStatus.SCRIPT_TIMED_OUT,
+                    error=timeout_error,
+                )
+        except Exception as exc:
+            error = exc if isinstance(exc, RuntimeEngineError) else self._error(
+                "SCRIPT_EXECUTION_FAILED", f"{type(exc).__name__}: {exc}", execution_id
+            )
+            if runtime.script_created:
+                self._request_stop(
+                    execution_id,
+                    final_status=ScriptExecutionStatus.SCRIPT_FAILED,
+                    error=error,
+                )
+            else:
+                with self._lock:
+                    record.status = ScriptExecutionStatus.SCRIPT_FAILED
+                    record.error = error.detail
+                    record.operation_may_still_be_running = False
+                    record.execution_completed_at = utc_now()
+                    runtime.completion.set()
+                    runtime.monitor_stop.set()
+                    self._persist(execution_id)
+        with self._lock:
+            if not record.operation_may_still_be_running:
+                runtime.monitor_stop.set()
+            return record.model_copy(deep=True)
+
+    def _on_message(self, execution_id: str, message: Any) -> None:
+        with self._lock:
+            record = self._records.get(execution_id)
+            runtime = self._runtime.get(execution_id)
+            if record is None or runtime is None:
+                return
+            runtime.sequence += 1
+            sequence = runtime.sequence
+            now = time.monotonic()
+            if now - runtime.window_started >= 1.0:
+                runtime.window_started = now
+                runtime.window_count = 0
+            runtime.window_count += 1
+            if runtime.window_count > self.output_rate_per_second:
+                record.dropped_message_count += 1
+                return
+            message_type = str(message.get("type", "unknown")) if isinstance(message, dict) else "raw"
+            payload = message.get("payload") if isinstance(message, dict) else message
+            if message_type == "error":
+                payload = message if isinstance(message, dict) else {"error": payload}
+            try:
+                encoded = json.dumps(payload, default=str, separators=(",", ":"))
+            except (TypeError, ValueError):
+                encoded = json.dumps(str(payload))
+            payload_size = len(encoded.encode("utf-8"))
+            if record.output_bytes + payload_size > self.output_max_bytes:
+                record.dropped_message_count += 1
+                if not runtime.output_limited:
+                    runtime.output_limited = True
+                    error = self._error(
+                        "SCRIPT_OUTPUT_LIMIT_EXCEEDED",
+                        "Script output exceeded its configured byte limit; stop will be attempted",
+                        execution_id,
+                        retryable=True,
+                    )
+                    threading.Thread(
+                        target=self._request_stop,
+                        args=(execution_id,),
+                        kwargs={"final_status": ScriptExecutionStatus.SCRIPT_FAILED, "error": error},
+                        daemon=True,
+                    ).start()
+                return
+            record.output_bytes += payload_size
+            record.message_count += 1
+            evidence_ref = f"script://{execution_id}/message/{sequence}"
+            safe_payload = self._safe_payload(payload)
+            if len(runtime.messages) < 1000:
+                runtime.messages.append(FridaMessageRecord(
+                    sequence=sequence,
+                    message_type=message_type,
+                    payload=safe_payload,
+                    evidence_ref=evidence_ref,
+                ))
+            if message_type in {"log", "console"} and len(runtime.console) < 500:
+                level = str(message.get("level", "info")) if isinstance(message, dict) else "info"
+                runtime.console.append(ConsoleOutputRecord(
+                    level=level,
+                    message=sanitize_text(safe_payload, limit=16_384),
+                ))
+            if len(record.observations) < 128:
+                record.observations.append(TaskObservation(
+                    observation_type="FRIDA_SCRIPT_ERROR" if message_type == "error" else "FRIDA_MESSAGE",
+                    source=f"frida://{execution_id}",
+                    target=record.contract.target,
+                    data={"message_type": message_type, "payload": safe_payload},
+                    confidence="RUNTIME_REPORTED",
+                    evidence_ref=evidence_ref,
+                ))
+            if record.message_count % 5 == 0:
+                self._persist(execution_id)
+            completion_signal = (
+                message_type == "send"
+                and isinstance(payload, dict)
+                and payload.get("type") == "runtime_task_complete"
+            )
+            error_signal = message_type == "error"
+        if completion_signal or error_signal:
+            status = (
+                ScriptExecutionStatus.SCRIPT_COMPLETED
+                if completion_signal
+                else ScriptExecutionStatus.SCRIPT_FAILED
+            )
+            error = None
+            if error_signal:
+                error = self._error(
+                    "FRIDA_SCRIPT_RUNTIME_ERROR",
+                    sanitize_text(payload, limit=800),
+                    execution_id,
+                )
+            # Never unload synchronously on Frida's message callback thread.
+            threading.Thread(
+                target=self._request_stop,
+                args=(execution_id,),
+                kwargs={"final_status": status, "error": error},
+                daemon=True,
+            ).start()
+
+    @staticmethod
+    def _safe_payload(payload: Any) -> Any:
+        from ..errors import _safe_context
+        return _safe_context(payload)
+
+    def _monitor(self, execution_id: str) -> None:
+        runtime = self._runtime[execution_id]
+        while not runtime.monitor_stop.wait(self.session_poll_seconds):
+            if runtime.cancel_event and runtime.cancel_event.is_set():
+                self._request_stop(
+                    execution_id,
+                    final_status=ScriptExecutionStatus.SCRIPT_STOPPED,
+                    error=self._error("SCRIPT_CANCELLED", "Script cancellation was requested", execution_id),
+                )
+                return
+            with self._lock:
+                record = self._records[execution_id]
+                if not record.operation_may_still_be_running:
+                    return
+                session_id = record.contract.session_id
+            try:
+                session = self.sessions.get_session(session_id)
+                if session.status != SessionState.ATTACHED:
+                    raise self._error(
+                        "SESSION_INVALIDATED_DURING_SCRIPT",
+                        f"Session entered {session.status.value}; Script stop will be attempted",
+                        execution_id,
+                        retryable=True,
+                    )
+            except Exception as exc:
+                error = exc if isinstance(exc, RuntimeEngineError) else self._error(
+                    "SESSION_MONITOR_FAILED", str(exc), execution_id, retryable=True
+                )
+                self._request_stop(
+                    execution_id,
+                    final_status=ScriptExecutionStatus.SCRIPT_FAILED,
+                    error=error,
+                )
+                return
+            try:
+                status = self.devices.get_script_runtime_status(execution_id)
+            except RuntimeEngineError:
+                continue
+            if status.destroyed:
+                with self._lock:
+                    record = self._records[execution_id]
+                    if record.operation_may_still_be_running:
+                        self._mark_stopped_locked(execution_id, runtime.final_status)
+                return
+
+    def _mark_stopped_locked(self, execution_id: str, status: ScriptExecutionStatus) -> None:
+        record = self._records[execution_id]
+        runtime = self._runtime[execution_id]
+        record.status = status
+        record.operation_may_still_be_running = False
+        record.execution_completed_at = utc_now()
+        runtime.completion.set()
+        runtime.monitor_stop.set()
+        self._persist(execution_id)
+
+    def _request_stop(
+        self,
+        execution_id: str,
+        *,
+        final_status: ScriptExecutionStatus,
+        error: RuntimeEngineError | None,
+    ) -> ScriptExecutionRecord:
+        with self._lock:
+            record = self._snapshot(execution_id)
+            runtime = self._runtime[execution_id]
+        with runtime.stop_lock:
+            with self._lock:
+                record = self._records[execution_id]
+                if not record.operation_may_still_be_running:
+                    return record.model_copy(deep=True)
+                previous_final_status = runtime.final_status
+                if previous_final_status == ScriptExecutionStatus.SCRIPT_STOPPED:
+                    runtime.final_status = final_status
+                record.stop_requested_at = record.stop_requested_at or utc_now()
+                record.status = ScriptExecutionStatus.SCRIPT_STOP_REQUESTED
+                record.operation_may_still_be_running = True
+                if error is not None and (
+                    record.error is None or previous_final_status == ScriptExecutionStatus.SCRIPT_STOPPED
+                ):
+                    record.error = error.detail
+                self._persist(execution_id)
+            try:
+                self.devices.unload_script(execution_id)
+            except Exception as exc:
+                cleanup_error = exc if isinstance(exc, RuntimeEngineError) else self._error(
+                    "FRIDA_SCRIPT_STOP_UNCONFIRMED", str(exc), execution_id, retryable=True
+                )
+                with self._lock:
+                    record = self._records[execution_id]
+                    record.status = ScriptExecutionStatus.SCRIPT_STOP_UNCONFIRMED
+                    record.operation_may_still_be_running = True
+                    record.execution_completed_at = None
+                    record.error = cleanup_error.detail
+                    runtime.completion.set()
+                    self._persist(execution_id)
+                    return record.model_copy(deep=True)
+            with self._lock:
+                self._mark_stopped_locked(execution_id, runtime.final_status)
+                return self._records[execution_id].model_copy(deep=True)
+
+    def timeout_execution(self, execution_id: str) -> ScriptExecutionRecord:
+        return self._request_stop(
+            execution_id,
+            final_status=ScriptExecutionStatus.SCRIPT_TIMED_OUT,
+            error=self._error(
+                "SCRIPT_EXECUTION_TIMEOUT",
+                "Script exceeded its Task execution deadline; stop was requested",
+                execution_id,
+                retryable=True,
+            ),
+        )
+
+    def stop_execution(self, execution_id: str) -> ScriptExecutionRecord:
+        return self._request_stop(
+            execution_id,
+            final_status=ScriptExecutionStatus.SCRIPT_STOPPED,
+            error=None,
+        )
+
+    def get_execution(self, execution_id: str) -> ScriptExecutionRecord:
+        with self._lock:
+            return self._snapshot(execution_id)
+
+    def get_evidence(self, execution_id: str) -> ScriptEvidence:
+        return self.evidence.get_evidence(execution_id)
+
+    def shutdown(self) -> None:
+        with self._lock:
+            identifiers = [
+                execution_id for execution_id, record in self._records.items()
+                if record.operation_may_still_be_running
+            ]
+        for execution_id in identifiers:
+            try:
+                self.stop_execution(execution_id)
+            except RuntimeEngineError:
+                continue
+        with self._lock:
+            for runtime in self._runtime.values():
+                runtime.monitor_stop.set()

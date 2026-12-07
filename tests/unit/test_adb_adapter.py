@@ -51,11 +51,11 @@ def test_adb_multiple_devices_are_all_returned_without_selection():
     output = (
         "List of devices attached\n"
         "emulator-5554 device product:sdk model:Pixel_6_Pro device:emu transport_id:1\n"
-        "9B071FFBA005TL device product:coral model:Pixel_4_XL device:coral transport_id:2\n"
+        "USB_TEST_SERIAL_001 device product:coral model:Pixel_4_XL device:coral transport_id:2\n"
     )
     with patch("android_runtime.adapters.adb_adapter.subprocess.run", return_value=completed(output)) as run:
         devices = ADBAdapter().list_devices()
-    assert [device.serial for device in devices] == ["emulator-5554", "9B071FFBA005TL"]
+    assert [device.serial for device in devices] == ["emulator-5554", "USB_TEST_SERIAL_001"]
     assert "-s" not in run.call_args.args[0]
 
 

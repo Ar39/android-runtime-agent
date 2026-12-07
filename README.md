@@ -1,10 +1,10 @@
-# Android Runtime Agent — Phase 1
+# Android Runtime Agent — Phase 2
 
-Hermes Agent + local Python 3.12 Runtime Engine for **authorized dynamic reconnaissance of an explicitly selected, running Android app**.
+Hermes Agent + local Python 3.12 Runtime Engine for **authorized runtime reconnaissance and governed dynamic testing of an explicitly selected, running Android app**.
 
-Phase 1 provides device/process discovery, Frida environment checks, connection-only Runtime Sessions, structured Runtime Observations, JSON persistence, a loopback FastAPI, and a native Hermes Plugin + Skill. It is not an APK static scanner and does not perform vulnerability testing.
+Phase 1 provides device/process discovery, Frida environment checks, connection-only Runtime Sessions, structured Observations, and safe lifecycle management. Phase 2 adds Runtime Task Contracts, a local Task Execution Engine, and governed dynamic Frida JavaScript execution with syntax/policy/target validation, monitoring, stop handling, and auditable Evidence. It is not an APK static scanner and does not turn LLM analysis into automatic vulnerability verdicts.
 
-**Verified status:** `PASS WITH LIMITATIONS`. The repository includes real-device and real-Hermes evidence; see [Phase 1 delivery report](docs/phase1_report.md). Frida Server version can remain `null` when the Python API does not expose it, and device/app-specific Attach behavior can vary.
+**Verification:** Phase 1 evidence is retained in [Phase 1 delivery report](docs/phase1_report.md). Current Phase 2 architecture and verification are documented in [Phase 2 guide](docs/phase2.md) and [Phase 2 delivery report](docs/phase2_report.md). Frida Server version can remain `null` when the Python API does not expose it, and device/app-specific behavior can vary.
 
 ## Architecture
 
@@ -13,19 +13,23 @@ User
   │
   ▼
 Hermes Agent v0.23+
-  │  native Plugin: eight fixed-purpose JSON tools + namespaced Skill
+  │  native Plugin: sixteen governed JSON tools + namespaced Skill
   │  loopback HTTP only; no ADB/Frida MCP server
   ▼
 FastAPI on 127.0.0.1:8765
   │
+  ├── Task Manager ─────── per-Session Task serialization, timeout/cancel, durable results
+  │   └── Script Governance ─ syntax/policy/target validation, Frida 17 Bridge composition
+  │       ├── Script Executor / Monitor ─ load, messages, timeout, stop/unload state
+  │       └── Evidence Collector ─ original/executed source, messages, observations
   ├── Device Manager ─── ADB Adapter ─── explicit `adb -s SERIAL` read-only operations
-  │                  └── Frida Adapter ── Device/Process/Attach/Detach Python API only
+  │                  └── Frida Adapter ── Session and governed Script lifecycle APIs
   ├── Runtime Inspector
   ├── Session Manager ─── atomic local JSON persistence and restart recovery
   └── Runtime Observation ─── Pydantic + Draft 2020-12 JSON Schema
 ```
 
-Hermes never receives a general shell, arbitrary ADB command, arbitrary Frida Script, or Python execution entry point from this project. The Runtime Engine makes no LLM decisions.
+Hermes never receives a general shell, arbitrary ADB command, ungoverned Frida execution route, or Frida Session object. Dynamic JavaScript is accepted only as a `FRIDA_SCRIPT_EXECUTE` Runtime Task and passes through Script Governance. The Runtime Engine makes no LLM decisions.
 
 ## Implemented boundaries
 
@@ -34,11 +38,14 @@ Hermes never receives a general shell, arbitrary ADB command, arbitrary Frida Sc
 - ADB subprocess argument arrays, `shell=False`, and deadlines on every command.
 - Fixed read-only ADB operations; no Root or device configuration changes.
 - Frida Client/Server protocol check and exact version comparison **when a Server version is exposed**.
-- No Frida Server download/install/upgrade, no JavaScript, no Hooks, no anti-debug/Root/pinning bypass.
+- No Frida Server download/install/start/upgrade, no automatic Root, no anti-debug/Root/pinning bypass.
+- Dynamic JavaScript requires exact Session/start-time identity, declared capabilities, syntax/policy checks, and Frida compilation; static checks are not a sandbox.
+- Output byte/rate caps and execution deadlines are governance controls, not CPU or memory isolation.
+- Original LLM source and composed Frida 17 execution bundle have separate hashes, Evidence references, and mode-`0600` persistence.
 - PID/process/package identity checks before and after Attach and during Observation collection.
 - Reference-counted per-Session lifecycle locks, plus rollback for post-Attach identity/commit/persistence failures.
 - Detach failures retain manageable attachment bindings; closed Sessions release their lifecycle lock objects.
-- Attach/Detach HTTP 504 responses explicitly require Session polling (`operation_pending`), because synchronous workers are not falsely assumed cancelled.
+- Attach/Detach HTTP 504 responses explicitly require Session polling (`operation_may_still_be_running`), because synchronous workers are not falsely assumed cancelled.
 - Observations expose `session_status` separately from the required-but-nullable `runtime.frida_attached` collection result.
 - Device loss, process exit, Frida detach, and Runtime restart invalidate stale Sessions.
 - Atomic `0600` Session state writes; recovered live-looking connections become `DISCONNECTED`.
@@ -52,7 +59,9 @@ Hermes never receives a general shell, arbitrary ADB command, arbitrary Frida Sc
 - An authorized emulator or USB device already running the target app.
 - A manually installed, running, compatible Frida Server on that device.
 - Hermes Agent with native `plugin.yaml + register(ctx)` support. Verified with v0.23.1.
-- Burp Proxy is **not** a Phase 1 dependency.
+- Node.js is recommended for independent JavaScript syntax checking; without it, Frida compilation remains mandatory and is reported as `FRIDA_COMPILE_ONLY`.
+- The existing `frida-tools` package supplies the versioned `frida-java-bridge` required by Frida 17 custom agents.
+- Burp Proxy is **not** a Phase 1 or Phase 2 dependency.
 
 The Runtime does not start apps, Root devices, configure proxies, or manage Frida Server.
 
@@ -146,6 +155,40 @@ skill_view("android-runtime:android-runtime-testing")
 
 The Skill guides discovery, explicit target selection, Session setup/cleanup, Observation interpretation, and insufficient-evidence handling. It does not instruct the Agent to perform vulnerability tests. See [Hermes integration](docs/hermes_integration.md).
 
+## Phase 2 Runtime Tasks and Dynamic Scripts
+
+Use the Session response to build the exact Task target. Dynamic Scripts require its `process_identity`; do not substitute a PID or generate a client hash.
+
+```text
+Ordinary Task:
+android_submit_runtime_task(
+  task_type="DEVICE_INFO",
+  session_id=session_id,
+  target=session_target
+)
+
+Dynamic JavaScript:
+android_execute_frida_script(
+  session_id=session_id,
+  target=session_target,
+  source=complete_frida_javascript,
+  purpose="Observe an authorized method",
+  capabilities=["JAVA_HOOK"],
+  script_version=1,
+  timeout=30
+)
+```
+
+The submit result includes `task_id` and, for a Script Task, `script_execution_id`. Use `android_get_runtime_task`, `android_get_task_observations`, `android_get_script_execution`, and `android_get_script_evidence` to inspect results. Use `android_stop_script_execution` before Detach when needed. `STOP_UNCONFIRMED` and `operation_may_still_be_running=true` must never be reported as successful cleanup.
+
+Contracts:
+
+- `contracts/runtime_task.schema.json`
+- `contracts/frida_script.schema.json`
+- `contracts/runtime_observation.schema.json`
+
+See [Phase 2 architecture and examples](docs/phase2.md) for Task types, Script Governance, Native Hook API, and Evidence details.
+
 ## Tests
 
 ```bash
@@ -182,13 +225,18 @@ Default state: `.runtime/sessions.json`, relative to the project working directo
 - [Runtime API reference](docs/api.md)
 - [Hermes integration](docs/hermes_integration.md)
 - [Testing and live evidence](docs/testing.md)
+- [Phase 2 architecture, governance, and examples](docs/phase2.md)
+- [Phase 2 delivery report](docs/phase2_report.md)
 - [Phase 1 delivery report](docs/phase1_report.md)
-- [Proposed Phase 2 scope](docs/phase2_proposal.md)
+- [Original Phase 2 scope proposal](docs/phase2_proposal.md)
 
 ## Known limitations
 
 - Frida 17.31 may expose only an app display label (for example `Settings`) and no Server version. Package/PID identity therefore uses ADB as the authoritative source, with Frida qualified-name conflict checks and post-Attach ADB revalidation.
 - Exact Client/Server version comparison is possible only when `frida_version` is exposed. Otherwise `frida_compatible` remains `null`; successful Attach is reported separately, not converted into an invented version.
 - Live verification in this delivery used one Pixel 4 XL with Android 13. The documented Pixel 6 Pro / Android 12 AVD was not simultaneously available.
-- Some apps can time out during Frida Attach. This is returned as an environment/process-specific error and is not automatically labeled anti-debugging.
+- Frida 17 no longer exposes a built-in `Java` global to custom agents. This project composes the official Bridge shipped by `frida-tools`; its version/hash and the composed execution-source hash are preserved in Evidence.
+- Static policy checks cannot constrain all process-external side effects. Frida JavaScript is not sandboxed, and CPU/memory isolation is not guaranteed. Prohibited operations are blocked conservatively, not proven impossible by obfuscation or semantic equivalence.
+- A loaded Native Hook without a matching runtime invocation is `NOT RUN`/`BLOCKED`, not a Native PASS.
+- Some apps can time out during Frida Attach or lack a usable Java runtime. These are environment/process-specific errors and are not automatically labeled anti-debugging or successful Hooks.
 - Third-party `TestClient` currently emits a deprecation warning about its httpx integration; tests pass, and real Uvicorn startup is separately covered.

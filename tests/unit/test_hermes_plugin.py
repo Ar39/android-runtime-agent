@@ -33,10 +33,11 @@ def parse(result: str) -> dict:
 def test_plugin_registers_exact_fixed_purpose_tools_and_skill():
     context = Mock()
     register(context)
-    assert context.register_tool.call_count == 8
+    assert context.register_tool.call_count == 16
     names = {call.kwargs["name"] for call in context.register_tool.call_args_list}
     assert names == set(TOOL_SCHEMAS)
-    assert not any("shell" in name or "script" in name for name in names)
+    assert not any("shell" in name or "raw_frida" in name for name in names)
+    assert "android_execute_frida_script" in names
     context.register_skill.assert_called_once()
     assert context.register_skill.call_args.args[0] == "android-runtime-testing"
     assert context.register_skill.call_args.args[1].is_file()
@@ -121,6 +122,96 @@ def test_plugin_attach_error_preserves_created_session_id(monkeypatch):
     assert result["error_code"] == "FRIDA_SERVER_UNAVAILABLE"
     assert result["context"]["session_id"] == SESSION_ID
     assert result["retryable"] is True
+
+
+def task_args():
+    return {
+        "task_type": "DEVICE_INFO",
+        "session_id": SESSION_ID,
+        "target": {
+            "device_serial": "emulator-5554",
+            "package_name": "com.example.app",
+            "process_name": "com.example.app",
+            "pid": 1234,
+            "process_identity": "pi.v1.testidentity",
+        },
+        "parameters": {},
+        "timeout": 10,
+        "metadata": {},
+    }
+
+
+def test_plugin_submit_runtime_task_builds_governed_request(monkeypatch):
+    client = Mock()
+    client.request.return_value = {"task_id": "TASK_" + "a" * 32, "status": "PENDING"}
+    monkeypatch.setattr(tools, "_get_client", lambda: client)
+    result = parse(tools.android_submit_runtime_task(task_args()))
+    assert result["status"] == "PENDING"
+    body = client.request.call_args.args[2]
+    assert body["task_type"] == "DEVICE_INFO"
+    assert body["target"]["process_identity"] == "pi.v1.testidentity"
+    assert "script_hash" not in body
+
+
+def test_plugin_dynamic_script_uses_task_api_without_client_hash(monkeypatch):
+    client = Mock()
+    client.request.return_value = {"task_id": "TASK_" + "a" * 32, "script_execution_id": "EXE_" + "b" * 32}
+    monkeypatch.setattr(tools, "_get_client", lambda: client)
+    args = task_args()
+    del args["task_type"]
+    del args["parameters"]
+    args.update({
+        "source": "Java.perform(() => { send({ok: true}); });",
+        "purpose": "Observe authorized Java call",
+        "capabilities": ["JAVA_HOOK"],
+        "script_version": 1,
+    })
+    result = parse(tools.android_execute_frida_script(args))
+    assert result["script_execution_id"] == "EXE_" + "b" * 32
+    assert client.request.call_args.args[:2] == ("POST", "/api/v1/tasks")
+    body = client.request.call_args.args[2]
+    assert body["task_type"] == "FRIDA_SCRIPT_EXECUTE"
+    assert body["parameters"]["source"] == args["source"]
+    assert "script_hash" not in body["parameters"]
+
+
+@pytest.mark.parametrize("mutation", [
+    lambda args: args.update({"capabilities": ["ARBITRARY_DEVICE_CONTROL"]}),
+    lambda args: args.update({"source": "   "}),
+    lambda args: args["target"].update({"pid": 0}),
+    lambda args: args.update({"script_hash": "0" * 64}),
+])
+def test_plugin_dynamic_script_rejects_invalid_or_untrusted_input(mutation, monkeypatch):
+    client = Mock()
+    monkeypatch.setattr(tools, "_get_client", lambda: client)
+    args = task_args()
+    del args["task_type"]
+    del args["parameters"]
+    args.update({
+        "source": "Java.perform(() => { send({ok: true}); });",
+        "purpose": "Observe authorized Java call",
+        "capabilities": ["JAVA_HOOK"],
+        "script_version": 1,
+    })
+    mutation(args)
+    result = parse(tools.android_execute_frida_script(args))
+    assert result["error_code"] == "INVALID_TOOL_ARGUMENTS"
+    client.request.assert_not_called()
+
+
+def test_plugin_task_and_execution_identifiers_are_validated(monkeypatch):
+    client = Mock()
+    monkeypatch.setattr(tools, "_get_client", lambda: client)
+    for handler, key in [
+        (tools.android_get_runtime_task, "task_id"),
+        (tools.android_cancel_runtime_task, "task_id"),
+        (tools.android_get_script_execution, "execution_id"),
+        (tools.android_stop_script_execution, "execution_id"),
+        (tools.android_get_script_evidence, "execution_id"),
+    ]:
+        result = parse(handler({key: "invalid"}))
+        assert result["error_code"] == "INVALID_TOOL_ARGUMENTS"
+    client.request.assert_not_called()
 
 
 @pytest.mark.parametrize("url", [

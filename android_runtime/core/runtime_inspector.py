@@ -76,6 +76,17 @@ class RuntimeInspector:
             collection_errors=errors,
         )
 
+    def _with_identity(self, serial: str, app: RunningApp) -> RunningApp:
+        try:
+            identity = self.devices.get_process_identity(
+                serial, app.package_name, app.process_name, app.pid
+            )
+        except RuntimeEngineError:
+            identity = None
+        if not isinstance(identity, str):
+            identity = None
+        return app.model_copy(update={"process_identity": identity})
+
     def resolve_target(self, serial: str, package_name: str, pid: int | None = None) -> RunningApp:
         serial = validate_serial(serial)
         package_name = validate_package_name(package_name)
@@ -86,7 +97,7 @@ class RuntimeInspector:
         if pid is not None:
             for candidate in candidates:
                 if candidate.pid == pid:
-                    return candidate
+                    return self._with_identity(serial, candidate)
             for process in self.devices.list_running_processes(serial):
                 if process.pid == pid:
                     raise conflict(
@@ -129,4 +140,4 @@ class RuntimeInspector:
                     ],
                 },
             )
-        return candidates[0]
+        return self._with_identity(serial, candidates[0])

@@ -19,7 +19,7 @@ from ..errors import (
     unavailable,
 )
 from ..models import ComponentStatus, DeviceInfo, DeviceSummary, ForegroundApp, ProcessInfo
-from ..validation import validate_package_name, validate_serial
+from ..validation import validate_package_name, validate_pid, validate_serial
 
 _PROP_RE = re.compile(r"^\[([^]]+)]:\s*\[(.*)]$")
 _PACKAGE_RE = re.compile(
@@ -245,6 +245,72 @@ class ADBAdapter:
                 http_status=502,
             )
         return processes
+
+    def list_running_processes_with_uid(self, serial: str) -> list[ProcessInfo]:
+        """Best-effort UID enrichment without weakening the existing ps fallback."""
+        try:
+            result = self._run(
+                ["shell", "ps", "-A", "-o", "PID=,UID=,STAT=,NAME="],
+                serial=self._serial(serial),
+            )
+        except RuntimeEngineError as exc:
+            if exc.error_code != "ADB_COMMAND_UNSUPPORTED":
+                raise
+            return self.list_running_processes(serial)
+        processes: list[ProcessInfo] = []
+        for line in result.stdout.splitlines():
+            parts = line.strip().split(None, 3)
+            if len(parts) != 4 or not parts[0].isdigit() or not parts[1].isdigit():
+                continue
+            try:
+                processes.append(ProcessInfo(
+                    pid=int(parts[0]), uid=int(parts[1]), state=parts[2], name=parts[3].strip()
+                ))
+            except ValueError:
+                continue
+        return processes if processes else self.list_running_processes(serial)
+
+    def get_process_start_time_ticks(self, serial: str, pid: int) -> int:
+        """Read Linux start-time ticks to distinguish same-name PID reuse."""
+        try:
+            pid = validate_pid(pid)
+        except ValueError as exc:
+            raise invalid_argument("pid", exc, value=pid) from exc
+        result = self._run(
+            ["shell", "cat", f"/proc/{pid}/stat"], serial=self._serial(serial)
+        )
+        output = result.stdout.strip()
+        try:
+            fields = output.rsplit(")", 1)[1].strip().split()
+            start_time = int(fields[19])  # Field 22 overall; field 3 is index 0 here.
+        except (IndexError, ValueError) as exc:
+            raise RuntimeEngineError(
+                "PROCESS_IDENTITY_UNAVAILABLE",
+                "Unable to parse the target process start-time identity",
+                context={"device_serial": serial, "pid": pid},
+                http_status=502,
+            ) from exc
+        if start_time < 0:
+            raise RuntimeEngineError(
+                "PROCESS_IDENTITY_UNAVAILABLE",
+                "The target process returned an invalid start-time identity",
+                context={"device_serial": serial, "pid": pid},
+                http_status=502,
+            )
+        return start_time
+
+    def get_adb_user_id(self, serial: str) -> int:
+        """Detect the ADB shell UID without changing device/root configuration."""
+        result = self._run(["shell", "id", "-u"], serial=self._serial(serial))
+        try:
+            return int(result.stdout.strip())
+        except ValueError as exc:
+            raise RuntimeEngineError(
+                "ROOT_STATUS_UNKNOWN",
+                "Unable to determine the ADB shell UID",
+                context={"device_serial": serial},
+                http_status=502,
+            ) from exc
 
     def list_installed_packages(self, serial: str) -> list[str]:
         result = self._run(["shell", "pm", "list", "packages"], serial=self._serial(serial))

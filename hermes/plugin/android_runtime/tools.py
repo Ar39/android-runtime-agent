@@ -17,6 +17,8 @@ _MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 _SERIAL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _PACKAGE_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+$")
 _SESSION_RE = re.compile(r"^SES_[a-f0-9]{32}$")
+_TASK_RE = re.compile(r"^TASK_[a-f0-9]{32}$")
+_EXECUTION_RE = re.compile(r"^EXE_[a-f0-9]{32}$")
 _SECRET_RE = re.compile(r"(?i)(token|password|secret|api[_-]?key|authorization)(\s*[:=]\s*)([^\s,;]+)")
 
 
@@ -351,6 +353,179 @@ def android_detach_session(args: dict, **kwargs: Any) -> str:
     return _json_result(action)
 
 
+def _task_target(args: dict[str, Any]) -> dict[str, Any]:
+    target = args.get("target")
+    _validate_keys(
+        target,
+        {"device_serial", "package_name", "process_name", "pid", "process_identity"},
+        {"device_serial", "package_name", "process_name", "pid"},
+    )
+    serial = target.get("device_serial")
+    package_name = target.get("package_name")
+    process_name = target.get("process_name")
+    pid = target.get("pid")
+    identity = target.get("process_identity")
+    if not isinstance(serial, str) or not _SERIAL_RE.fullmatch(serial):
+        raise ToolFailure("INVALID_TOOL_ARGUMENTS", "target.device_serial is invalid")
+    if not isinstance(package_name, str) or not _PACKAGE_RE.fullmatch(package_name):
+        raise ToolFailure("INVALID_TOOL_ARGUMENTS", "target.package_name is invalid")
+    if not isinstance(process_name, str) or not process_name.strip() or len(process_name) > 255:
+        raise ToolFailure("INVALID_TOOL_ARGUMENTS", "target.process_name is invalid")
+    if isinstance(pid, bool) or not isinstance(pid, int) or not 1 <= pid <= 4_194_304:
+        raise ToolFailure("INVALID_TOOL_ARGUMENTS", "target.pid is invalid")
+    if identity is not None and (not isinstance(identity, str) or len(identity) > 80):
+        raise ToolFailure("INVALID_TOOL_ARGUMENTS", "target.process_identity is invalid")
+    result = {
+        "device_serial": serial,
+        "package_name": package_name,
+        "process_name": process_name,
+        "pid": pid,
+    }
+    if identity is not None:
+        result["process_identity"] = identity
+    return result
+
+
+def _timeout(args: dict[str, Any]) -> float:
+    value = args.get("timeout", 30.0)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0.1 < float(value) <= 300:
+        raise ToolFailure("INVALID_TOOL_ARGUMENTS", "timeout must be greater than 0.1 and at most 300 seconds")
+    return float(value)
+
+
+def _task_id(args: dict[str, Any]) -> str:
+    value = args.get("task_id")
+    if not isinstance(value, str) or not _TASK_RE.fullmatch(value):
+        raise ToolFailure("INVALID_TOOL_ARGUMENTS", "task_id has an invalid format")
+    return value
+
+
+def _execution_id(args: dict[str, Any]) -> str:
+    value = args.get("execution_id")
+    if not isinstance(value, str) or not _EXECUTION_RE.fullmatch(value):
+        raise ToolFailure("INVALID_TOOL_ARGUMENTS", "execution_id has an invalid format")
+    return value
+
+
+def android_submit_runtime_task(args: dict, **kwargs: Any) -> str:
+    def action() -> dict[str, Any]:
+        _validate_keys(args, {"task_type", "session_id", "target", "parameters", "timeout", "metadata"}, {"task_type", "session_id", "target"})
+        task_type = args.get("task_type")
+        if task_type not in {"DEVICE_INFO", "APP_PROCESS_LIST", "APP_PROCESS_INFO", "RUNTIME_OBSERVATION", "APP_RUNTIME_ATTACH", "APP_RUNTIME_DETACH"}:
+            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "Ordinary Runtime Task type is unknown or requires the dedicated Script tool")
+        parameters = args.get("parameters", {})
+        metadata = args.get("metadata", {})
+        if not isinstance(parameters, dict) or not isinstance(metadata, dict):
+            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "parameters and metadata must be JSON objects")
+        body = {
+            "task_type": task_type,
+            "session_id": _session(args),
+            "target": _task_target(args),
+            "parameters": parameters,
+            "timeout": _timeout(args),
+            "metadata": metadata,
+        }
+        return _get_client().request("POST", "/api/v1/tasks", body)
+
+    return _json_result(action)
+
+
+def android_execute_frida_script(args: dict, **kwargs: Any) -> str:
+    def action() -> dict[str, Any]:
+        allowed = {"session_id", "target", "source", "purpose", "capabilities", "script_version", "script_id", "expected_observations", "timeout", "metadata"}
+        required = {"session_id", "target", "source", "purpose", "capabilities", "script_version"}
+        _validate_keys(args, allowed, required)
+        source = args.get("source")
+        purpose = args.get("purpose")
+        version = args.get("script_version")
+        capabilities = args.get("capabilities")
+        metadata = args.get("metadata", {})
+        expected = args.get("expected_observations", [])
+        known = {"JAVA_HOOK", "NATIVE_HOOK", "METHOD_TRACE", "ARGUMENT_INSPECTION", "RETURN_VALUE_INSPECTION", "STACK_TRACE", "MEMORY_INSPECTION"}
+        if not isinstance(source, str) or not source.strip() or len(source) > 131_072:
+            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "source must be non-empty Frida JavaScript within 128 KiB")
+        if not isinstance(purpose, str) or not purpose.strip() or len(purpose) > 500:
+            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "purpose must be non-empty and at most 500 characters")
+        if isinstance(version, bool) or not isinstance(version, int) or not 1 <= version <= 1_000_000:
+            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "script_version is invalid")
+        if not isinstance(capabilities, list) or not capabilities or len(set(capabilities)) != len(capabilities) or any(item not in known for item in capabilities):
+            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "capabilities contains an unknown or duplicate capability")
+        if not isinstance(metadata, dict) or not isinstance(expected, list) or any(not isinstance(item, str) or len(item) > 200 for item in expected):
+            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "metadata or expected_observations is invalid")
+        parameters = {
+            "script_version": version,
+            "source": source,
+            "purpose": purpose,
+            "capabilities": capabilities,
+            "expected_observations": expected,
+            "metadata": metadata,
+        }
+        if "script_id" in args:
+            script_id = args["script_id"]
+            if not isinstance(script_id, str) or not re.fullmatch(r"SCR_[a-f0-9]{32}", script_id):
+                raise ToolFailure("INVALID_TOOL_ARGUMENTS", "script_id has an invalid format")
+            parameters["script_id"] = script_id
+        body = {
+            "task_type": "FRIDA_SCRIPT_EXECUTE",
+            "session_id": _session(args),
+            "target": _task_target(args),
+            "parameters": parameters,
+            "timeout": _timeout(args),
+            "metadata": {},
+        }
+        return _get_client().request("POST", "/api/v1/tasks", body)
+
+    return _json_result(action)
+
+
+def android_get_runtime_task(args: dict, **kwargs: Any) -> str:
+    def action() -> dict[str, Any]:
+        _validate_keys(args, {"task_id"}, {"task_id"})
+        return _get_client().request("GET", f"/api/v1/tasks/{_quoted(_task_id(args))}")
+
+    return _json_result(action)
+
+
+def android_cancel_runtime_task(args: dict, **kwargs: Any) -> str:
+    def action() -> dict[str, Any]:
+        _validate_keys(args, {"task_id"}, {"task_id"})
+        return _get_client().request("POST", f"/api/v1/tasks/{_quoted(_task_id(args))}/cancel", {})
+
+    return _json_result(action)
+
+
+def android_get_task_observations(args: dict, **kwargs: Any) -> str:
+    def action() -> dict[str, Any]:
+        _validate_keys(args, {"task_id"}, {"task_id"})
+        return _get_client().request("GET", f"/api/v1/tasks/{_quoted(_task_id(args))}/observations")
+
+    return _json_result(action)
+
+
+def android_get_script_execution(args: dict, **kwargs: Any) -> str:
+    def action() -> dict[str, Any]:
+        _validate_keys(args, {"execution_id"}, {"execution_id"})
+        return _get_client().request("GET", f"/api/v1/script-executions/{_quoted(_execution_id(args))}")
+
+    return _json_result(action)
+
+
+def android_stop_script_execution(args: dict, **kwargs: Any) -> str:
+    def action() -> dict[str, Any]:
+        _validate_keys(args, {"execution_id"}, {"execution_id"})
+        return _get_client().request("POST", f"/api/v1/script-executions/{_quoted(_execution_id(args))}/stop", {})
+
+    return _json_result(action)
+
+
+def android_get_script_evidence(args: dict, **kwargs: Any) -> str:
+    def action() -> dict[str, Any]:
+        _validate_keys(args, {"execution_id"}, {"execution_id"})
+        return _get_client().request("GET", f"/api/v1/script-executions/{_quoted(_execution_id(args))}/evidence")
+
+    return _json_result(action)
+
+
 HANDLERS = {
     "android_runtime_status": android_runtime_status,
     "android_list_devices": android_list_devices,
@@ -360,4 +535,12 @@ HANDLERS = {
     "android_get_session_status": android_get_session_status,
     "android_runtime_recon": android_runtime_recon,
     "android_detach_session": android_detach_session,
+    "android_submit_runtime_task": android_submit_runtime_task,
+    "android_execute_frida_script": android_execute_frida_script,
+    "android_get_runtime_task": android_get_runtime_task,
+    "android_cancel_runtime_task": android_cancel_runtime_task,
+    "android_get_task_observations": android_get_task_observations,
+    "android_get_script_execution": android_get_script_execution,
+    "android_stop_script_execution": android_stop_script_execution,
+    "android_get_script_evidence": android_get_script_evidence,
 }

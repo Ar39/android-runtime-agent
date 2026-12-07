@@ -22,6 +22,7 @@ from ..models import (
     ComponentStatus,
     FridaAttachment,
     FridaAttachmentStatus,
+    FridaScriptRuntimeStatus,
     FridaSessionState,
     FridaStatus,
     ProcessInfo,
@@ -29,6 +30,7 @@ from ..models import (
 from ..validation import (
     frida_name_is_consistent_with_process,
     validate_attachment_id,
+    validate_execution_id,
     validate_pid,
     validate_process_name,
     validate_serial,
@@ -47,12 +49,22 @@ class _Attachment:
     lost_callback: Callable[..., None] | None = None
 
 
+@dataclass
+class _ScriptHandle:
+    script: Any
+    attachment_id: str
+    execution_id: str
+    loaded: bool = False
+    destroyed: bool = False
+
+
 class FridaAdapter:
     def __init__(self, timeout_seconds: float = 10.0, frida_module: Any = None) -> None:
         self.timeout_seconds = float(timeout_seconds)
         self._frida = frida_module if frida_module is not None else frida
         self._manager: Any = None
         self._attachments: dict[str, _Attachment] = {}
+        self._scripts: dict[str, _ScriptHandle] = {}
         self._lock = threading.RLock()
 
     def _require_client(self) -> Any:
@@ -402,9 +414,198 @@ class FridaAdapter:
                 detached_reason=attachment.detached_reason,
             )
 
+    def create_script(
+        self,
+        attachment_id: str,
+        execution_id: str,
+        source: str,
+        message_handler: Callable[..., None],
+    ) -> FridaScriptRuntimeStatus:
+        """Compile and register a governed Script without loading it."""
+        try:
+            attachment_id = validate_attachment_id(attachment_id)
+            execution_id = validate_execution_id(execution_id)
+        except ValueError as exc:
+            raise invalid_argument("attachment_id/execution_id", exc) from exc
+        if not isinstance(source, str) or not source.strip() or len(source.encode("utf-8")) > 524_288:
+            raise invalid_argument("source", "Composed Script source must be non-empty and at most 512 KiB")
+        with self._lock:
+            if execution_id in self._scripts:
+                raise conflict(
+                    "SCRIPT_EXECUTION_EXISTS",
+                    "The script execution_id already exists",
+                    {"execution_id": execution_id},
+                )
+            attachment = self._attachments.get(attachment_id)
+            if attachment is None or attachment.status != FridaSessionState.ATTACHED:
+                raise conflict(
+                    "FRIDA_ATTACHMENT_MISMATCH",
+                    "Script compilation requires a live attachment owned by this Runtime",
+                    {"frida_attachment_id": attachment_id, "execution_id": execution_id},
+                )
+            session = attachment.session
+        try:
+            script = self._call_with_deadline(session.create_script, source)
+        except Exception as exc:
+            raise RuntimeEngineError(
+                "FRIDA_SCRIPT_COMPILE_FAILED",
+                f"Frida Script compilation failed: {exc}",
+                context={"execution_id": execution_id, "frida_attachment_id": attachment_id},
+                http_status=422,
+            ) from exc
+        handle = _ScriptHandle(
+            script=script,
+            attachment_id=attachment_id,
+            execution_id=execution_id,
+        )
+
+        def on_destroyed(*args: Any) -> None:
+            with self._lock:
+                current = self._scripts.get(execution_id)
+                if current is not None:
+                    current.loaded = False
+                    current.destroyed = True
+                    current.script = None
+
+        try:
+            script.on("message", message_handler)
+            script.on("destroyed", on_destroyed)
+        except Exception as exc:
+            try:
+                self._call_with_deadline(script.unload)
+            except Exception:
+                pass
+            with self._lock:
+                self._scripts.pop(execution_id, None)
+            raise RuntimeEngineError(
+                "FRIDA_SCRIPT_CALLBACK_FAILED",
+                f"Unable to register Script lifecycle callbacks: {exc}",
+                context={"execution_id": execution_id},
+                http_status=502,
+            ) from exc
+        with self._lock:
+            self._scripts[execution_id] = handle
+        return FridaScriptRuntimeStatus(
+            execution_id=execution_id,
+            attachment_id=attachment_id,
+            loaded=False,
+            destroyed=False,
+        )
+
+    def load_script(self, execution_id: str) -> FridaScriptRuntimeStatus:
+        try:
+            execution_id = validate_execution_id(execution_id)
+        except ValueError as exc:
+            raise invalid_argument("execution_id", exc) from exc
+        with self._lock:
+            handle = self._scripts.get(execution_id)
+            if handle is None or handle.destroyed or handle.script is None:
+                raise not_found(
+                    "SCRIPT_EXECUTION_NOT_FOUND",
+                    "The compiled Script no longer exists",
+                    {"execution_id": execution_id},
+                )
+            attachment = self._attachments.get(handle.attachment_id)
+            if attachment is None or attachment.status != FridaSessionState.ATTACHED:
+                raise conflict(
+                    "FRIDA_ATTACHMENT_MISMATCH",
+                    "Script load requires the original live Frida attachment",
+                    {"execution_id": execution_id, "frida_attachment_id": handle.attachment_id},
+                )
+            script = handle.script
+        try:
+            self._call_with_deadline(script.load)
+        except Exception as exc:
+            raise RuntimeEngineError(
+                "FRIDA_SCRIPT_LOAD_FAILED",
+                f"Frida Script load failed: {exc}",
+                context={"execution_id": execution_id},
+                http_status=502,
+            ) from exc
+        with self._lock:
+            handle.loaded = True
+            return FridaScriptRuntimeStatus(
+                execution_id=execution_id,
+                attachment_id=handle.attachment_id,
+                loaded=handle.loaded,
+                destroyed=handle.destroyed,
+            )
+
+    def unload_script(self, execution_id: str) -> FridaScriptRuntimeStatus:
+        """Request unload; retain the handle when actual stop is unconfirmed."""
+        try:
+            execution_id = validate_execution_id(execution_id)
+        except ValueError as exc:
+            raise invalid_argument("execution_id", exc) from exc
+        with self._lock:
+            handle = self._scripts.get(execution_id)
+            if handle is None:
+                raise not_found(
+                    "SCRIPT_EXECUTION_NOT_FOUND",
+                    "The Script execution does not exist in this Runtime process",
+                    {"execution_id": execution_id},
+                )
+            if handle.destroyed:
+                return FridaScriptRuntimeStatus(
+                    execution_id=execution_id,
+                    attachment_id=handle.attachment_id,
+                    loaded=False,
+                    destroyed=True,
+                )
+            script = handle.script
+        if script is not None:
+            try:
+                self._call_with_deadline(script.unload)
+            except Exception as exc:
+                with self._lock:
+                    if not handle.destroyed:
+                        raise RuntimeEngineError(
+                            "FRIDA_SCRIPT_STOP_UNCONFIRMED",
+                            f"Script unload was requested but actual stop is unconfirmed: {exc}",
+                            retryable=True,
+                            context={"execution_id": execution_id},
+                            http_status=504,
+                        ) from exc
+        with self._lock:
+            handle.loaded = False
+            handle.destroyed = True
+            handle.script = None
+            return FridaScriptRuntimeStatus(
+                execution_id=execution_id,
+                attachment_id=handle.attachment_id,
+                loaded=False,
+                destroyed=True,
+            )
+
+    def get_script_runtime_status(self, execution_id: str) -> FridaScriptRuntimeStatus:
+        try:
+            execution_id = validate_execution_id(execution_id)
+        except ValueError as exc:
+            raise invalid_argument("execution_id", exc) from exc
+        with self._lock:
+            handle = self._scripts.get(execution_id)
+            if handle is None:
+                raise not_found(
+                    "SCRIPT_EXECUTION_NOT_FOUND",
+                    "The Script execution does not exist in this Runtime process",
+                    {"execution_id": execution_id},
+                )
+            return FridaScriptRuntimeStatus(
+                execution_id=execution_id,
+                attachment_id=handle.attachment_id,
+                loaded=handle.loaded and not handle.destroyed,
+                destroyed=handle.destroyed,
+            )
+
     def close_all(self) -> None:
         with self._lock:
+            execution_ids = list(self._scripts)
             identifiers = list(self._attachments)
+        for execution_id in execution_ids:
+            try:
+                self.unload_script(execution_id)
+            except RuntimeEngineError:
+                continue
         for identifier in identifiers:
             try:
                 self.detach_session(identifier)
