@@ -298,6 +298,15 @@ class ScriptExecutor:
             evidence_refs=[self.evidence.evidence_ref(execution_id)],
         )
         runtime = _Runtime(window_started=time.monotonic(), cancel_event=cancel_event)
+        if cancellation_status is not None:
+            runtime.final_status = cancellation_status
+        if cancellation_status == ScriptExecutionStatus.SCRIPT_TIMED_OUT:
+            record.error = self._error(
+                "SCRIPT_EXECUTION_TIMEOUT",
+                "Script exceeded its Task execution deadline before it was loaded",
+                execution_id,
+                retryable=True,
+            ).detail
         with self._lock:
             if execution_id in self._records:
                 raise conflict(
@@ -541,9 +550,18 @@ class ScriptExecutor:
                         self._mark_stopped_locked(execution_id, runtime.final_status)
                 return
 
+    @staticmethod
+    def _original_error(error: ErrorDetail) -> ErrorDetail:
+        nested = error.context.get("previous_error")
+        if isinstance(nested, dict):
+            return ErrorDetail.model_validate(nested)
+        return error
+
     def _mark_stopped_locked(self, execution_id: str, status: ScriptExecutionStatus) -> None:
         record = self._records[execution_id]
         runtime = self._runtime[execution_id]
+        if record.error and isinstance(record.error.context.get("previous_error"), dict):
+            record.error = self._original_error(record.error)
         record.status = status
         record.operation_may_still_be_running = False
         record.execution_completed_at = utc_now()
@@ -596,6 +614,16 @@ class ScriptExecutor:
                 )
                 with self._lock:
                     record = self._records[execution_id]
+                    context = dict(cleanup_error.detail.context)
+                    if record.error is not None:
+                        context["previous_error"] = self._original_error(record.error).model_dump(mode="json")
+                    cleanup_error = RuntimeEngineError(
+                        cleanup_error.error_code,
+                        cleanup_error.detail.error_message,
+                        retryable=True,
+                        context=context,
+                        http_status=cleanup_error.http_status,
+                    )
                     record.status = ScriptExecutionStatus.SCRIPT_STOP_UNCONFIRMED
                     record.operation_may_still_be_running = True
                     record.execution_completed_at = None
@@ -607,16 +635,35 @@ class ScriptExecutor:
                 self._mark_stopped_locked(execution_id, runtime.final_status)
                 return self._records[execution_id].model_copy(deep=True)
 
-    def timeout_execution(self, execution_id: str) -> ScriptExecutionRecord:
+    def timeout_execution(self, execution_id: str) -> ScriptExecutionRecord | None:
+        timeout_error = self._error(
+            "SCRIPT_EXECUTION_TIMEOUT",
+            "Script exceeded its Task execution deadline; stop was requested",
+            execution_id,
+            retryable=True,
+        )
+        with self._lock:
+            record = self._records.get(execution_id)
+            if record is None:
+                return None
+            runtime = self._runtime[execution_id]
+            if record.operation_may_still_be_running:
+                # Record timeout intent before contending for stop_lock so a
+                # monitor handling cancel_event cannot downgrade it to STOPPED.
+                runtime.final_status = ScriptExecutionStatus.SCRIPT_TIMED_OUT
+                record.error = timeout_error.detail
+            elif record.status == ScriptExecutionStatus.SCRIPT_STOPPED:
+                # The stop is already confirmed; record the original
+                # timeout reason without claiming the Script is running.
+                runtime.final_status = ScriptExecutionStatus.SCRIPT_TIMED_OUT
+                record.status = ScriptExecutionStatus.SCRIPT_TIMED_OUT
+                record.error = timeout_error.detail
+                self._persist(execution_id)
+                return record.model_copy(deep=True)
         return self._request_stop(
             execution_id,
             final_status=ScriptExecutionStatus.SCRIPT_TIMED_OUT,
-            error=self._error(
-                "SCRIPT_EXECUTION_TIMEOUT",
-                "Script exceeded its Task execution deadline; stop was requested",
-                execution_id,
-                retryable=True,
-            ),
+            error=timeout_error,
         )
 
     def cancel_execution(self, execution_id: str) -> ScriptExecutionRecord | None:

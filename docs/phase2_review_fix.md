@@ -121,3 +121,58 @@ Live 合计 3/3 PASS；未使用 Mock 结果代替真实设备结果。证据位
 3. Evidence 缺失/损坏时只能依据 Task 重建保守状态，原 validation/messages 可能不可用，并通过明确错误披露。
 4. 原生 create/load 调用本身不一定可中断；取消可能需要等待调用返回后才能 unload，但最终状态仍以真实结果为准。
 5. 恢复后的 STOP_UNCONFIRMED 没有本地 Worker，调用 `wait_task()` 仍可能等待超时；直接状态/Evidence 查询是恢复后的正确查询方式。
+
+## 10. Final Review — Timeout & Cancellation State Preservation
+
+### 复现与根因
+
+在 VALIDATING 暂停 Worker 后触发 Timeout，再连续调用两次 `cancel_task()`，修复前第一次调用即把 Task 从 TIMED_OUT 改为 CANCEL_REQUESTED，后续可能变成 CANCELLED。另一个竞态中，Monitor 先处理普通 cancel_event，可能在 Timeout 清理线程设置超时意图之前完成 SCRIPT_STOPPED，造成 Task 与 Script 终态不一致。
+
+此外，Timeout 后 unload 失败需要同时保留两层事实：原始任务已超时，以及当前停止尚未确认。不能因 STOP_UNCONFIRMED 覆盖原始超时原因，也不能在后续清理成功后错误变成 CANCELLED。
+
+### 修复
+
+- `cancel_task()` 检查当前状态和历史 `TASK_TIMEOUT` 错误，Timeout 清理不再改写成 CANCEL_REQUESTED；普通取消路径保持不变。
+- Timeout 清理调用 `timeout_execution()`，普通取消调用 `cancel_execution()`；Execution Record 不存在时允许 Worker 通过 cancel_event 完成后续取消，不返回无意义 NOT_FOUND。
+- Executor 在创建 Record 时初始化取消终态，并在 stop_lock 竞争前记录 Timeout 意图，防止 Monitor 将 TIMED_OUT 降级为 SCRIPT_STOPPED。
+- STOP_UNCONFIRMED 可以覆盖 TIMED_OUT/CANCEL_REQUESTED 以准确表示清理未确认，但历史 TASK_TIMEOUT 和结构化 previous_error 不会丢失。
+- 清理失败保留 previous_error；重试成功后恢复原始 SCRIPT_EXECUTION_TIMEOUT，同时 operation_may_still_be_running 变为 false。已经确认停止的 Script 不会被误判为仍在运行。
+- 同 Session 普通任务串行、跨 Session 并行和 FRIDA_SCRIPT_STOP 控制通道保持不变。
+
+### 新增确定性测试
+
+新增 `tests/unit/test_phase2_timeout_cancellation_review.py`，使用真实线程和 Event 覆盖：
+
+1. VALIDATING 阶段 Timeout：恢复后不创建/Load，Task 和 Script 均为 TIMED_OUT。
+2. Timeout 后连续两次 Cancel：不变成 CANCELLED，不创建/Load，保持 TIMED_OUT。
+3. 运行中的 Script Timeout：实际 unload，Task 和 Script 均为 TIMED_OUT。
+4. Timeout + unload failure：先 STOP_UNCONFIRMED，修复后重试清理，最终恢复 TIMED_OUT 而非 CANCELLED。
+
+原有超时测试另外连续执行 20 次，均通过，用于覆盖 Monitor/Watchdog/Executor deadline 的调度竞态。
+
+### 完整回归
+
+| 验证 | 总数 | 通过 | 失败 | 跳过 |
+|---|---:|---:|---:|---:|
+| Unit Tests | 176 | 176 | 0 | 0 |
+| Integration Tests | 18 | 18 | 0 | 0 |
+| 默认完整 Pytest | 197 | 194 | 0 | 3 个 Live 未配置时跳过 |
+| 原有超时竞态连续复跑 | 20 | 20 | 0 | 0 |
+| Hermes Plugin Doctor | 1 | 1 | 0 | 16 tools / 0 hooks |
+| 环境检查（9 项） | 9 | 9 | 0 | overall PASS |
+
+同时通过 compileall、JSON Schema 导出和 `git diff --check`。
+
+### Live Regression
+
+在授权 Pixel 4 XL / Android 13 设备上：
+
+- Phase 1 Session/Attach/Observation/Detach：1/1 PASS。
+- Phase 2 Java String.length Hook：1/1 PASS。
+- Phase 2 Native getpid Hook：1/1 PASS。
+
+没有跳过或省略本次实际 Live 场景；没有设备时才应标记 NOT RUN。证据位于 `artifacts/timeout_review_phase1_live.json`、`phase2_java_hook_evidence.json`、`phase2_native_hook_evidence.json`。
+
+### 独立提交
+
+本次 Timeout/Cancellation 修复作为独立 Git Commit 提交，不与前述恢复修复混合。未宣称 Phase 2 Final PASS，等待 Final Review。
