@@ -18,3 +18,5 @@ def register(ctx):
         )
     skill_path = Path(__file__).resolve().parent / "skills" / "android-runtime-testing" / "SKILL.md"
     ctx.register_skill("android-runtime-testing", skill_path)
+    webview_skill_path = Path(__file__).resolve().parent / "skills" / "android-webview-security-testing" / "SKILL.md"
+    ctx.register_skill("android-webview-security-testing", webview_skill_path)

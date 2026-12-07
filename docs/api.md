@@ -30,6 +30,8 @@ All success responses are JSON objects. Unknown optional values are emitted as `
 | GET | `/api/v1/script-executions/{execution_id}` | Query Script validation/load/run/stop state | 200 |
 | POST | `/api/v1/script-executions/{execution_id}/stop` | Request unload and return stopped or stop-unconfirmed state | 200 |
 | GET | `/api/v1/script-executions/{execution_id}/evidence` | Get source/version/target/message Evidence | 200 |
+| POST | `/api/v1/webview/tests` | Plan and execute an authorized WebView runtime security test through governed Runtime Tasks | 200 |
+| GET | `/api/v1/webview/tests/{test_run_id}` | Get a persisted WebView report, Findings, Evidence refs, skipped tests, and limitations | 200 |
 
 Task submission is asynchronous and returns `PENDING`; Script Task submission also returns a stable `script_execution_id`. Before the worker creates its record, the status endpoint can return `SCRIPT_CREATED` rather than a transient 404. Dynamic source is accepted only inside `FRIDA_SCRIPT_EXECUTE` Task parameters—there is no alternate raw Frida execution route.
 
@@ -40,6 +42,9 @@ Normative contracts:
 - `contracts/runtime_task.schema.json` — a `oneOf` union with independent parameter Schemas for all eight Task types.
 - `contracts/frida_script.schema.json` — original LLM source and server-computed `script_hash`.
 - `contracts/runtime_observation.schema.json` — Phase 1 Observation plus the current process identity fields.
+- `contracts/webview_test_input.schema.json` — exact WebView target, scope, constraints, and optional complete custom Frida Scripts.
+- `contracts/webview_finding.schema.json` — severity/confidence/validation status plus required Observation and Evidence references.
+- `contracts/webview_test_report.schema.json` — plan, execution summary, Observations, Findings, skipped tests, and limitations.
 
 ## Create Session
 

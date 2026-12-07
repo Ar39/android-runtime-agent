@@ -575,6 +575,132 @@ def test_dynamic_script_target_failure_has_execution_evidence(client, runtime):
     client.post(f"/api/v1/sessions/{session['session_id']}/detach")
 
 
+def configure_webview_script_mock(frida):
+    executions = {}
+
+    def create(attachment_id, execution_id, source, message_handler):
+        executions[execution_id] = {"handler": message_handler, "loaded": False, "destroyed": False}
+        return FridaScriptRuntimeStatus(
+            execution_id=execution_id, attachment_id=attachment_id, loaded=False, destroyed=False
+        )
+
+    def load(execution_id):
+        state = executions[execution_id]
+        state["loaded"] = True
+        state["handler"]({"type": "send", "payload": {
+            "type": "webview_instance",
+            "instance_id": 42,
+            "java_class": "android.webkit.WebView",
+            "activity_context_class": "com.example.app.MainActivity",
+            "current_url": "https://example.test",
+            "progress": 100,
+            "configuration": {
+                "javascript_enabled": {"status": "CONFIRMED", "value": True},
+                "allow_file_access": {"status": "UNAVAILABLE", "error": "getter unavailable"},
+            },
+        }})
+        state["handler"]({"type": "send", "payload": {
+            "type": "javascript_interface_registered",
+            "interface_name": "safe",
+            "java_class": "com.example.SafeBridge",
+            "exposed_methods": [{"name": "toString", "parameter_count": 0}],
+        }})
+        state["handler"]({"type": "send", "payload": {"type": "runtime_task_complete"}})
+        return FridaScriptRuntimeStatus(
+            execution_id=execution_id, attachment_id=ATTACHMENT_ID, loaded=True, destroyed=False
+        )
+
+    def unload(execution_id):
+        state = executions[execution_id]
+        state["loaded"] = False
+        state["destroyed"] = True
+        return FridaScriptRuntimeStatus(
+            execution_id=execution_id, attachment_id=ATTACHMENT_ID, loaded=False, destroyed=True
+        )
+
+    def status(execution_id):
+        state = executions[execution_id]
+        return FridaScriptRuntimeStatus(
+            execution_id=execution_id,
+            attachment_id=ATTACHMENT_ID,
+            loaded=state["loaded"],
+            destroyed=state["destroyed"],
+        )
+
+    frida.create_script.side_effect = create
+    frida.load_script.side_effect = load
+    frida.unload_script.side_effect = unload
+    frida.get_script_runtime_status.side_effect = status
+    return executions
+
+
+def test_webview_api_end_to_end_report_and_evidence(client, runtime):
+    _, _, _, frida = runtime
+    configure_webview_script_mock(frida)
+    created = client.post("/api/v1/sessions", json={"device_serial": SERIAL, "package_name": PACKAGE, "pid": PID})
+    session = created.json()
+    client.post(f"/api/v1/sessions/{session['session_id']}/attach")
+    response = client.post("/api/v1/webview/tests", json={
+        "device_serial": SERIAL,
+        "session_id": session["session_id"],
+        "package_name": PACKAGE,
+        "process_name": PACKAGE,
+        "pid": PID,
+        "process_identity": session["process_identity"],
+        "test_scope": ["DISCOVERY", "CONFIGURATION", "JAVASCRIPT_BRIDGE"],
+        "test_constraints": {"observe_only": True, "allow_network": False, "allow_file_reads": False},
+        "custom_scripts": [],
+        "metadata": {"integration": True},
+    })
+    assert response.status_code == 200, response.text
+    report = response.json()
+    assert report["execution_summary"]["succeeded"] == 1
+    assert report["executed_tests"][0]["task_status"] == "SUCCEEDED"
+    assert report["executed_tests"][0]["execution_id"]
+    assert report["observations"]
+    assert report["evidence_refs"]
+    assert any(item["category"] == "JAVASCRIPT_BRIDGE" for item in report["findings"])
+    assert all(item["severity"] == "INFO" for item in report["findings"])
+    queried = client.get(f"/api/v1/webview/tests/{report['test_plan']['test_run_id']}")
+    assert queried.status_code == 200
+    assert queried.json()["test_plan"]["test_run_id"] == report["test_plan"]["test_run_id"]
+    assert client.post(f"/api/v1/sessions/{session['session_id']}/detach").json()["status"] == "CLOSED"
+
+
+def test_webview_api_no_instance_is_not_a_vulnerability(client, runtime):
+    _, _, _, frida = runtime
+    executions = configure_webview_script_mock(frida)
+
+    def load_without_instances(execution_id):
+        executions[execution_id]["handler"]({"type": "send", "payload": {"type": "runtime_task_complete"}})
+        return FridaScriptRuntimeStatus(
+            execution_id=execution_id, attachment_id=ATTACHMENT_ID, loaded=True, destroyed=False
+        )
+
+    frida.load_script.side_effect = load_without_instances
+    created = client.post("/api/v1/sessions", json={"device_serial": SERIAL, "package_name": PACKAGE, "pid": PID})
+    session = created.json()
+    client.post(f"/api/v1/sessions/{session['session_id']}/attach")
+    response = client.post("/api/v1/webview/tests", json={
+        "device_serial": SERIAL,
+        "session_id": session["session_id"],
+        "package_name": PACKAGE,
+        "process_name": PACKAGE,
+        "pid": PID,
+        "process_identity": session["process_identity"],
+        "test_scope": ["DISCOVERY"],
+        "test_constraints": {"observe_only": True},
+        "custom_scripts": [],
+        "metadata": {},
+    })
+    # The injected load behavior emits no WebView Observation and requests completion.
+    assert response.status_code == 200, response.text
+    report = response.json()
+    assert report["findings"] == []
+    assert report["skipped_tests"]
+    client.post(f"/api/v1/sessions/{session['session_id']}/detach")
+
+
 def test_real_uvicorn_startup_and_health(runtime):
     service, config, _, _ = runtime
     with socket.socket() as sock:

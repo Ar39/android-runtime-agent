@@ -84,7 +84,11 @@ Phase 2 adds independent suites for:
 - `test_phase2_review_recovery_cancellation.py` — restart recovery with valid/missing/corrupt Evidence, no fake Frida handle, and controlled cancellation races before creation, before Load, while running, after unload failure, and after repeated cancellation.
 - `test_phase2_timeout_cancellation_review.py` — deterministic Timeout intent preservation, repeated cancellation after Timeout, running Timeout unload, and unload-failure retry without losing the original Timeout result.
 - `test_hermes_plugin.py` — all sixteen tools, governed Task request construction, no client hash, target/capability/ID validation.
-- `test_runtime_api.py` — ordinary Task lifecycle plus dynamic Java Task → Observation → Stop → Evidence → Detach through real FastAPI routes.
+- `test_webview_contracts.py` — WebView input/Finding/report Schemas, scoped Script generation, source hash and Frida 17 syntax/policy validation.
+- `test_webview_analysis.py` — no-WebView, partial configuration, JavaScript/Bridge/navigation/SSL/file-access evidence levels, untrusted Bridge invocation, and Finding deduplication.
+- `test_webview_runner.py` — Task orchestration, target mismatch, custom source preservation, timeout limitation, attach/detach ownership, report persistence and Evidence links.
+- `test_webview_runtime.py` — controlled real WebView fixture on Android: Main-Thread instance/configuration, interface registration, Finding/Evidence integrity, and cleanup without network or real file access.
+- `test_runtime_api.py` — ordinary Task lifecycle plus dynamic Java Task → Observation → Stop → Evidence → Detach and WebView API report generation through real FastAPI routes.
 
 Run real dynamic Hook integration only with an explicit authorized device and running app:
 
@@ -95,6 +99,14 @@ uv run pytest tests/live/test_phase2_frida_scripts.py -q -s
 ```
 
 The Java Live scenario hooks `java.lang.String.length`, invokes the original method, and requires an actual returned value in Evidence. The Native scenario hooks `libc:getpid` through Frida 17's `Module.getGlobalExportByName` and requires an actual `native_hook` message. If the Native invocation is not observed, it reports `NOT RUN/SKIPPED`; loading alone is not a pass.
+
+The WebView Live scenario creates a tagged, harmless runtime fixture in an authorized process, then observes real instance/configuration and interface registration through the existing governed Task path. It does not claim that the host naturally uses WebView, does not fabricate exposed methods or Bridge invocations, and destroys only the tagged fixture during cleanup.
+
+```bash
+ANDROID_RUNTIME_LIVE_SERIAL=emulator-5554 \
+ANDROID_RUNTIME_LIVE_PACKAGE=com.google.android.apps.nexuslauncher \
+uv run pytest tests/live/test_webview_runtime.py -q -s
+```
 
 ## Full verification
 

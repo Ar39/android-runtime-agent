@@ -32,8 +32,9 @@ from ..tasks.models import (
     TaskResult,
     TaskTypeDescriptor,
 )
+from ..webview.models import WebViewTestInput, WebViewTestReport
 from ..service import RuntimeService
-from ..validation import EXECUTION_PATTERN, SERIAL_PATTERN, SESSION_PATTERN, TASK_PATTERN
+from ..validation import EXECUTION_PATTERN, SERIAL_PATTERN, SESSION_PATTERN, TASK_PATTERN, WEBVIEW_TEST_RUN_PATTERN
 
 logger = logging.getLogger(__name__)
 
@@ -242,6 +243,16 @@ def create_app(config: RuntimeConfig | None = None, service: RuntimeService | No
         execution_id: str = Path(pattern=EXECUTION_PATTERN, max_length=36),
     ) -> ScriptEvidence:
         return get_service().tasks.get_script_evidence(execution_id)
+
+    @app.post("/api/v1/webview/tests", response_model=WebViewTestReport)
+    def run_webview_test(test_input: WebViewTestInput) -> WebViewTestReport:
+        return get_service().webview.run(test_input)
+
+    @app.get("/api/v1/webview/tests/{test_run_id}", response_model=WebViewTestReport)
+    def get_webview_test_report(
+        test_run_id: str = Path(pattern=WEBVIEW_TEST_RUN_PATTERN, max_length=36),
+    ) -> WebViewTestReport:
+        return get_service().webview.get_report(test_run_id)
 
     return app
 

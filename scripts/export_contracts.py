@@ -11,6 +11,7 @@ from android_runtime.models import RuntimeObservation
 from android_runtime.scripts.models import FridaScriptContract
 from android_runtime.tasks.models import RuntimeTask
 from android_runtime.tasks.registry import get_task_registry
+from android_runtime.webview.models import WebViewFinding, WebViewTestInput, WebViewTestReport
 
 
 def _runtime_task_schema() -> dict:
@@ -42,6 +43,9 @@ def main() -> None:
         "runtime_observation.schema.json": RuntimeObservation.model_json_schema(),
         "runtime_task.schema.json": _runtime_task_schema(),
         "frida_script.schema.json": FridaScriptContract.model_json_schema(),
+        "webview_test_input.schema.json": WebViewTestInput.model_json_schema(),
+        "webview_finding.schema.json": WebViewFinding.model_json_schema(),
+        "webview_test_report.schema.json": WebViewTestReport.model_json_schema(),
     }
     for filename, model_schema in documents.items():
         schema = {

@@ -1,6 +1,6 @@
 [project]
 name = "android-runtime-agent"
-version = "0.2.0"
+version = "0.3.0"
 description = "Hermes Agent and local Python runtime foundation for authorized Android runtime security testing"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"

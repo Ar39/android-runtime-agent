@@ -33,14 +33,17 @@ def parse(result: str) -> dict:
 def test_plugin_registers_exact_fixed_purpose_tools_and_skill():
     context = Mock()
     register(context)
-    assert context.register_tool.call_count == 16
+    assert context.register_tool.call_count == 18
     names = {call.kwargs["name"] for call in context.register_tool.call_args_list}
     assert names == set(TOOL_SCHEMAS)
     assert not any("shell" in name or "raw_frida" in name for name in names)
     assert "android_execute_frida_script" in names
-    context.register_skill.assert_called_once()
-    assert context.register_skill.call_args.args[0] == "android-runtime-testing"
-    assert context.register_skill.call_args.args[1].is_file()
+    assert "android_webview_security_test" in names
+    assert context.register_skill.call_count == 2
+    skill_names = {call.args[0] for call in context.register_skill.call_args_list}
+    assert skill_names == {"android-runtime-testing", "android-webview-security-testing"}
+    for call in context.register_skill.call_args_list:
+        assert call.args[1].is_file()
 
 
 def test_plugin_standalone_and_bundled_skills_are_identical():
@@ -122,6 +125,76 @@ def test_plugin_attach_error_preserves_created_session_id(monkeypatch):
     assert result["error_code"] == "FRIDA_SERVER_UNAVAILABLE"
     assert result["context"]["session_id"] == SESSION_ID
     assert result["retryable"] is True
+
+
+def test_plugin_webview_skills_are_identical():
+    project = Path(__file__).resolve().parents[2]
+    standalone = project / "hermes/skills/android-webview-security-testing/SKILL.md"
+    bundled = project / "hermes/plugin/android_runtime/skills/android-webview-security-testing/SKILL.md"
+    assert standalone.read_bytes() == bundled.read_bytes()
+
+
+def webview_args():
+    return {
+        "device_serial": "emulator-5554",
+        "session_id": SESSION_ID,
+        "package_name": "com.example.app",
+        "process_name": "com.example.app",
+        "pid": 1234,
+        "process_identity": "pi.v1.testidentity",
+        "test_scope": ["DISCOVERY"],
+        "test_constraints": {"observe_only": True, "allow_network": False},
+        "custom_scripts": [],
+        "metadata": {},
+    }
+
+
+def test_plugin_webview_task_uses_governed_api_without_client_hash(monkeypatch):
+    client = Mock()
+    client.request.return_value = {"test_plan": {"test_run_id": "WVR_" + "a" * 32}, "findings": []}
+    monkeypatch.setattr(tools, "_get_client", lambda: client)
+    args = webview_args()
+    args.update({
+        "test_scope": ["DISCOVERY", "JAVASCRIPT_BRIDGE"],
+        "test_constraints": {"observe_only": True, "allow_network": False, "allow_file_reads": False},
+        "custom_scripts": [{
+            "script_version": 1,
+            "source": "Java.perform(() => { send({type: 'custom_webview'}); });",
+            "purpose": "Observe custom WebView behavior",
+            "capabilities": ["JAVA_HOOK"],
+            "expected_observations": ["custom_webview"],
+            "metadata": {},
+        }],
+    })
+    result = parse(tools.android_webview_security_test(args))
+    assert result["test_plan"]["test_run_id"] == "WVR_" + "a" * 32
+    body = client.request.call_args.args[2]
+    assert body["test_scope"] == ["DISCOVERY", "JAVASCRIPT_BRIDGE"]
+    assert body["custom_scripts"][0]["source"].startswith("Java.perform")
+    assert "script_hash" not in body["custom_scripts"][0]
+
+
+@pytest.mark.parametrize("mutation", [
+    lambda args: args.update({"test_scope": ["STATIC_SCAN"]}),
+    lambda args: args.update({"process_identity": ""}),
+    lambda args: args["custom_scripts"][0].update({"capabilities": ["ARBITRARY_DEVICE_CONTROL"]}),
+])
+def test_plugin_webview_input_validation(mutation, monkeypatch):
+    client = Mock()
+    monkeypatch.setattr(tools, "_get_client", lambda: client)
+    args = webview_args()
+    args.update({
+        "custom_scripts": [{
+            "script_version": 1,
+            "source": "send({ok: true})",
+            "purpose": "test",
+            "capabilities": ["JAVA_HOOK"],
+        }],
+    })
+    mutation(args)
+    result = parse(tools.android_webview_security_test(args))
+    assert result["error_code"] == "INVALID_TOOL_ARGUMENTS"
+    client.request.assert_not_called()
 
 
 def task_args():

@@ -12,7 +12,7 @@ Integration was developed against the locally installed **Hermes Agent v0.23.1**
 
 No ADB MCP Server, Frida MCP Server, private Hermes monkeypatch, or alternate Agent Framework is used.
 
-`hermes plugins doctor hermes/plugin/android_runtime --ci` verifies discovery, manifest parsing, import, and real registration. Phase 1 registered eight tools; the Phase 2 Plugin now registers sixteen tools and zero hooks.
+`hermes plugins doctor hermes/plugin/android_runtime --ci` verifies discovery, manifest parsing, import, and real registration. Phase 1 registered eight tools; Phase 2 registered sixteen; Phase 3A registers eighteen tools and two Skills.
 
 ## Tools
 
@@ -43,6 +43,10 @@ Every schema uses `additionalProperties: false` and explicit formats/ranges. Han
 | `android_get_script_execution` | Query Script validation/load/run/stop state |
 | `android_stop_script_execution` | Request unload and inspect stopped/stop-unconfirmed state |
 | `android_get_script_evidence` | Retrieve source/version/target/message Evidence |
+| `android_webview_security_test` | Plan and execute an authorized WebView runtime test through governed Runtime Tasks |
+| `android_get_webview_test_report` | Retrieve a persisted WebView report and its Finding/Evidence links |
+
+The WebView tools accept the exact Session identity, scope and constraints. Optional complete custom Frida Scripts use the same `FRIDA_SCRIPT_EXECUTE` governance; no second Frida execution route is exposed. Findings distinguish INFO facts, potential risks, confirmed behaviors and inconclusive evidence. Controlled fixtures must be explicitly marked and are never host vulnerability evidence.
 
 Dynamic Script input includes the exact `session_id`, complete Session target with `process_identity`, full `source`, `purpose`, `capabilities`, and `script_version`. The Plugin never accepts a client `script_hash`; the Runtime computes it. Frida 17 Java Bridge composition is performed by the Runtime, not by an LLM `require()` call. Every dynamic execution goes through the same Task API and Script Governance as local callers.
 
@@ -99,7 +103,7 @@ The Plugin registers:
 android-runtime:android-runtime-testing
 ```
 
-Load it explicitly with `skill_view("android-runtime:android-runtime-testing")`. Plugin Skills are read-only and intentionally not injected into the general automatic Skill index. A standalone source copy is retained at `hermes/skills/android-runtime-testing/SKILL.md`; tests ensure it is identical to the bundled copy.
+Load the general Runtime Skill with `skill_view("android-runtime:android-runtime-testing")` and the WebView Skill with `skill_view("android-runtime:android-webview-security-testing")`. Plugin Skills are read-only and intentionally not injected into the general automatic Skill index. Standalone source copies are retained under `hermes/skills/`; tests ensure they are identical to the bundled copies.
 
 The Skill tells the Agent to discover, require explicit selection, establish/reconcile Sessions and Tasks, generate only governed dynamic Scripts, interpret observations/evidence and errors, and always stop/detach. It forbids ungoverned shell/Frida workarounds and does not treat generated source or LLM analysis as a vulnerability verdict.
 
