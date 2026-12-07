@@ -172,6 +172,10 @@ class ScriptEvidence(ContractModel):
     execution_started_at: datetime | None = None
     execution_completed_at: datetime | None = None
     execution_status: ScriptExecutionStatus
+    message_count: int | None = Field(default=None, ge=0)
+    dropped_message_count: int | None = Field(default=None, ge=0)
+    output_bytes: int | None = Field(default=None, ge=0)
+    stop_requested_at: datetime | None = None
     frida_messages: list[FridaMessageRecord] = Field(default_factory=list)
     console_output: list[ConsoleOutputRecord] = Field(default_factory=list)
     error: ErrorDetail | None = None

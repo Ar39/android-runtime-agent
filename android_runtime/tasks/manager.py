@@ -291,7 +291,10 @@ class TaskManager:
                 validated = self.validator.validate(task)
                 with self._lock:
                     current = self._results[task_id]
-                    if current.status in {TaskStatus.CANCELLED, TaskStatus.CANCEL_REQUESTED, TaskStatus.TIMED_OUT}:
+                    if (
+                        current.status in {TaskStatus.CANCELLED, TaskStatus.CANCEL_REQUESTED, TaskStatus.TIMED_OUT}
+                        and task.task_type != TaskType.FRIDA_SCRIPT_EXECUTE
+                    ):
                         raise RuntimeEngineError(
                             "TASK_CANCELLED_BEFORE_EXECUTION",
                             "Task was cancelled or timed out before its handler started",
@@ -299,6 +302,11 @@ class TaskManager:
                             context={"task_id": task_id},
                             http_status=409,
                         )
+                    cancellation_status = None
+                    if current.status == TaskStatus.TIMED_OUT:
+                        cancellation_status = ScriptExecutionStatus.SCRIPT_TIMED_OUT
+                    elif current.status == TaskStatus.CANCEL_REQUESTED:
+                        cancellation_status = ScriptExecutionStatus.SCRIPT_STOPPED
                     current.status = TaskStatus.RUNNING
                     self._save_locked(task_id)
                 if task.task_type == TaskType.FRIDA_SCRIPT_EXECUTE:
@@ -309,6 +317,7 @@ class TaskManager:
                         validation,
                         result.script_execution_id,
                         cancel_event=self._cancel_events[task_id],
+                        cancellation_status=cancellation_status,
                     )
                     outcome = HandlerOutcome(
                         result={
@@ -450,8 +459,8 @@ class TaskManager:
             execution_id = result.script_execution_id
             self._save_locked(task_id)
         if execution_id:
-            execution = self.scripts.stop_execution(execution_id)
-            if execution.status == ScriptExecutionStatus.SCRIPT_STOP_UNCONFIRMED:
+            execution = self.scripts.cancel_execution(execution_id)
+            if execution and execution.status == ScriptExecutionStatus.SCRIPT_STOP_UNCONFIRMED:
                 with self._lock:
                     result.status = TaskStatus.STOP_UNCONFIRMED
                     result.completed_at = None
@@ -490,8 +499,13 @@ class TaskManager:
                     })
                     result.result["script_status"] = execution.status.value
                     result.result["operation_may_still_be_running"] = execution.operation_may_still_be_running
-                    if result.status == TaskStatus.STOP_UNCONFIRMED and not execution.operation_may_still_be_running:
-                        if execution.status == ScriptExecutionStatus.SCRIPT_TIMED_OUT:
+                    if (
+                        not execution.operation_may_still_be_running
+                        and self._done_events[task_id].is_set()
+                    ):
+                        if result.status == TaskStatus.TIMED_OUT:
+                            pass
+                        elif execution.status == ScriptExecutionStatus.SCRIPT_TIMED_OUT:
                             result.status = TaskStatus.TIMED_OUT
                         elif execution.status == ScriptExecutionStatus.SCRIPT_COMPLETED:
                             result.status = TaskStatus.SUCCEEDED
@@ -541,6 +555,10 @@ class TaskManager:
                     raise
                 task_id, result = match
                 task = self._tasks[task_id]
+                if result.status == TaskStatus.STOP_UNCONFIRMED:
+                    parameters = self.registry.validate_parameters(task.task_type, task.parameters)
+                    contract = self.validator.build_script_contract(task, parameters)
+                    return self.scripts.recover_execution(contract, execution_id, result)
                 if result.status not in {
                     TaskStatus.PENDING,
                     TaskStatus.VALIDATING,
@@ -582,6 +600,8 @@ class TaskManager:
         return execution
 
     def get_script_evidence(self, execution_id: str):
+        # Recovery is query-only and also handles missing/corrupt Evidence.
+        self.get_script_execution(execution_id)
         return self.scripts.get_evidence(execution_id)
 
     def list_task_types(self) -> list[TaskTypeDescriptor]:
