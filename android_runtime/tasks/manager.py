@@ -384,9 +384,9 @@ class TaskManager:
     def _apply_outcome(self, task_id: str, status: TaskStatus, outcome: HandlerOutcome) -> None:
         with self._lock:
             result = self._results[task_id]
-            if result.status == TaskStatus.TIMED_OUT:
+            if result.status == TaskStatus.TIMED_OUT and status != TaskStatus.STOP_UNCONFIRMED:
                 status = TaskStatus.TIMED_OUT
-            elif result.status == TaskStatus.CANCEL_REQUESTED:
+            elif result.status == TaskStatus.CANCEL_REQUESTED and status != TaskStatus.STOP_UNCONFIRMED:
                 status = TaskStatus.CANCELLED
             result.status = status
             result.result.update(outcome.result)
@@ -453,17 +453,27 @@ class TaskManager:
                     "A completed Task cannot be cancelled",
                     {"task_id": task_id, "status": result.status.value},
                 )
-            result.status = TaskStatus.CANCEL_REQUESTED
+            timeout_cleanup = result.status == TaskStatus.TIMED_OUT or any(
+                error.error_code == "TASK_TIMEOUT" for error in result.errors
+            )
+            if timeout_cleanup and result.status != TaskStatus.STOP_UNCONFIRMED:
+                result.status = TaskStatus.TIMED_OUT
+            elif not timeout_cleanup:
+                result.status = TaskStatus.CANCEL_REQUESTED
             result.operation_may_still_be_running = True
             self._cancel_events[task_id].set()
             execution_id = result.script_execution_id
             self._save_locked(task_id)
         if execution_id:
-            execution = self.scripts.cancel_execution(execution_id)
+            if timeout_cleanup:
+                execution = self.scripts.timeout_execution(execution_id)
+            else:
+                execution = self.scripts.cancel_execution(execution_id)
             if execution and execution.status == ScriptExecutionStatus.SCRIPT_STOP_UNCONFIRMED:
                 with self._lock:
                     result.status = TaskStatus.STOP_UNCONFIRMED
                     result.completed_at = None
+                    result.operation_may_still_be_running = True
                     self._save_locked(task_id)
         return self.get_task(task_id)
 
