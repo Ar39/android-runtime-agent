@@ -1,0 +1,119 @@
+# Runtime API Reference
+
+Base URL: `http://127.0.0.1:8765`
+
+All success responses are JSON objects. Unknown optional values are emitted as `null`. Validation and operation failures use the same error shape; there are no shell, arbitrary command, or Frida Script endpoints.
+
+## Endpoints
+
+| Method | Path | Purpose | Success |
+|---|---|---|---|
+| GET | `/health` | Runtime service, ADB/Frida Client, and device-count status | 200 |
+| GET | `/api/v1/devices` | List every ADB-visible device; no implicit selection | 200 |
+| GET | `/api/v1/devices/{serial}` | Device/Android/Frida information for an explicit serial | 200 |
+| GET | `/api/v1/devices/{serial}/apps/running` | Running app process candidates on that serial | 200 |
+| POST | `/api/v1/sessions` | Create and bind a Runtime Session | 201 |
+| GET | `/api/v1/sessions/{session_id}` | Read and reconcile Session state | 200 |
+| POST | `/api/v1/sessions/{session_id}/attach` | Attach the server-bound process without Scripts | 200 |
+| POST | `/api/v1/sessions/{session_id}/detach` | Detach and close/clean up the Session | 200 |
+| GET | `/api/v1/sessions/{session_id}/observation` | Collect a fresh structured Observation | 200 |
+
+## Create Session
+
+Request:
+
+```json
+{
+  "device_serial": "emulator-5554",
+  "package_name": "com.example.app",
+  "pid": 1234
+}
+```
+
+- `device_serial`: 1–128 characters from the explicit serial allowlist.
+- `package_name`: qualified Java/Android package name, maximum 255 characters.
+- `pid`: optional integer 1–4194304. It may be omitted only when the package has exactly one running process. Multiple candidates produce `MULTIPLE_APP_PROCESSES`.
+- Additional properties are rejected.
+
+The server checks the current device and package/PID/process identity. It does not trust a later client-supplied PID because Attach/Detach/Observation accept only the Session ID.
+
+## Uniform error response
+
+```json
+{
+  "error_code": "PROCESS_IDENTITY_MISMATCH",
+  "error_message": "The requested PID does not belong to the selected package",
+  "retryable": false,
+  "context": {
+    "device_serial": "emulator-5554",
+    "package_name": "com.example.app",
+    "pid": 9999,
+    "actual_process_name": "com.other.app"
+  }
+}
+```
+
+`retryable` does not mean an invalid request should be retried unchanged. It indicates whether the same operation may succeed after the stated transient condition changes.
+
+Common status/code mappings:
+
+| HTTP | Example codes |
+|---|---|
+| 404 | `DEVICE_NOT_FOUND`, `APP_PROCESS_NOT_FOUND`, `SESSION_NOT_FOUND` |
+| 409 | `MULTIPLE_APP_PROCESSES`, `PROCESS_IDENTITY_MISMATCH`, `SESSION_INVALID_STATE`, `FRIDA_VERSION_INCOMPATIBLE` |
+| 422 | `SCHEMA_VALIDATION_ERROR`, `INVALID_ARGUMENT`, `ADB_COMMAND_UNSUPPORTED` |
+| 403 | `FRIDA_PERMISSION_DENIED` |
+| 503 | `ADB_NOT_INSTALLED`, `FRIDA_SERVER_UNAVAILABLE` |
+| 504 | `ADB_TIMEOUT`, `FRIDA_TIMEOUT`, `REQUEST_TIMEOUT` |
+| 500 | `INTERNAL_RUNTIME_ERROR`, `INVALID_CONFIGURATION`, `INVALID_SESSION_STATE` |
+
+## Observation example
+
+The following is a structural example, not a live-device claim:
+
+```json
+{
+  "observation_id": "OBS_00000000000000000000000000000000",
+  "session_id": "SES_11111111111111111111111111111111",
+  "timestamp": "2026-12-02T10:00:00Z",
+  "device": {
+    "serial": "emulator-5554",
+    "model": "Pixel 6 Pro",
+    "android_version": "12",
+    "state": "device"
+  },
+  "application": {
+    "package_name": "com.example.app",
+    "process_name": "com.example.app",
+    "pid": 1234,
+    "foreground": false
+  },
+  "process": {
+    "pid": 1234,
+    "name": "com.example.app",
+    "state": "S",
+    "running": true,
+    "identity_verified": true
+  },
+  "runtime": {
+    "frida_available": true,
+    "frida_server_reachable": true,
+    "frida_attached": true,
+    "frida_client_version": "17.31.0",
+    "frida_server_version": null,
+    "frida_compatible": null
+  },
+  "capabilities": {"adb": true, "frida": true, "logcat": null},
+  "collection_errors": []
+}
+```
+
+The normative schema is `contracts/runtime_observation.schema.json`; regenerate it after contract changes with:
+
+```bash
+uv run python scripts/export_contracts.py
+```
+
+## Health versus readiness
+
+`GET /health` returning `status: ok` proves the API is running. It does not assert that a device or Frida Server is ready. Inspect `device_count`, `connected_device_count`, component fields, and `collection_errors`, or run `scripts/check_environment.py` for a strict overall readiness verdict.

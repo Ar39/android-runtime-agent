@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Environments and secrets
+.venv/
+.env
+.env.*
+!.env.example
+
+# Runtime state and evidence
+.runtime/
+artifacts/
+*.log
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
+
+# Build outputs
+build/
+dist/

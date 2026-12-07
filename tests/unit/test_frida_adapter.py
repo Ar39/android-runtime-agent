@@ -1,0 +1,240 @@
+from __future__ import annotations
+
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from android_runtime.adapters.frida_adapter import FridaAdapter
+from android_runtime.errors import RuntimeEngineError
+from android_runtime.models import FridaSessionState
+
+
+class FakeCancellable:
+    def __init__(self):
+        self.cancelled = False
+
+    def cancel(self):
+        self.cancelled = True
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return None
+
+
+class FakeSession:
+    def __init__(self):
+        self.callbacks = {}
+        self.detached = False
+
+    def on(self, signal, callback):
+        self.callbacks[signal] = callback
+
+    def detach(self):
+        self.detached = True
+
+
+class FakeDevice:
+    def __init__(self, serial="serial", processes=None, parameters=None, attach_error=None):
+        self.id = serial
+        self.processes = processes or [SimpleNamespace(pid=1234, name="com.example.app")]
+        self.parameters = parameters if parameters is not None else {"frida_version": "17.0.0"}
+        self.attach_error = attach_error
+        self.is_lost = False
+        self.callbacks = {}
+        self.sessions = []
+        self.attach_calls = 0
+
+    def query_system_parameters(self, **kwargs):
+        return self.parameters
+
+    def enumerate_processes(self, **kwargs):
+        return self.processes
+
+    def attach(self, pid, **kwargs):
+        self.attach_calls += 1
+        if self.attach_error:
+            raise self.attach_error
+        session = FakeSession()
+        self.sessions.append(session)
+        return session
+
+    def on(self, signal, callback):
+        self.callbacks[signal] = callback
+
+    def off(self, signal, callback):
+        self.callbacks.pop(signal, None)
+
+
+class FakeManager:
+    def __init__(self, device):
+        self.device = device
+
+    def get_device(self, serial, timeout):
+        if serial != self.device.id:
+            error = ValueError("device not found")
+            raise error
+        return self.device
+
+
+class FakeFrida:
+    __version__ = "17.0.0"
+    Cancellable = FakeCancellable
+
+    def __init__(self, device):
+        self.manager = FakeManager(device)
+
+    def get_device_manager(self):
+        return self.manager
+
+
+def adapter_for(device) -> FridaAdapter:
+    return FridaAdapter(timeout_seconds=0.2, frida_module=FakeFrida(device))
+
+
+def test_frida_version_compatibility():
+    assert adapter_for(FakeDevice()).get_device_frida_version("serial").compatible is True
+    mismatch = FakeDevice(parameters={"frida_version": "16.7.0"})
+    status = adapter_for(mismatch).get_device_frida_version("serial")
+    assert status.server_reachable is True
+    assert status.compatible is False
+    assert status.error.error_code == "FRIDA_VERSION_INCOMPATIBLE"
+
+
+def test_frida_unknown_server_version_is_not_invented():
+    status = adapter_for(FakeDevice(parameters={"os": {"version": "13"}})).get_device_frida_version("serial")
+    assert status.server_reachable is True
+    assert status.server_version is None
+    assert status.compatible is None
+
+
+def test_frida_protocol_failure_is_incompatible():
+    class ProtocolError(Exception):
+        pass
+
+    device = FakeDevice(attach_error=ProtocolError("protocol mismatch"))
+    with pytest.raises(RuntimeEngineError) as caught:
+        adapter_for(device).attach_process("serial", 1234)
+    assert caught.value.error_code == "FRIDA_VERSION_INCOMPATIBLE"
+    assert caught.value.detail.retryable is False
+
+
+def test_frida_attach_permission_failure_is_explicit():
+    class PermissionDeniedError(Exception):
+        pass
+
+    device = FakeDevice(attach_error=PermissionDeniedError("permission denied"))
+    with pytest.raises(RuntimeEngineError) as caught:
+        adapter_for(device).attach_process("serial", 1234)
+    assert caught.value.error_code == "FRIDA_PERMISSION_DENIED"
+    assert caught.value.http_status == 403
+
+
+def test_frida_attach_checks_pid_identity_before_attaching():
+    device = FakeDevice(processes=[SimpleNamespace(pid=1234, name="com.other.app")])
+    with pytest.raises(RuntimeEngineError) as caught:
+        adapter_for(device).attach_process(
+            "serial", 1234, expected_process_name="com.example.app"
+        )
+    assert caught.value.error_code == "PROCESS_IDENTITY_MISMATCH"
+    assert device.attach_calls == 0
+
+
+def test_frida_display_label_is_not_mistaken_for_package_identity():
+    device = FakeDevice(processes=[SimpleNamespace(pid=1234, name="Settings")])
+    attachment = adapter_for(device).attach_process(
+        "serial", 1234, expected_process_name="com.android.settings"
+    )
+    assert attachment.process_name == "Settings"
+    assert device.attach_calls == 1
+
+
+def test_frida_attach_detach_and_resource_cleanup():
+    device = FakeDevice()
+    adapter = adapter_for(device)
+    attachment = adapter.attach_process(
+        "serial", 1234, expected_process_name="com.example.app"
+    )
+    assert attachment.status == FridaSessionState.ATTACHED
+    assert device.sessions[0].detached is False
+    status = adapter.detach_session(attachment.attachment_id)
+    assert status.status == FridaSessionState.CLOSED
+    assert device.sessions[0].detached is True
+    stored = adapter._attachments[attachment.attachment_id]
+    assert stored.session is None
+    assert stored.device is None
+
+
+def test_frida_detach_does_not_deadlock_callback_thread():
+    import threading
+
+    class CallbackSession(FakeSession):
+        def detach(self):
+            thread = threading.Thread(target=self.callbacks["detached"], args=("closed",))
+            thread.start()
+            thread.join(timeout=1)
+            assert not thread.is_alive(), "Frida callback deadlocked against detach lock"
+            self.detached = True
+
+    class CallbackDevice(FakeDevice):
+        def attach(self, pid, **kwargs):
+            self.attach_calls += 1
+            session = CallbackSession()
+            self.sessions.append(session)
+            return session
+
+    device = CallbackDevice()
+    adapter = adapter_for(device)
+    attachment = adapter.attach_process("serial", 1234)
+    assert adapter.detach_session(attachment.attachment_id).status == FridaSessionState.CLOSED
+
+
+def test_frida_detached_callback_changes_session_status():
+    device = FakeDevice()
+    adapter = adapter_for(device)
+    attachment = adapter.attach_process("serial", 1234)
+    device.sessions[0].callbacks["detached"]("process-terminated")
+    status = adapter.get_session_status(attachment.attachment_id)
+    assert status.status == FridaSessionState.DISCONNECTED
+    assert status.detached_reason == "process-terminated"
+
+
+def test_frida_device_lost_is_not_reported_attached():
+    device = FakeDevice()
+    adapter = adapter_for(device)
+    attachment = adapter.attach_process("serial", 1234)
+    device.callbacks["lost"]()
+    assert adapter.get_session_status(attachment.attachment_id).status == FridaSessionState.DISCONNECTED
+
+
+def test_frida_17_31_c_api_cancellable_fallback():
+    class NewDevice(FakeDevice):
+        def query_system_parameters(self):
+            return {"frida_version": "17.0.0"}
+
+        def enumerate_processes(self, **kwargs):
+            if "cancellable" in kwargs:
+                raise AttributeError("'_frida.ProcessQueryOptions' object has no attribute 'cancellable'")
+            return self.processes
+
+        def attach(self, pid):
+            self.attach_calls += 1
+            session = FakeSession()
+            self.sessions.append(session)
+            return session
+
+    device = NewDevice()
+    adapter = adapter_for(device)
+    assert adapter.get_device_frida_version("serial").server_reachable is True
+    assert adapter.enumerate_processes("serial")[0].pid == 1234
+    assert adapter.attach_process("serial", 1234).status == FridaSessionState.ATTACHED
+
+
+def test_frida_server_failure_is_structured_not_raised_from_status():
+    device = FakeDevice()
+    device.query_system_parameters = lambda **kwargs: (_ for _ in ()).throw(Exception("unable to connect"))
+    status = adapter_for(device).get_device_frida_version("serial")
+    assert status.server_reachable is False
+    assert status.error.error_code == "FRIDA_SERVER_UNAVAILABLE"

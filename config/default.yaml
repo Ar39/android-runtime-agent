@@ -1,0 +1,11 @@
+api:
+  host: 127.0.0.1
+  port: 8765
+  request_timeout_seconds: 35.0
+adb:
+  executable: adb
+  timeout_seconds: 10.0
+frida:
+  timeout_seconds: 10.0
+sessions:
+  state_file: .runtime/sessions.json

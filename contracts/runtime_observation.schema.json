@@ -1,0 +1,297 @@
+{
+  "$defs": {
+    "ApplicationObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "foreground": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Foreground"
+        },
+        "package_name": {
+          "title": "Package Name",
+          "type": "string"
+        },
+        "pid": {
+          "title": "Pid",
+          "type": "integer"
+        },
+        "process_name": {
+          "title": "Process Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "package_name",
+        "process_name",
+        "pid"
+      ],
+      "title": "ApplicationObservation",
+      "type": "object"
+    },
+    "DeviceObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "android_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Android Version"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
+        },
+        "serial": {
+          "title": "Serial",
+          "type": "string"
+        },
+        "state": {
+          "default": "unknown",
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "serial"
+      ],
+      "title": "DeviceObservation",
+      "type": "object"
+    },
+    "ErrorDetail": {
+      "additionalProperties": false,
+      "properties": {
+        "context": {
+          "additionalProperties": true,
+          "title": "Context",
+          "type": "object"
+        },
+        "error_code": {
+          "title": "Error Code",
+          "type": "string"
+        },
+        "error_message": {
+          "maxLength": 1000,
+          "title": "Error Message",
+          "type": "string"
+        },
+        "retryable": {
+          "title": "Retryable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "error_code",
+        "error_message",
+        "retryable"
+      ],
+      "title": "ErrorDetail",
+      "type": "object"
+    },
+    "ProcessObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "identity_verified": {
+          "title": "Identity Verified",
+          "type": "boolean"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "pid": {
+          "title": "Pid",
+          "type": "integer"
+        },
+        "running": {
+          "title": "Running",
+          "type": "boolean"
+        },
+        "state": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "State"
+        }
+      },
+      "required": [
+        "pid",
+        "name",
+        "running",
+        "identity_verified"
+      ],
+      "title": "ProcessObservation",
+      "type": "object"
+    },
+    "RuntimeCapabilities": {
+      "additionalProperties": false,
+      "properties": {
+        "adb": {
+          "title": "Adb",
+          "type": "boolean"
+        },
+        "frida": {
+          "title": "Frida",
+          "type": "boolean"
+        },
+        "logcat": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Logcat"
+        }
+      },
+      "required": [
+        "adb",
+        "frida"
+      ],
+      "title": "RuntimeCapabilities",
+      "type": "object"
+    },
+    "RuntimeInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "frida_attached": {
+          "title": "Frida Attached",
+          "type": "boolean"
+        },
+        "frida_available": {
+          "title": "Frida Available",
+          "type": "boolean"
+        },
+        "frida_client_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Frida Client Version"
+        },
+        "frida_compatible": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Frida Compatible"
+        },
+        "frida_server_reachable": {
+          "title": "Frida Server Reachable",
+          "type": "boolean"
+        },
+        "frida_server_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Frida Server Version"
+        }
+      },
+      "required": [
+        "frida_available",
+        "frida_server_reachable",
+        "frida_attached"
+      ],
+      "title": "RuntimeInfo",
+      "type": "object"
+    }
+  },
+  "$id": "https://local.android-runtime/contracts/runtime_observation.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "application": {
+      "$ref": "#/$defs/ApplicationObservation"
+    },
+    "capabilities": {
+      "$ref": "#/$defs/RuntimeCapabilities"
+    },
+    "collection_errors": {
+      "items": {
+        "$ref": "#/$defs/ErrorDetail"
+      },
+      "title": "Collection Errors",
+      "type": "array"
+    },
+    "device": {
+      "$ref": "#/$defs/DeviceObservation"
+    },
+    "observation_id": {
+      "pattern": "^OBS_[a-f0-9]{32}$",
+      "title": "Observation Id",
+      "type": "string"
+    },
+    "process": {
+      "$ref": "#/$defs/ProcessObservation"
+    },
+    "runtime": {
+      "$ref": "#/$defs/RuntimeInfo"
+    },
+    "session_id": {
+      "title": "Session Id",
+      "type": "string"
+    },
+    "timestamp": {
+      "format": "date-time",
+      "title": "Timestamp",
+      "type": "string"
+    }
+  },
+  "required": [
+    "observation_id",
+    "session_id",
+    "device",
+    "application",
+    "process",
+    "runtime",
+    "capabilities"
+  ],
+  "title": "RuntimeObservation",
+  "type": "object"
+}

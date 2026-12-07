@@ -1,0 +1,42 @@
+[project]
+name = "android-runtime-agent"
+version = "0.1.0"
+description = "Hermes Agent and local Python runtime foundation for authorized Android runtime security testing"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = { text = "MIT" }
+dependencies = [
+    "fastapi>=0.115,<1.0",
+    "uvicorn>=0.32,<1.0",
+    "pydantic>=2.10,<3.0",
+    "frida>=17.0,<18.0",
+    "frida-tools>=14.0,<15.0",
+    "httpx>=0.27,<1.0",
+    "PyYAML>=6.0,<7.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0,<10.0",
+    "pytest-asyncio>=0.24,<2.0",
+    "jsonschema>=4.23,<5.0",
+]
+
+[project.scripts]
+android-runtime = "android_runtime.__main__:main"
+
+[build-system]
+requires = ["setuptools>=75,<82"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["android_runtime*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra --strict-markers"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "live: requires a real, explicitly selected Android device and Frida server",
+]

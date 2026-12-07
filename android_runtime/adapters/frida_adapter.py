@@ -1,0 +1,401 @@
+"""Frida Python API adapter for process discovery and connection-only Attach.
+
+No Script, JavaScript, spawn/resume, Root, anti-anti-debug, or pinning bypass
+functionality is exposed by this module.
+"""
+
+from __future__ import annotations
+
+import math
+import threading
+import uuid
+from dataclasses import dataclass
+from typing import Any, Callable
+
+try:
+    import frida
+except ImportError:  # pragma: no cover - exercised with dependency injection in tests
+    frida = None  # type: ignore[assignment]
+
+from ..errors import RuntimeEngineError, conflict, invalid_argument, not_found, unavailable
+from ..models import (
+    ComponentStatus,
+    FridaAttachment,
+    FridaAttachmentStatus,
+    FridaSessionState,
+    FridaStatus,
+    ProcessInfo,
+)
+from ..validation import (
+    frida_name_is_consistent_with_process,
+    validate_attachment_id,
+    validate_pid,
+    validate_process_name,
+    validate_serial,
+)
+
+
+@dataclass
+class _Attachment:
+    device: Any
+    session: Any
+    device_serial: str
+    pid: int
+    process_name: str | None
+    status: FridaSessionState = FridaSessionState.ATTACHED
+    detached_reason: str | None = None
+    lost_callback: Callable[..., None] | None = None
+
+
+class FridaAdapter:
+    def __init__(self, timeout_seconds: float = 10.0, frida_module: Any = None) -> None:
+        self.timeout_seconds = float(timeout_seconds)
+        self._frida = frida_module if frida_module is not None else frida
+        self._manager: Any = None
+        self._attachments: dict[str, _Attachment] = {}
+        self._lock = threading.RLock()
+
+    def _require_client(self) -> Any:
+        if self._frida is None:
+            raise unavailable(
+                "FRIDA_CLIENT_UNAVAILABLE",
+                "Frida Python client is not installed in the Runtime environment",
+                retryable=False,
+            )
+        return self._frida
+
+    def _manager_instance(self) -> Any:
+        client = self._require_client()
+        if self._manager is None:
+            self._manager = client.get_device_manager()
+        return self._manager
+
+    def check_frida_available(self) -> ComponentStatus:
+        if self._frida is None:
+            return ComponentStatus(available=False)
+        return ComponentStatus(available=True, version=str(self._frida.__version__))
+
+    def get_frida_version(self) -> str:
+        return str(self._require_client().__version__)
+
+    def _call_with_deadline(self, function: Callable[..., Any], *args: Any) -> Any:
+        client = self._require_client()
+        cancellable = client.Cancellable()
+        timer = threading.Timer(self.timeout_seconds, cancellable.cancel)
+        timer.daemon = True
+        timer.start()
+        try:
+            try:
+                return function(*args, cancellable=cancellable)
+            except (TypeError, AttributeError) as exc:
+                # Frida 17.31 exposes some Device methods directly from C. It
+                # either rejects the keyword or tries to set it on an options
+                # object before entering the operation. Older Python wrappers
+                # accept it. Retry only these argument-binding failures.
+                message = str(exc)
+                binding_failure = "unexpected keyword" in message or "no attribute" in message
+                if "cancellable" not in message or not binding_failure:
+                    raise
+                # New direct methods still honor Frida's thread-local
+                # Cancellable even though they reject the keyword/options key.
+                with cancellable:
+                    return function(*args)
+        finally:
+            timer.cancel()
+
+    def _get_device(self, serial: str) -> Any:
+        try:
+            serial = validate_serial(serial)
+        except ValueError as exc:
+            raise invalid_argument("device_serial", exc, value=serial) from exc
+        try:
+            manager = self._manager_instance()
+            device = manager.get_device(serial, timeout=max(1, math.ceil(self.timeout_seconds)))
+        except Exception as exc:
+            raise self._translate_error(exc, serial=serial) from exc
+        if getattr(device, "id", serial) != serial:
+            raise conflict(
+                "FRIDA_DEVICE_IDENTITY_MISMATCH",
+                "Frida returned a different device than the explicitly selected serial",
+                {"device_serial": serial},
+            )
+        return device
+
+    def _translate_error(
+        self, exc: Exception, *, serial: str, pid: int | None = None
+    ) -> RuntimeEngineError:
+        name = type(exc).__name__
+        message = str(exc)
+        lower = message.lower()
+        context: dict[str, Any] = {"device_serial": serial, "pid": pid, "reason": message}
+        context = {key: value for key, value in context.items() if value is not None}
+        if "version" in lower and ("match" in lower or "mismatch" in lower) or name == "ProtocolError":
+            return RuntimeEngineError(
+                "FRIDA_VERSION_INCOMPATIBLE",
+                "Frida Client and Server could not negotiate a compatible protocol; install matching versions manually",
+                context=context,
+                http_status=409,
+            )
+        if name == "ProcessNotFoundError" or "process not found" in lower:
+            return not_found("APP_PROCESS_NOT_FOUND", "The target process no longer exists", context)
+        if name == "PermissionDeniedError" or "permission denied" in lower:
+            return RuntimeEngineError(
+                "FRIDA_PERMISSION_DENIED",
+                "Frida Server denied access to the target process",
+                context=context,
+                http_status=403,
+            )
+        if name in {"TimedOutError", "OperationCancelledError"}:
+            return RuntimeEngineError(
+                "FRIDA_TIMEOUT",
+                "Frida operation exceeded its deadline or was cancelled",
+                retryable=True,
+                context=context,
+                http_status=504,
+            )
+        if name in {"ServerNotRunningError", "TransportError"} or "unable to connect" in lower:
+            return unavailable(
+                "FRIDA_SERVER_UNAVAILABLE",
+                "Frida Server is not reachable on the selected device; start a compatible server manually",
+                context=context,
+            )
+        if name == "InvalidArgumentError" and "device" in lower and "not found" in lower:
+            return not_found("FRIDA_DEVICE_NOT_FOUND", "Frida does not see the selected ADB serial", context)
+        if name == "InvalidOperationError" and ("lost" in lower or "disconnected" in lower):
+            return conflict("DEVICE_DISCONNECTED", "The Frida device connection was lost", context)
+        return RuntimeEngineError(
+            "FRIDA_OPERATION_FAILED",
+            f"Frida operation failed: {message or name}",
+            retryable=True,
+            context=context,
+            http_status=502,
+        )
+
+    def get_device_frida_version(self, serial: str) -> FridaStatus:
+        client_version = self.get_frida_version() if self._frida is not None else None
+        try:
+            device = self._get_device(serial)
+            parameters = self._call_with_deadline(device.query_system_parameters)
+        except Exception as exc:
+            translated = exc if isinstance(exc, RuntimeEngineError) else self._translate_error(exc, serial=serial)
+            return FridaStatus(
+                device_serial=serial,
+                client_available=self._frida is not None,
+                client_version=client_version,
+                server_reachable=False,
+                compatible=False if translated.error_code == "FRIDA_VERSION_INCOMPATIBLE" else None,
+                error=translated.detail,
+            )
+
+        # Frida's Device API does not expose a server version on every release.
+        # Read only explicitly named Frida fields; never infer it from OS data.
+        server_version = parameters.get("frida_version")
+        if server_version is None and isinstance(parameters.get("frida"), dict):
+            server_version = parameters["frida"].get("version")
+        server_version = str(server_version) if server_version is not None else None
+        compatible = None if server_version is None else server_version == client_version
+        error = None
+        if compatible is False:
+            error = RuntimeEngineError(
+                "FRIDA_VERSION_INCOMPATIBLE",
+                "Frida Client and Server versions differ; install matching versions manually",
+                context={"client_version": client_version, "server_version": server_version},
+                http_status=409,
+            ).detail
+        return FridaStatus(
+            device_serial=serial,
+            client_available=True,
+            client_version=client_version,
+            server_reachable=True,
+            server_version=server_version,
+            compatible=compatible,
+            error=error,
+        )
+
+    def enumerate_processes(self, serial: str) -> list[ProcessInfo]:
+        device = self._get_device(serial)
+        try:
+            processes = self._call_with_deadline(device.enumerate_processes)
+            return [ProcessInfo(pid=process.pid, name=process.name) for process in processes]
+        except RuntimeEngineError:
+            raise
+        except Exception as exc:
+            raise self._translate_error(exc, serial=serial) from exc
+
+    def attach_process(
+        self, serial: str, pid: int, *, expected_process_name: str | None = None
+    ) -> FridaAttachment:
+        try:
+            serial = validate_serial(serial)
+            pid = validate_pid(pid)
+            if expected_process_name is not None:
+                expected_process_name = validate_process_name(expected_process_name)
+        except ValueError as exc:
+            raise invalid_argument("serial/pid/process_name", exc) from exc
+
+        candidates = [process for process in self.enumerate_processes(serial) if process.pid == pid]
+        if not candidates:
+            raise not_found(
+                "APP_PROCESS_NOT_FOUND",
+                "Frida cannot find the target PID on the selected device",
+                {"device_serial": serial, "pid": pid},
+            )
+        actual_name = candidates[0].name
+        if expected_process_name is not None and not frida_name_is_consistent_with_process(
+            actual_name, expected_process_name
+        ):
+            raise conflict(
+                "PROCESS_IDENTITY_MISMATCH",
+                "The PID belongs to a different process than the one bound to the Runtime Session",
+                {
+                    "device_serial": serial,
+                    "pid": pid,
+                    "expected_process_name": expected_process_name,
+                    "actual_process_name": actual_name,
+                },
+            )
+
+        device = self._get_device(serial)
+        try:
+            session = self._call_with_deadline(device.attach, pid)
+        except Exception as exc:
+            translated = self._translate_error(exc, serial=serial, pid=pid)
+            raise translated from exc
+
+        attachment_id = f"FRS_{uuid.uuid4().hex}"
+        attachment = _Attachment(
+            device=device,
+            session=session,
+            device_serial=serial,
+            pid=pid,
+            process_name=actual_name,
+        )
+
+        def on_detached(*args: Any) -> None:
+            with self._lock:
+                current = self._attachments.get(attachment_id)
+                if current is not None and current.status == FridaSessionState.ATTACHED:
+                    current.status = FridaSessionState.DISCONNECTED
+                    current.detached_reason = str(args[0]) if args else "process exited or Frida detached"
+
+        def on_lost(*args: Any) -> None:
+            with self._lock:
+                current = self._attachments.get(attachment_id)
+                if current is not None and current.status == FridaSessionState.ATTACHED:
+                    current.status = FridaSessionState.DISCONNECTED
+                    current.detached_reason = "Frida device connection lost"
+
+        attachment.lost_callback = on_lost
+        try:
+            session.on("detached", on_detached)
+            device.on("lost", on_lost)
+        except Exception:
+            try:
+                session.detach()
+            except Exception:
+                pass
+            raise unavailable(
+                "FRIDA_SESSION_CALLBACK_FAILED",
+                "Unable to register Frida lifecycle callbacks; the connection was closed",
+                context={"device_serial": serial, "pid": pid},
+            )
+        with self._lock:
+            self._attachments[attachment_id] = attachment
+        return FridaAttachment(
+            attachment_id=attachment_id,
+            device_serial=serial,
+            pid=pid,
+            process_name=actual_name,
+        )
+
+    def detach_session(self, session_id: str) -> FridaAttachmentStatus:
+        try:
+            session_id = validate_attachment_id(session_id)
+        except ValueError as exc:
+            raise invalid_argument("frida_attachment_id", exc) from exc
+        with self._lock:
+            attachment = self._attachments.get(session_id)
+            if attachment is None:
+                raise not_found(
+                    "FRIDA_SESSION_NOT_FOUND",
+                    "The Frida attachment does not exist in this Runtime process",
+                    {"frida_attachment_id": session_id},
+                )
+            should_detach = attachment.status == FridaSessionState.ATTACHED
+            if should_detach:
+                # Let the detached callback acquire the lock while the actual
+                # Frida call is in progress. Calling detach under this lock can
+                # deadlock against Frida's callback thread.
+                attachment.status = FridaSessionState.DISCONNECTED
+                attachment.detached_reason = "Detach requested"
+            session = attachment.session
+            device = attachment.device
+            lost_callback = attachment.lost_callback
+
+        detach_error: RuntimeEngineError | None = None
+        if should_detach and session is not None:
+            try:
+                self._call_with_deadline(session.detach)
+            except Exception as exc:
+                detach_error = (
+                    exc if isinstance(exc, RuntimeEngineError)
+                    else self._translate_error(exc, serial=attachment.device_serial, pid=attachment.pid)
+                )
+        if device is not None and lost_callback is not None:
+            try:
+                device.off("lost", lost_callback)
+            except Exception:
+                pass
+
+        with self._lock:
+            attachment.status = (
+                FridaSessionState.DISCONNECTED if detach_error else FridaSessionState.CLOSED
+            )
+            attachment.detached_reason = detach_error.detail.error_message if detach_error else None
+            result = FridaAttachmentStatus(
+                attachment_id=session_id,
+                device_serial=attachment.device_serial,
+                pid=attachment.pid,
+                status=attachment.status,
+                detached_reason=attachment.detached_reason,
+            )
+            # Retain only a status record, never live Frida references.
+            attachment.session = None
+            attachment.device = None
+            attachment.lost_callback = None
+        if detach_error:
+            raise detach_error
+        return result
+
+    def get_session_status(self, session_id: str) -> FridaAttachmentStatus:
+        try:
+            session_id = validate_attachment_id(session_id)
+        except ValueError as exc:
+            raise invalid_argument("frida_attachment_id", exc) from exc
+        with self._lock:
+            attachment = self._attachments.get(session_id)
+            if attachment is None:
+                raise not_found(
+                    "FRIDA_SESSION_NOT_FOUND",
+                    "The Frida attachment does not exist in this Runtime process",
+                    {"frida_attachment_id": session_id},
+                )
+            if attachment.status == FridaSessionState.ATTACHED and attachment.device.is_lost:
+                attachment.status = FridaSessionState.DISCONNECTED
+                attachment.detached_reason = "Frida device connection lost"
+            return FridaAttachmentStatus(
+                attachment_id=session_id,
+                device_serial=attachment.device_serial,
+                pid=attachment.pid,
+                status=attachment.status,
+                detached_reason=attachment.detached_reason,
+            )
+
+    def close_all(self) -> None:
+        with self._lock:
+            identifiers = list(self._attachments)
+        for identifier in identifiers:
+            try:
+                self.detach_session(identifier)
+            except RuntimeEngineError:
+                continue

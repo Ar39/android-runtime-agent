@@ -1,0 +1,363 @@
+"""Hermes tool handlers and a bounded, loopback-only Runtime API client."""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import socket
+import urllib.error
+import urllib.parse
+import urllib.request
+from typing import Any, Callable
+
+logger = logging.getLogger(__name__)
+_MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+_SERIAL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+_PACKAGE_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+$")
+_SESSION_RE = re.compile(r"^SES_[a-f0-9]{32}$")
+_SECRET_RE = re.compile(r"(?i)(token|password|secret|api[_-]?key|authorization)(\s*[:=]\s*)([^\s,;]+)")
+
+
+class ToolFailure(Exception):
+    def __init__(
+        self,
+        error_code: str,
+        error_message: str,
+        *,
+        retryable: bool = False,
+        context: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(error_message)
+        self.error_code = error_code
+        self.error_message = _safe_message(error_message)
+        self.retryable = retryable
+        self.context = context or {}
+
+
+def _safe_message(value: object) -> str:
+    text = str(value or "").strip()
+    text = _SECRET_RE.sub(r"\1\2[REDACTED]", text)
+    if "Traceback (most recent call last)" in text:
+        text = text.split("Traceback (most recent call last)", 1)[0]
+    return text[:800]
+
+
+def _error(failure: ToolFailure) -> dict[str, Any]:
+    return {
+        "error_code": failure.error_code,
+        "error_message": failure.error_message,
+        "retryable": failure.retryable,
+        "context": failure.context,
+    }
+
+
+def _json_result(action: Callable[[], dict[str, Any]]) -> str:
+    try:
+        result = action()
+    except ToolFailure as exc:
+        result = _error(exc)
+    except Exception as exc:  # Hermes handlers must never leak a traceback as a tool result.
+        logger.error("Android Runtime tool failed with %s", type(exc).__name__)
+        result = _error(
+            ToolFailure(
+                "PLUGIN_INTERNAL_ERROR",
+                "The Android Runtime Plugin could not complete the operation",
+                context={"exception_type": type(exc).__name__},
+            )
+        )
+    return json.dumps(result, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> None:
+        return None
+
+
+class RuntimeAPIClient:
+    def __init__(
+        self,
+        base_url: str | None = None,
+        timeout_seconds: float | None = None,
+        opener: Any = None,
+    ) -> None:
+        raw_url = base_url or os.getenv("ANDROID_RUNTIME_API_URL", "http://127.0.0.1:8765")
+        try:
+            parsed = urllib.parse.urlsplit(raw_url)
+            port = parsed.port
+        except ValueError as exc:
+            raise ToolFailure(
+                "INVALID_PLUGIN_CONFIGURATION", "ANDROID_RUNTIME_API_URL has an invalid port"
+            ) from exc
+        if (
+            parsed.scheme != "http"
+            or parsed.hostname not in {"127.0.0.1", "::1", "localhost"}
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.query
+            or parsed.fragment
+            or (parsed.path not in {"", "/"})
+        ):
+            raise ToolFailure(
+                "INVALID_PLUGIN_CONFIGURATION",
+                "Runtime API URL must be plain HTTP on 127.0.0.1, ::1, or localhost without credentials",
+            )
+        host = f"[{parsed.hostname}]" if ":" in parsed.hostname else parsed.hostname
+        self.base_url = f"http://{host}{f':{port}' if port is not None else ''}"
+        raw_timeout = timeout_seconds if timeout_seconds is not None else os.getenv(
+            "ANDROID_RUNTIME_API_TIMEOUT_SECONDS", "35"
+        )
+        try:
+            self.timeout_seconds = float(raw_timeout)
+        except (TypeError, ValueError) as exc:
+            raise ToolFailure(
+                "INVALID_PLUGIN_CONFIGURATION", "Runtime API timeout must be numeric"
+            ) from exc
+        if not 0.1 <= self.timeout_seconds <= 120:
+            raise ToolFailure(
+                "INVALID_PLUGIN_CONFIGURATION", "Runtime API timeout must be between 0.1 and 120 seconds"
+            )
+        self._opener = opener or urllib.request.build_opener(
+            urllib.request.ProxyHandler({}), _NoRedirect()
+        )
+
+    @staticmethod
+    def _decode_response(response: Any) -> dict[str, Any]:
+        content_type = response.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+        if content_type != "application/json":
+            raise ToolFailure(
+                "INVALID_RUNTIME_RESPONSE",
+                "Runtime API returned a non-JSON response",
+                context={"content_type": content_type or "unknown"},
+            )
+        body = response.read(_MAX_RESPONSE_BYTES + 1)
+        if len(body) > _MAX_RESPONSE_BYTES:
+            raise ToolFailure(
+                "INVALID_RUNTIME_RESPONSE", "Runtime API response exceeded the 2 MiB safety limit"
+            )
+        try:
+            payload = json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ToolFailure(
+                "INVALID_RUNTIME_RESPONSE", "Runtime API returned malformed JSON", retryable=True
+            ) from exc
+        if not isinstance(payload, dict):
+            raise ToolFailure(
+                "INVALID_RUNTIME_RESPONSE", "Runtime API JSON response must be an object"
+            )
+        return payload
+
+    def request(
+        self, method: str, path: str, body: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        if method not in {"GET", "POST"} or not path.startswith("/"):
+            raise ToolFailure("PLUGIN_INTERNAL_ERROR", "Invalid internal Runtime API request")
+        data = None
+        headers = {"Accept": "application/json"}
+        if body is not None:
+            data = json.dumps(body, separators=(",", ":")).encode("utf-8")
+            headers["Content-Type"] = "application/json"
+        request = urllib.request.Request(
+            f"{self.base_url}{path}", data=data, headers=headers, method=method
+        )
+        try:
+            with self._opener.open(request, timeout=self.timeout_seconds) as response:
+                return self._decode_response(response)
+        except urllib.error.HTTPError as exc:
+            try:
+                payload = self._decode_response(exc)
+            except ToolFailure:
+                payload = {}
+            finally:
+                exc.close()
+            required = {"error_code", "error_message", "retryable", "context"}
+            if required.issubset(payload):
+                raise ToolFailure(
+                    str(payload["error_code"]),
+                    str(payload["error_message"]),
+                    retryable=payload["retryable"] is True,
+                    context=payload["context"] if isinstance(payload["context"], dict) else {},
+                ) from None
+            raise ToolFailure(
+                "RUNTIME_HTTP_ERROR",
+                f"Runtime API returned HTTP {exc.code} without a structured error",
+                retryable=exc.code >= 500,
+                context={"status_code": exc.code},
+            ) from None
+        except (urllib.error.URLError, socket.timeout, TimeoutError) as exc:
+            reason = getattr(exc, "reason", exc)
+            raise ToolFailure(
+                "RUNTIME_UNREACHABLE",
+                f"Cannot reach the local Runtime API: {_safe_message(reason)}",
+                retryable=True,
+                context={"base_url": self.base_url},
+            ) from exc
+
+
+def _get_client() -> RuntimeAPIClient:
+    return RuntimeAPIClient()
+
+
+def _validate_keys(args: Any, allowed: set[str], required: set[str] = set()) -> dict[str, Any]:
+    if not isinstance(args, dict):
+        raise ToolFailure("INVALID_TOOL_ARGUMENTS", "Tool arguments must be a JSON object")
+    unknown = sorted(set(args) - allowed)
+    missing = sorted(required - set(args))
+    if unknown or missing:
+        raise ToolFailure(
+            "INVALID_TOOL_ARGUMENTS",
+            "Tool arguments contain unknown or missing fields",
+            context={"unknown_fields": unknown, "missing_fields": missing},
+        )
+    return args
+
+
+def _serial(args: dict[str, Any]) -> str:
+    value = args.get("device_serial")
+    if not isinstance(value, str) or not _SERIAL_RE.fullmatch(value):
+        raise ToolFailure(
+            "INVALID_TOOL_ARGUMENTS", "device_serial has an invalid format", context={"field": "device_serial"}
+        )
+    return value
+
+
+def _session(args: dict[str, Any]) -> str:
+    value = args.get("session_id")
+    if not isinstance(value, str) or not _SESSION_RE.fullmatch(value):
+        raise ToolFailure(
+            "INVALID_TOOL_ARGUMENTS", "session_id has an invalid format", context={"field": "session_id"}
+        )
+    return value
+
+
+def _quoted(value: str) -> str:
+    return urllib.parse.quote(value, safe="")
+
+
+def _no_args(args: Any) -> None:
+    _validate_keys(args, set())
+
+
+def android_runtime_status(args: dict, **kwargs: Any) -> str:
+    def action() -> dict[str, Any]:
+        _no_args(args)
+        return _get_client().request("GET", "/health")
+
+    return _json_result(action)
+
+
+def android_list_devices(args: dict, **kwargs: Any) -> str:
+    def action() -> dict[str, Any]:
+        _no_args(args)
+        return _get_client().request("GET", "/api/v1/devices")
+
+    return _json_result(action)
+
+
+def android_get_device_info(args: dict, **kwargs: Any) -> str:
+    def action() -> dict[str, Any]:
+        _validate_keys(args, {"device_serial"}, {"device_serial"})
+        serial = _serial(args)
+        return _get_client().request("GET", f"/api/v1/devices/{_quoted(serial)}")
+
+    return _json_result(action)
+
+
+def android_list_running_apps(args: dict, **kwargs: Any) -> str:
+    def action() -> dict[str, Any]:
+        _validate_keys(args, {"device_serial"}, {"device_serial"})
+        serial = _serial(args)
+        return _get_client().request("GET", f"/api/v1/devices/{_quoted(serial)}/apps/running")
+
+    return _json_result(action)
+
+
+def android_attach_session(args: dict, **kwargs: Any) -> str:
+    def action() -> dict[str, Any]:
+        _validate_keys(args, {"device_serial", "package_name", "pid", "session_id"})
+        client = _get_client()
+        if "session_id" in args:
+            if any(key in args for key in ("device_serial", "package_name", "pid")):
+                raise ToolFailure(
+                    "INVALID_TOOL_ARGUMENTS",
+                    "Use either session_id alone or device_serial/package_name/pid, not both",
+                )
+            session_id = _session(args)
+            created = False
+        else:
+            _validate_keys(args, {"device_serial", "package_name", "pid"}, {"device_serial", "package_name", "pid"})
+            serial = _serial(args)
+            package_name = args.get("package_name")
+            pid = args.get("pid")
+            if not isinstance(package_name, str) or len(package_name) > 255 or not _PACKAGE_RE.fullmatch(package_name):
+                raise ToolFailure(
+                    "INVALID_TOOL_ARGUMENTS", "package_name has an invalid format", context={"field": "package_name"}
+                )
+            if isinstance(pid, bool) or not isinstance(pid, int) or not 1 <= pid <= 4_194_304:
+                raise ToolFailure(
+                    "INVALID_TOOL_ARGUMENTS", "pid must be an integer between 1 and 4194304", context={"field": "pid"}
+                )
+            created_session = client.request(
+                "POST",
+                "/api/v1/sessions",
+                {"device_serial": serial, "package_name": package_name, "pid": pid},
+            )
+            session_id = created_session.get("session_id")
+            if not isinstance(session_id, str) or not _SESSION_RE.fullmatch(session_id):
+                raise ToolFailure(
+                    "INVALID_RUNTIME_RESPONSE", "Session creation response has no valid session_id"
+                )
+            created = True
+        try:
+            session = client.request(
+                "POST", f"/api/v1/sessions/{_quoted(session_id)}/attach", {}
+            )
+        except ToolFailure as exc:
+            context = dict(exc.context)
+            context["session_id"] = session_id
+            raise ToolFailure(
+                exc.error_code, exc.error_message, retryable=exc.retryable, context=context
+            ) from exc
+        return {"created": created, "session": session}
+
+    return _json_result(action)
+
+
+def android_get_session_status(args: dict, **kwargs: Any) -> str:
+    def action() -> dict[str, Any]:
+        _validate_keys(args, {"session_id"}, {"session_id"})
+        session_id = _session(args)
+        return _get_client().request("GET", f"/api/v1/sessions/{_quoted(session_id)}")
+
+    return _json_result(action)
+
+
+def android_runtime_recon(args: dict, **kwargs: Any) -> str:
+    def action() -> dict[str, Any]:
+        _validate_keys(args, {"session_id"}, {"session_id"})
+        session_id = _session(args)
+        return _get_client().request("GET", f"/api/v1/sessions/{_quoted(session_id)}/observation")
+
+    return _json_result(action)
+
+
+def android_detach_session(args: dict, **kwargs: Any) -> str:
+    def action() -> dict[str, Any]:
+        _validate_keys(args, {"session_id"}, {"session_id"})
+        session_id = _session(args)
+        return _get_client().request("POST", f"/api/v1/sessions/{_quoted(session_id)}/detach", {})
+
+    return _json_result(action)
+
+
+HANDLERS = {
+    "android_runtime_status": android_runtime_status,
+    "android_list_devices": android_list_devices,
+    "android_get_device_info": android_get_device_info,
+    "android_list_running_apps": android_list_running_apps,
+    "android_attach_session": android_attach_session,
+    "android_get_session_status": android_get_session_status,
+    "android_runtime_recon": android_runtime_recon,
+    "android_detach_session": android_detach_session,
+}
