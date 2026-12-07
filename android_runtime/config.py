@@ -58,6 +58,16 @@ class SessionStorageConfig(BaseModel):
     state_file: str = ".runtime/sessions.json"
 
 
+class TaskConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    state_dir: str = ".runtime/tasks"
+    max_workers: int = Field(default=4, ge=1, le=16)
+    script_output_max_bytes: int = Field(default=1_048_576, ge=1024, le=4_194_304)
+    script_output_rate_per_second: int = Field(default=100, ge=1, le=1000)
+    session_poll_seconds: float = Field(default=0.5, gt=0.05, le=5)
+
+
 class RuntimeConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -65,6 +75,7 @@ class RuntimeConfig(BaseModel):
     adb: ADBConfig = ADBConfig()
     frida: FridaConfig = FridaConfig()
     sessions: SessionStorageConfig = SessionStorageConfig()
+    tasks: TaskConfig = TaskConfig()
 
 
 def _env_float(name: str, current: float) -> float:
@@ -131,6 +142,13 @@ def load_config(path: str | Path | None = None) -> RuntimeConfig:
         },
         "sessions": {
             "state_file": os.getenv("ANDROID_RUNTIME_STATE_FILE", config.sessions.state_file)
+        },
+        "tasks": {
+            "state_dir": os.getenv("ANDROID_RUNTIME_TASK_DIR", config.tasks.state_dir),
+            "max_workers": config.tasks.max_workers,
+            "script_output_max_bytes": config.tasks.script_output_max_bytes,
+            "script_output_rate_per_second": config.tasks.script_output_rate_per_second,
+            "session_poll_seconds": config.tasks.session_poll_seconds,
         },
     }
     try:

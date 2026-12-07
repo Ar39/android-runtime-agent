@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
+from typing import Callable, Any
+
 from ..adapters.adb_adapter import ADBAdapter
 from ..adapters.frida_adapter import FridaAdapter
 from ..errors import RuntimeEngineError, conflict
@@ -67,6 +70,20 @@ class DeviceManager:
     def list_running_processes(self, serial: str) -> list[ProcessInfo]:
         return self.adb.list_running_processes(serial)
 
+    def list_running_processes_with_uid(self, serial: str) -> list[ProcessInfo]:
+        return self.adb.list_running_processes_with_uid(serial)
+
+    def get_process_identity(
+        self, serial: str, package_name: str, process_name: str, pid: int
+    ) -> str:
+        start_time = self.adb.get_process_start_time_ticks(serial, pid)
+        material = f"{serial}\0{package_name}\0{process_name}\0{pid}\0{start_time}"
+        digest = hashlib.sha256(material.encode("utf-8")).hexdigest()[:32]
+        return f"pi.v1.{digest}"
+
+    def get_adb_user_id(self, serial: str) -> int:
+        return self.adb.get_adb_user_id(serial)
+
     def list_installed_packages(self, serial: str) -> list[str]:
         return self.adb.list_installed_packages(serial)
 
@@ -91,6 +108,18 @@ class DeviceManager:
 
     def get_frida_session_status(self, attachment_id: str) -> FridaAttachmentStatus:
         return self.frida.get_session_status(attachment_id)
+
+    def create_script(self, attachment_id: str, execution_id: str, source: str, message_handler: Callable[..., Any]):
+        return self.frida.create_script(attachment_id, execution_id, source, message_handler)
+
+    def load_script(self, execution_id: str):
+        return self.frida.load_script(execution_id)
+
+    def unload_script(self, execution_id: str):
+        return self.frida.unload_script(execution_id)
+
+    def get_script_runtime_status(self, execution_id: str):
+        return self.frida.get_script_runtime_status(execution_id)
 
     def runtime_status(self) -> HealthResponse:
         adb_status = self.adb.check_adb_available()

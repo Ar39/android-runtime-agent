@@ -2,7 +2,7 @@
 
 Base URL: `http://127.0.0.1:8765`
 
-All success responses are JSON objects. Unknown optional values are emitted as `null`. Validation and operation failures use the same error shape; there are no shell, arbitrary command, or Frida Script endpoints.
+All success responses are JSON objects. Unknown optional values are emitted as `null`. Validation and operation failures use the same error shape; there are no shell, arbitrary command, or ungoverned Frida Script endpoints.
 
 ## Endpoints
 
@@ -17,6 +17,29 @@ All success responses are JSON objects. Unknown optional values are emitted as `
 | POST | `/api/v1/sessions/{session_id}/attach` | Attach the server-bound process without Scripts | 200 |
 | POST | `/api/v1/sessions/{session_id}/detach` | Detach and close/clean up the Session | 200 |
 | GET | `/api/v1/sessions/{session_id}/observation` | Collect a fresh structured Observation | 200 |
+
+## Runtime Task and Script endpoints
+
+| Method | Path | Purpose | Success |
+|---|---|---|---|
+| GET | `/api/v1/task-types` | List the eight registered Task types and independent parameter Schemas | 200 |
+| POST | `/api/v1/tasks` | Submit an ordinary or governed dynamic-Script Runtime Task | 202 |
+| GET | `/api/v1/tasks/{task_id}` | Query actual Task status, result, Observations, errors, and Evidence links | 200 |
+| POST | `/api/v1/tasks/{task_id}/cancel` | Request cancellation and return the current actual state | 200 |
+| GET | `/api/v1/tasks/{task_id}/observations` | Get normalized Task Observations | 200 |
+| GET | `/api/v1/script-executions/{execution_id}` | Query Script validation/load/run/stop state | 200 |
+| POST | `/api/v1/script-executions/{execution_id}/stop` | Request unload and return stopped or stop-unconfirmed state | 200 |
+| GET | `/api/v1/script-executions/{execution_id}/evidence` | Get source/version/target/message Evidence | 200 |
+
+Task submission is asynchronous and returns `PENDING`; Script Task submission also returns a stable `script_execution_id`. Before the worker creates its record, the status endpoint can return `SCRIPT_CREATED` rather than a transient 404. Dynamic source is accepted only inside `FRIDA_SCRIPT_EXECUTE` Task parameters—there is no alternate raw Frida execution route.
+
+Task and Script results include `operation_may_still_be_running` where appropriate. `TIMED_OUT` does not itself prove cleanup, `STOP_UNCONFIRMED` does not prove stop, and Task failure does not close the Session. Evidence exposes controlled `script://.../source` and `script://.../execution-source` references rather than host filesystem paths.
+
+Normative contracts:
+
+- `contracts/runtime_task.schema.json` — a `oneOf` union with independent parameter Schemas for all eight Task types.
+- `contracts/frida_script.schema.json` — original LLM source and server-computed `script_hash`.
+- `contracts/runtime_observation.schema.json` — Phase 1 Observation plus the current process identity fields.
 
 ## Create Session
 
@@ -81,7 +104,7 @@ For an Attach/Detach HTTP deadline, `REQUEST_TIMEOUT` therefore means **operatio
   "context": {
     "session_id": "SES_11111111111111111111111111111111",
     "operation": "attach",
-    "operation_pending": true,
+    "operation_may_still_be_running": true,
     "poll_url": "/api/v1/sessions/SES_11111111111111111111111111111111"
   }
 }
@@ -116,7 +139,8 @@ The following is a structural example, not a live-device claim:
     "name": "com.example.app",
     "state": "S",
     "running": true,
-    "identity_verified": true
+    "identity_verified": true,
+    "process_identity": "pi.v1.example"
   },
   "runtime": {
     "frida_available": true,

@@ -1,48 +1,126 @@
 ---
 name: android-runtime-testing
-description: Discover Android devices, explicitly select a running app, establish and clean up a connection-only Runtime Session, and interpret structured Runtime Observations without vulnerability testing.
-version: 0.1.0
+description: Discover Android devices, explicitly select a running app, manage Runtime Sessions and Tasks, generate governed Frida Scripts, and interpret structured runtime evidence without inventing vulnerability findings.
+version: 0.2.0
 metadata:
   hermes:
-    tags: [android, runtime, adb, frida, recon]
-    requires_tools: [android_runtime_status, android_list_devices, android_attach_session, android_runtime_recon]
+    tags: [android, runtime, adb, frida, recon, dynamic-hook, evidence]
+    requires_tools: [android_runtime_status, android_list_devices, android_attach_session, android_runtime_recon, android_submit_runtime_task, android_execute_frida_script]
 ---
 
-# Android Runtime Foundation
+# Android Runtime Foundation and Governed Tasks
 
-Use this Skill only for authorized runtime reconnaissance of an app the user has explicitly selected. Phase 1 performs environment discovery, process identification, Frida compatibility checks, connection-only Attach, Observation collection, and cleanup. It does **not** perform vulnerability scanning, exploitation, arbitrary instrumentation, or autonomous test planning.
+Use this Skill only for authorized runtime reconnaissance and testing of an app the user has explicitly selected. Phase 1 provides environment discovery, process identification, Frida compatibility checks, connection-only Attach, Observation collection, and cleanup. Phase 2 adds governed Runtime Tasks and dynamic Frida JavaScript execution with identity/policy validation, monitoring, stop handling, and evidence. It does not provide a sandbox, automatic vulnerability verdicts, or permission to exceed the authorized target.
 
-## Required tool workflow
+## Required discovery workflow
 
 1. Call `android_runtime_status` with no arguments. Distinguish API health from environment readiness: a running API does not imply that ADB, a device, or Frida Server is ready.
 2. Call `android_list_devices`. Never pick a device silently. If no ready device exists, report the exact state. If multiple devices exist, ask the user which serial to use.
 3. Call `android_get_device_info` with the explicit `device_serial`. Review Android version, device state, Frida reachability, compatibility, and collection errors.
 4. Call `android_list_running_apps` for that same serial. This lists running candidates only; it is not permission to target every app. Ask the user to select a `package_name`, and use the PID/process name associated with that package on the same device.
-5. Call `android_attach_session` with exactly `device_serial`, `package_name`, and `pid`. Alternatively, use only a previously created, unattached `session_id`. Never mix the two forms. Attach establishes a Frida connection only; it injects no test Hook.
-6. Call `android_get_session_status` and then `android_runtime_recon` with the returned `session_id`. Treat the Observation as point-in-time evidence, not as a vulnerability result. If Attach or Detach returns `REQUEST_TIMEOUT` with `operation_pending=true`, do not retry blindly: poll the supplied Session URL and report the committed state.
-7. Always call `android_detach_session` when finished, including after a later recon step fails. Verify `CLOSED` or report the structured cleanup error. A Detach error is not proof of cleanup; retain the Session binding and retry only after checking status. If a session is already `DISCONNECTED` or `FAILED`, do not reuse it for a different PID, package, or device; create a new explicitly bound session.
+5. Call `android_attach_session` with exactly `device_serial`, `package_name`, and `pid`. Alternatively, use only a previously created, unattached `session_id`. Never mix the two forms. Attach establishes a Frida connection only; it does not itself load a Script.
+6. Preserve the complete Session response. Its `device_serial`, `package_name`, `process_name`, `pid`, and `process_identity` form the required Task target. Never replace them with a newly guessed process.
+7. Always call `android_detach_session` when all Tasks and Scripts are finished. Verify `CLOSED` or report the structured cleanup error. A Detach error is not proof of cleanup; check status and retain the binding for retry.
 
-## Interpreting Observations
+## Runtime Task workflow
 
-- `device`, `application`, and `process` identify the exact observation target.
-- `process.identity_verified=true` means the stored PID/process/package binding was rechecked at collection time.
-- `session_status` is the Session lifecycle state at collection time. `runtime.frida_attached` is a separate attachment check: `true` only when both process identity and the Frida attachment were verified, `false` when detachment is confirmed, and `null` when the result cannot be confirmed.
-- A failed `process.identity_verified` check always makes `runtime.frida_attached` unknown (`null`), even if the Session was previously `ATTACHED` or a detached event is delayed. After Runtime restart, a recovered stale connection must not be treated as attached.
-- `capabilities.adb` and `capabilities.frida` describe currently available foundational capabilities only. They are not security findings.
-- `frida_server_version` may be `null` when the installed Frida Python API does not expose it. Successful protocol negotiation is not evidence for an invented version string.
-- `logcat=null` means capability was not verified. Unknown values remain `null`; never fill gaps with guesses.
-- Read every item in `collection_errors`. Partial observations can be useful, but their missing evidence must be stated.
+Use `android_submit_runtime_task` only for these ordinary Task types:
+
+- `DEVICE_INFO`
+- `APP_PROCESS_LIST`
+- `APP_PROCESS_INFO`
+- `RUNTIME_OBSERVATION`
+- `APP_RUNTIME_ATTACH`
+- `APP_RUNTIME_DETACH`
+
+Pass the exact Session target and only parameters defined for that Task type. Query `android_get_runtime_task` until the Task reaches an actual result state. Use `android_get_task_observations` for normalized runtime evidence.
+
+Use `APP_RUNTIME_ATTACH` and `APP_RUNTIME_DETACH` when the Task lifecycle should own Attach/Detach; use the Phase 1 tools when managing the Session directly. Do not issue conflicting lifecycle operations concurrently on one Session.
+
+`FRIDA_SCRIPT_STOP` is also available through the Runtime Task API, but `android_stop_script_execution` is the direct control-plane tool for stopping a known execution. Stop operations do not wait for the Session's ordinary execution lock.
+
+## Dynamic Frida Script generation
+
+Hermes may generate complete Frida JavaScript based on the user's authorized goal, current App metadata, previous Observations, discovered classes/methods/exports, and the current plan. Generation is separate from execution: submit the source only through `android_execute_frida_script`. The Runtime computes `script_hash`; never supply a hash or call a lower-level Frida API.
+
+Required submission fields:
+
+- exact `session_id` and Session `target`, including `process_identity`;
+- complete `source` and a bounded, factual `purpose`;
+- a positive `script_version` and accurate `capabilities`;
+- a reasonable `timeout` and optional `expected_observations`/`metadata`.
+
+Capability labels are for authorization, audit, and risk classification only. They do not restrict actual JavaScript privileges. Static checks and Frida compilation are not a sandbox, and output limits do not provide CPU or memory isolation.
+
+### Frida 17 runtime notes
+
+- The Runtime composes trusted `frida-java-bridge` code from the installed `frida-tools` package when `JAVA_HOOK` is declared. Do not use `require('frida-java-bridge')` or any other external module loader; module loading is prohibited.
+- Original LLM source and its hash are preserved separately from the composed execution bundle, its hash, and the Bridge version/hash.
+- For global Native exports on Frida 17.31, use `Module.getGlobalExportByName(...)`. Do not assume older static `Module.getExportByName(...)` examples are valid on the installed runtime.
+- `NativeFunction`, `SystemFunction`, arbitrary module loading, memory writes, Interceptor replacement/revert/global detach, file/network/process-control operations, and explicitly unbounded loops are prohibited by the current policy.
+
+### Minimal safe Java example
+
+```javascript
+Java.perform(function () {
+  var StringClass = Java.use("java.lang.String");
+  StringClass.length.implementation = function () {
+    var result = this.length();
+    send({type: "java_hook", method: "String.length", return_value: result});
+    return result;
+  };
+  StringClass.$new("phase2").length();
+  send({type: "runtime_task_complete"});
+});
+```
+
+This example observes a return value and calls the original method. It is not a vulnerability test or a template restriction; Hermes may generate different authorized Java/Native hooks when justified by evidence.
+
+### Minimal Native observation example
+
+```javascript
+Interceptor.attach(Module.getGlobalExportByName("getpid"), {
+  onEnter(args) {
+    send({type: "native_hook", export_name: "getpid"});
+  }
+});
+```
+
+A loaded Native Hook without a matching invocation is not a successful Native observation. Report `NOT RUN` or `BLOCKED` when no suitable export/trigger or actual runtime message exists.
+
+## Task and Script status handling
+
+- `PENDING`, `VALIDATING`, and `RUNNING` are not completion evidence.
+- `SUCCEEDED` means the registered Task handler completed; it does not prove a vulnerability.
+- `FAILED` may still contain valid Observations and Evidence; preserve and interpret them.
+- `TIMED_OUT` means the deadline occurred. Check `operation_may_still_be_running` and Script status to learn whether cleanup actually finished.
+- `CANCEL_REQUESTED` is only a request. `CANCELLED` is recorded after the worker reaches its cancellation result.
+- `STOP_UNCONFIRMED` means stop/unload could not be confirmed. Do not report the Script as stopped; query again or retry stop after checking state.
+- Script states `SCRIPT_READY`, `SCRIPT_RUNNING`, `SCRIPT_STOP_REQUESTED`, `SCRIPT_STOPPED`, `SCRIPT_COMPLETED`, `SCRIPT_FAILED`, `SCRIPT_TIMED_OUT`, and `SCRIPT_STOP_UNCONFIRMED` describe different facts and must not be collapsed into success/failure text.
+- If a Phase 1 Attach/Detach request returns `REQUEST_TIMEOUT` with `operation_may_still_be_running=true`, do not retry blindly: poll the supplied Session URL and report the committed state.
+
+## Observations and Evidence
+
+- `session_status` is the Session lifecycle state at collection time. `runtime.frida_attached` is a separate attachment check: `true` only when both process identity and the Frida attachment were verified, `false` when detachment is confirmed, and `null` when unconfirmed.
+- A failed `process.identity_verified` check always makes `runtime.frida_attached` unknown (`null`), even if a detached event is delayed.
+- Frida `send()` messages become `FRIDA_MESSAGE` Observations with `RUNTIME_REPORTED` confidence. They are direct script reports, not automatically verified vulnerabilities.
+- `script_id`, `script_version`, `execution_id`, `task_id`, `session_id`, target identity, original source hash, execution bundle hash, validation result, timestamps, status, messages, errors, and observation refs must remain linked.
+- Use `android_get_script_execution` for current state and `android_get_script_evidence` for the auditable record. Use `android_stop_script_execution` before Detach if a Script is still active.
+- `frida_server_version`, `logcat`, and other unknown values remain `null`; never fill gaps with guesses.
+- Read every item in `collection_errors`. Partial evidence can be useful, but its missing verification must be stated.
+- LLM analysis must remain an analysis hypothesis unless it is independently supported by collected runtime evidence. Do not create a vulnerability verdict from capability labels or generated source alone.
 
 ## Diagnosing failures
 
 - **Device/environment issue:** `ADB_NOT_INSTALLED`, `DEVICE_NOT_FOUND`, `DEVICE_OFFLINE`, `DEVICE_UNAUTHORIZED`, `FRIDA_SERVER_UNAVAILABLE`, and `FRIDA_VERSION_INCOMPATIBLE` concern the environment or connection. Do not relabel them as app defects.
-- **App/process selection issue:** `APP_PROCESS_NOT_FOUND`, `MULTIPLE_APP_PROCESSES`, and `PROCESS_IDENTITY_MISMATCH` concern the selected process identity. Return to the running-app list and require an explicit current PID; never silently inherit a new PID.
-- **Session lifecycle issue:** `SESSION_NOT_FOUND`, `SESSION_INVALID_STATE`, and recovered `DISCONNECTED` states require a new session or corrected identifier. Do not retry an invalid transition repeatedly.
+- **App/process selection issue:** `APP_PROCESS_NOT_FOUND`, `MULTIPLE_APP_PROCESSES`, `PROCESS_IDENTITY_MISMATCH`, and `PROCESS_IDENTITY_UNAVAILABLE` concern the selected identity. Return to the running-app list and require an explicit current PID/identity; never silently inherit a new PID.
+- **Task/Script validation issue:** unknown Task types/parameters, `JAVASCRIPT_SYNTAX`, policy rejection, `SESSION_NOT_ATTACHED`, `FRIDA_ATTACHMENT_MISMATCH`, and target mismatches require corrected input, not repeated blind retries.
+- **Session lifecycle issue:** `SESSION_NOT_FOUND`, `SESSION_INVALID_STATE`, and recovered `DISCONNECTED` states require a new session or corrected identifier.
 - **Plugin/API issue:** `RUNTIME_UNREACHABLE`, `REQUEST_TIMEOUT`, and `INVALID_RUNTIME_RESPONSE` do not prove anything about the app. Start or inspect the local Runtime Engine first.
 - A `retryable` error only means the same operation may be retried after the stated condition changes. Respect validation and authorization errors without repeated retries.
 
 ## Evidence limits and prohibitions
 
-When evidence is insufficient, say exactly what is missing and which check failed. Do not fabricate device properties, process information, Frida versions, attachments, observations, or live-device results.
+When evidence is insufficient, say exactly what is missing and which check failed. Do not fabricate device properties, process information, Frida versions, attachments, observations, Native hits, Task results, or live-device results.
 
-Do not use general shell tools to work around these fixed-purpose tools. Do not execute arbitrary ADB commands or Frida Scripts, install/upgrade Frida Server, Root a device, change device settings, bypass anti-debugging/Root detection/certificate pinning, read other apps' private data, or perform vulnerability tests in Phase 1.
+Do not use general shell tools to bypass these governed tools. Do not execute arbitrary ADB commands, install/upgrade/start Frida Server, Root a device, install APKs, change device settings, perform unauthorized persistence/file/network/system operations, bypass anti-debugging/Root detection/certificate pinning/device security controls, read unrelated apps' private data, or perform destructive testing. Dynamic Scripts are permitted only within the documented target, policy, monitoring, and evidence boundaries.

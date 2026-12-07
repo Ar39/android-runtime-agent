@@ -151,8 +151,8 @@ Runtime API 独立访问日志证实：
 ```text
 GET  /health                                             200
 GET  /api/v1/devices                                     200
-GET  /api/v1/devices/9B071FFBA005TL                      200
-GET  /api/v1/devices/9B071FFBA005TL/apps/running         200
+GET  /api/v1/devices/9B07…05TL                      200
+GET  /api/v1/devices/9B07…05TL/apps/running         200
 POST /api/v1/sessions                                    201
 POST /api/v1/sessions/SES_38aae79e…/attach               200
 GET  /api/v1/sessions/SES_38aae79e…                      200

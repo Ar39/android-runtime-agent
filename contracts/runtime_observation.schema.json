@@ -124,6 +124,19 @@
           "title": "Pid",
           "type": "integer"
         },
+        "process_identity": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Process Identity"
+        },
         "running": {
           "title": "Running",
           "type": "boolean"

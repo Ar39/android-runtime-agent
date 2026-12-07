@@ -25,8 +25,15 @@ from ..models import (
     RuntimeSession,
     SessionCreateRequest,
 )
+from ..scripts.models import ScriptEvidence, ScriptExecutionRecord
+from ..tasks.models import (
+    ObservationBatch,
+    RuntimeTask,
+    TaskResult,
+    TaskTypeDescriptor,
+)
 from ..service import RuntimeService
-from ..validation import SERIAL_PATTERN, SESSION_PATTERN
+from ..validation import EXECUTION_PATTERN, SERIAL_PATTERN, SESSION_PATTERN, TASK_PATTERN
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +54,7 @@ def create_app(config: RuntimeConfig | None = None, service: RuntimeService | No
     app = FastAPI(
         title="Android Runtime Engine",
         version=__version__,
-        description="Phase 1 read-only discovery and connection-only Frida sessions",
+        description="Phase 2 governed Runtime Tasks and dynamic Frida Script execution",
         lifespan=lifespan,
     )
     app.state.service = runtime
@@ -77,7 +84,7 @@ def create_app(config: RuntimeConfig | None = None, service: RuntimeService | No
                         "path": request.url.path,
                         "session_id": session_id,
                         "operation": operation,
-                        "operation_pending": True,
+                        "operation_may_still_be_running": True,
                         "poll_url": f"/api/v1/sessions/{session_id}",
                     },
                 )
@@ -197,6 +204,44 @@ def create_app(config: RuntimeConfig | None = None, service: RuntimeService | No
         session_id: str = Path(pattern=SESSION_PATTERN, max_length=36),
     ) -> RuntimeObservation:
         return get_service().sessions.get_observation(session_id)
+
+    @app.get("/api/v1/task-types", response_model=list[TaskTypeDescriptor])
+    def list_task_types() -> list[TaskTypeDescriptor]:
+        return get_service().tasks.list_task_types()
+
+    @app.post("/api/v1/tasks", response_model=TaskResult, status_code=status.HTTP_202_ACCEPTED)
+    def submit_task(task: RuntimeTask) -> TaskResult:
+        return get_service().tasks.submit_task(task)
+
+    @app.get("/api/v1/tasks/{task_id}", response_model=TaskResult)
+    def get_task(task_id: str = Path(pattern=TASK_PATTERN, max_length=37)) -> TaskResult:
+        return get_service().tasks.get_task(task_id)
+
+    @app.post("/api/v1/tasks/{task_id}/cancel", response_model=TaskResult)
+    def cancel_task(task_id: str = Path(pattern=TASK_PATTERN, max_length=37)) -> TaskResult:
+        return get_service().tasks.cancel_task(task_id)
+
+    @app.get("/api/v1/tasks/{task_id}/observations", response_model=ObservationBatch)
+    def get_task_observations(task_id: str = Path(pattern=TASK_PATTERN, max_length=37)) -> ObservationBatch:
+        return get_service().tasks.get_observations(task_id)
+
+    @app.get("/api/v1/script-executions/{execution_id}", response_model=ScriptExecutionRecord)
+    def get_script_execution(
+        execution_id: str = Path(pattern=EXECUTION_PATTERN, max_length=36),
+    ) -> ScriptExecutionRecord:
+        return get_service().tasks.get_script_execution(execution_id)
+
+    @app.post("/api/v1/script-executions/{execution_id}/stop", response_model=ScriptExecutionRecord)
+    def stop_script_execution(
+        execution_id: str = Path(pattern=EXECUTION_PATTERN, max_length=36),
+    ) -> ScriptExecutionRecord:
+        return get_service().tasks.stop_script_execution(execution_id)
+
+    @app.get("/api/v1/script-executions/{execution_id}/evidence", response_model=ScriptEvidence)
+    def get_script_evidence(
+        execution_id: str = Path(pattern=EXECUTION_PATTERN, max_length=36),
+    ) -> ScriptEvidence:
+        return get_service().tasks.get_script_evidence(execution_id)
 
     return app
 

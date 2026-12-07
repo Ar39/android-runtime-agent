@@ -18,6 +18,7 @@ from android_runtime.config import (
     FridaConfig,
     RuntimeConfig,
     SessionStorageConfig,
+    TaskConfig,
 )
 from android_runtime.errors import ErrorDetail
 from android_runtime.models import (
@@ -27,6 +28,7 @@ from android_runtime.models import (
     ForegroundApp,
     FridaAttachment,
     FridaAttachmentStatus,
+    FridaScriptRuntimeStatus,
     FridaSessionState,
     FridaStatus,
     ProcessInfo,
@@ -46,6 +48,7 @@ def runtime(tmp_path):
         adb=ADBConfig(),
         frida=FridaConfig(),
         sessions=SessionStorageConfig(state_file=str(tmp_path / "sessions.json")),
+        tasks=TaskConfig(state_dir=str(tmp_path / "tasks"), max_workers=2, session_poll_seconds=0.1),
     )
     service = RuntimeService(config)
     adb = Mock()
@@ -62,6 +65,12 @@ def runtime(tmp_path):
     )
     adb.get_device_state.return_value = "device"
     adb.get_android_version.return_value = "12"
+    adb.get_process_start_time_ticks.return_value = 123456
+    adb.get_adb_user_id.return_value = 0
+    adb.list_running_processes_with_uid.return_value = [
+        ProcessInfo(pid=PID, uid=10001, name=PACKAGE, state="S"),
+        ProcessInfo(pid=9999, uid=10002, name="com.other.app", state="S"),
+    ]
     adb.list_running_processes.return_value = [
         ProcessInfo(pid=PID, name=PACKAGE, state="S"),
         ProcessInfo(pid=9999, name="com.other.app", state="S"),
@@ -275,7 +284,7 @@ def test_attach_request_timeout_is_pending_and_final_state_is_queryable(runtime)
             response = httpx.post(f"{base_url}/api/v1/sessions/{session_id}/attach", timeout=5)
             assert_error(response, 504, "REQUEST_TIMEOUT")
             payload = response.json()
-            assert payload["context"]["operation_pending"] is True
+            assert payload["context"]["operation_may_still_be_running"] is True
             assert payload["context"]["operation"] == "attach"
             assert payload["context"]["session_id"] == session_id
             assert payload["context"]["poll_url"] == f"/api/v1/sessions/{session_id}"
@@ -321,7 +330,7 @@ def test_detach_request_timeout_eventually_converges_to_closed(runtime):
         try:
             response = httpx.post(f"{base_url}/api/v1/sessions/{session_id}/detach", timeout=5)
             assert_error(response, 504, "REQUEST_TIMEOUT")
-            assert response.json()["context"]["operation_pending"] is True
+            assert response.json()["context"]["operation_may_still_be_running"] is True
             assert response.json()["context"]["operation"] == "detach"
             assert started.is_set()
             assert not finished.is_set()
@@ -344,9 +353,226 @@ def test_unexpected_adapter_exception_is_not_exposed(client, runtime):
     assert "private traceback details" not in response.text
 
 
-def test_no_generic_shell_or_frida_script_route(client):
+def test_no_generic_shell_or_ungoverned_frida_execution_route(client):
     paths = {route.path for route in client.app.routes}
-    assert not any("shell" in path or "script" in path or "execute" in path for path in paths)
+    assert not any("shell" in path for path in paths)
+    script_paths = {path for path in paths if "script" in path}
+    assert script_paths == {
+        "/api/v1/script-executions/{execution_id}",
+        "/api/v1/script-executions/{execution_id}/stop",
+        "/api/v1/script-executions/{execution_id}/evidence",
+    }
+    assert "/api/v1/tasks" in paths, "Dynamic Scripts are accepted only through governed Runtime Tasks"
+
+
+def submit_task(client, session, task_type, parameters=None, timeout=5, target_overrides=None):
+    target = {
+        "device_serial": session["device_serial"],
+        "package_name": session["package_name"],
+        "process_name": session["process_name"],
+        "pid": session["pid"],
+        "process_identity": session["process_identity"],
+    }
+    target.update(target_overrides or {})
+    return client.post("/api/v1/tasks", json={
+        "task_type": task_type,
+        "session_id": session["session_id"],
+        "target": target,
+        "parameters": parameters or {},
+        "timeout": timeout,
+        "metadata": {"integration": True},
+    })
+
+
+def wait_for_task(client, task_id, timeout=5):
+    deadline = time.monotonic() + timeout
+    terminal = {"SUCCEEDED", "FAILED", "TIMED_OUT", "CANCELLED", "STOP_UNCONFIRMED"}
+    while time.monotonic() < deadline:
+        response = client.get(f"/api/v1/tasks/{task_id}")
+        assert response.status_code == 200, response.text
+        payload = response.json()
+        if payload["status"] in terminal:
+            return payload
+        time.sleep(0.02)
+    raise AssertionError(f"Task {task_id} did not reach a terminal state: {payload}")
+
+
+def configure_script_mock(frida):
+    executions = {}
+
+    def create(attachment_id, execution_id, source, message_handler):
+        executions[execution_id] = {"handler": message_handler, "loaded": False, "destroyed": False}
+        return FridaScriptRuntimeStatus(
+            execution_id=execution_id, attachment_id=attachment_id, loaded=False, destroyed=False
+        )
+
+    def load(execution_id):
+        state = executions[execution_id]
+        state["loaded"] = True
+        state["handler"]({"type": "send", "payload": {"type": "hook_event", "value": 42}})
+        return FridaScriptRuntimeStatus(
+            execution_id=execution_id, attachment_id=ATTACHMENT_ID, loaded=True, destroyed=False
+        )
+
+    def unload(execution_id):
+        state = executions[execution_id]
+        state["loaded"] = False
+        state["destroyed"] = True
+        return FridaScriptRuntimeStatus(
+            execution_id=execution_id, attachment_id=ATTACHMENT_ID, loaded=False, destroyed=True
+        )
+
+    def status(execution_id):
+        state = executions[execution_id]
+        return FridaScriptRuntimeStatus(
+            execution_id=execution_id,
+            attachment_id=ATTACHMENT_ID,
+            loaded=state["loaded"],
+            destroyed=state["destroyed"],
+        )
+
+    frida.create_script.side_effect = create
+    frida.load_script.side_effect = load
+    frida.unload_script.side_effect = unload
+    frida.get_script_runtime_status.side_effect = status
+    return executions
+
+
+def test_runtime_task_registry_and_ordinary_task_lifecycle(client, runtime):
+    created = client.post("/api/v1/sessions", json={"device_serial": SERIAL, "package_name": PACKAGE, "pid": PID})
+    session = created.json()
+    descriptors = client.get("/api/v1/task-types")
+    assert descriptors.status_code == 200
+    assert len(descriptors.json()) == 8
+
+    device_task = submit_task(client, session, "DEVICE_INFO").json()
+    device_result = wait_for_task(client, device_task["task_id"])
+    assert device_result["status"] == "SUCCEEDED"
+    assert device_result["result"]["android_version"] == "12"
+    assert device_result["result"]["sdk"] == 31
+    assert device_result["result"]["root_status"] == "root"
+    assert device_result["observations"]
+
+    list_task = submit_task(client, session, "APP_PROCESS_LIST").json()
+    list_result = wait_for_task(client, list_task["task_id"])
+    assert list_result["status"] == "SUCCEEDED"
+    process = next(item for item in list_result["result"]["processes"] if item["pid"] == PID)
+    assert process["package_name"] == PACKAGE
+    assert process["uid"] == 10001
+
+    info_task = submit_task(client, session, "APP_PROCESS_INFO").json()
+    info_result = wait_for_task(client, info_task["task_id"])
+    assert info_result["status"] == "SUCCEEDED"
+    assert info_result["result"]["process_alive"] is True
+    assert info_result["result"]["process_identity"] == session["process_identity"]
+
+    observation_task = submit_task(client, session, "RUNTIME_OBSERVATION").json()
+    observation_result = wait_for_task(client, observation_task["task_id"])
+    assert observation_result["status"] == "SUCCEEDED"
+    assert observation_result["result"]["session_status"] == "FRIDA_READY"
+
+    attach_task = submit_task(client, session, "APP_RUNTIME_ATTACH").json()
+    attach_result = wait_for_task(client, attach_task["task_id"])
+    assert attach_result["status"] == "SUCCEEDED"
+    assert attach_result["result"]["status"] == "ATTACHED"
+
+    detach_task = submit_task(client, session, "APP_RUNTIME_DETACH").json()
+    detach_result = wait_for_task(client, detach_task["task_id"])
+    assert detach_result["status"] == "SUCCEEDED"
+    assert detach_result["result"]["status"] == "CLOSED"
+
+
+def test_dynamic_java_hook_task_observation_stop_evidence_and_detach(client, runtime):
+    _, _, _, frida = runtime
+    executions = configure_script_mock(frida)
+    created = client.post("/api/v1/sessions", json={"device_serial": SERIAL, "package_name": PACKAGE, "pid": PID})
+    session = created.json()
+    attached = client.post(f"/api/v1/sessions/{session['session_id']}/attach")
+    assert attached.json()["status"] == "ATTACHED"
+    source = 'Java.perform(() => { send({type: "hook_event", value: 42}); });'
+    submitted = submit_task(client, session, "FRIDA_SCRIPT_EXECUTE", {
+        "script_version": 1,
+        "source": source,
+        "purpose": "Observe an authorized Java Hook",
+        "capabilities": ["JAVA_HOOK"],
+        "expected_observations": ["hook_event"],
+        "metadata": {},
+    }, timeout=10)
+    assert submitted.status_code == 202
+    task = submitted.json()
+    execution_id = task["script_execution_id"]
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        observations = client.get(f"/api/v1/tasks/{task['task_id']}/observations").json()
+        if observations["count"] > 0:
+            break
+        time.sleep(0.02)
+    assert observations["count"] == 1
+    assert observations["observations"][0]["data"]["payload"]["value"] == 42
+
+    stopped = client.post(f"/api/v1/script-executions/{execution_id}/stop")
+    assert stopped.status_code == 200
+    assert stopped.json()["status"] == "SCRIPT_STOPPED"
+    result = wait_for_task(client, task["task_id"])
+    assert result["status"] == "CANCELLED"
+    evidence = client.get(f"/api/v1/script-executions/{execution_id}/evidence")
+    assert evidence.status_code == 200
+    assert evidence.json()["script_hash"] == result["result"]["script_hash"]
+    assert evidence.json()["process_identity"] == session["process_identity"]
+    assert evidence.json()["frida_messages"][0]["payload"]["value"] == 42
+    assert evidence.json()["script_source_ref"] == f"script://{execution_id}/source"
+    assert executions[execution_id]["destroyed"] is True
+
+    detached = client.post(f"/api/v1/sessions/{session['session_id']}/detach")
+    assert detached.json()["status"] == "CLOSED"
+
+
+def test_dynamic_script_syntax_failure_has_structured_task_result(client, runtime):
+    _, _, _, frida = runtime
+    created = client.post("/api/v1/sessions", json={"device_serial": SERIAL, "package_name": PACKAGE, "pid": PID})
+    session = created.json()
+    client.post(f"/api/v1/sessions/{session['session_id']}/attach")
+    submitted = submit_task(client, session, "FRIDA_SCRIPT_EXECUTE", {
+        "script_version": 1,
+        "source": "Java.perform(() => {",
+        "purpose": "Invalid syntax test",
+        "capabilities": ["JAVA_HOOK"],
+        "expected_observations": [],
+        "metadata": {},
+    })
+    result = wait_for_task(client, submitted.json()["task_id"])
+    assert result["status"] == "FAILED"
+    assert result["result"]["script_status"] == "SCRIPT_FAILED"
+    frida.create_script.assert_not_called()
+    client.post(f"/api/v1/sessions/{session['session_id']}/detach")
+
+
+def test_dynamic_script_target_failure_has_execution_evidence(client, runtime):
+    created = client.post("/api/v1/sessions", json={"device_serial": SERIAL, "package_name": PACKAGE, "pid": PID})
+    session = created.json()
+    submitted = submit_task(client, session, "FRIDA_SCRIPT_EXECUTE", {
+        "script_version": 1,
+        "source": "Java.perform(() => { send({ok: true}); });",
+        "purpose": "Target identity mismatch test",
+        "capabilities": ["JAVA_HOOK"],
+        "expected_observations": [],
+        "metadata": {},
+    }, target_overrides={"pid": 9999})
+    assert submitted.status_code == 202
+    task = submitted.json()
+    result = wait_for_task(client, task["task_id"])
+    assert result["status"] == "FAILED"
+    assert result["errors"][-1]["error_code"] == "TARGET_PID_MISMATCH"
+    execution_id = task["script_execution_id"]
+    execution = client.get(f"/api/v1/script-executions/{execution_id}")
+    assert execution.status_code == 200
+    assert execution.json()["status"] == "SCRIPT_FAILED"
+    assert execution.json()["validation_result"]["accepted"] is False
+    assert execution.json()["validation_result"]["checks"][0]["name"] == "TARGET_VALIDATION"
+    evidence = client.get(f"/api/v1/script-executions/{execution_id}/evidence")
+    assert evidence.status_code == 200
+    assert evidence.json()["error"]["error_code"] == "TARGET_PID_MISMATCH"
+    client.post(f"/api/v1/sessions/{session['session_id']}/detach")
 
 
 def test_real_uvicorn_startup_and_health(runtime):

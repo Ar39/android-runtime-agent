@@ -292,6 +292,20 @@ class SessionManager:
             return self._as_runtime_error(exc, "FRIDA_DETACH_FAILED")
         return None
 
+    @staticmethod
+    def _check_process_token(session: RuntimeSession, target) -> None:
+        if session.process_identity and target.process_identity != session.process_identity:
+            raise conflict(
+                "PROCESS_IDENTITY_MISMATCH",
+                "The process start-time identity differs from the Session binding",
+                {
+                    "session_id": session.session_id,
+                    "pid": session.pid,
+                    "expected_process_identity": session.process_identity,
+                    "actual_process_identity": target.process_identity,
+                },
+            )
+
     def create_session(
         self, device_serial: str, package_name: str, pid: int | None = None
     ) -> RuntimeSession:
@@ -317,6 +331,7 @@ class SessionManager:
             process_name=target.process_name,
             pid=target.pid,
             android_version=device.android_version,
+            process_identity=target.process_identity,
             frida_version=frida_status.server_version,
             frida_client_version=frida_status.client_version,
         )
@@ -376,6 +391,7 @@ class SessionManager:
                         "actual_process_name": verified_target.process_name,
                     },
                 )
+            self._check_process_token(snapshot, verified_target)
             frida_status = self.devices.get_frida_status(snapshot.device_serial)
             if snapshot.status == SessionState.ATTACHED:
                 if not frida_status.server_reachable:
@@ -551,6 +567,7 @@ class SessionManager:
                             "actual_process_name": verified_target.process_name,
                         },
                     )
+                self._check_process_token(session, verified_target)
                 with self._lock:
                     current = self._get_stored(session_id)
                     if current.status != fallback_status:
@@ -686,12 +703,14 @@ class SessionManager:
                             "actual_process_name": target.process_name,
                         },
                     )
+                self._check_process_token(session, target)
                 process_observation = ProcessObservation(
                     pid=target.pid,
                     name=target.process_name,
                     state=target.state,
                     running=True,
                     identity_verified=True,
+                    process_identity=target.process_identity,
                 )
             except RuntimeEngineError as exc:
                 identity_error = exc

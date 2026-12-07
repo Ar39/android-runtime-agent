@@ -88,6 +88,7 @@ class ProcessInfo(ContractModel):
     pid: int
     name: str
     state: str | None = None
+    uid: int | None = Field(default=None, ge=0)
 
     @field_validator("pid")
     @classmethod
@@ -107,6 +108,7 @@ class RunningApp(ContractModel):
     state: str | None = None
     foreground: bool | None = None
     frida_attachable: bool | None = None
+    process_identity: str | None = Field(default=None, max_length=80)
 
     @field_validator("package_name")
     @classmethod
@@ -174,6 +176,13 @@ class FridaAttachmentStatus(ContractModel):
     detached_reason: str | None = None
 
 
+class FridaScriptRuntimeStatus(ContractModel):
+    execution_id: str
+    attachment_id: str
+    loaded: bool
+    destroyed: bool
+
+
 class SessionState(str, Enum):
     CREATED = "CREATED"
     DEVICE_CONNECTED = "DEVICE_CONNECTED"
@@ -213,6 +222,7 @@ class RuntimeSession(ContractModel):
     process_name: str
     pid: int
     android_version: str
+    process_identity: str | None = Field(default=None, max_length=80)
     frida_version: str | None = None
     frida_client_version: str | None = None
     frida_attachment_id: str | None = None
@@ -301,6 +311,7 @@ class ProcessObservation(ContractModel):
     state: str | None = None
     running: bool
     identity_verified: bool
+    process_identity: str | None = Field(default=None, max_length=80)
 
     @field_validator("pid")
     @classmethod
