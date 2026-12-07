@@ -16,6 +16,8 @@ Coverage includes:
 - Frida Client/Server version matching and unknown versions, protocol/permission/Attach failures, Frida 17.31 C-API cancellation compatibility, display-label handling, detach callbacks, device loss, and callback-deadlock regression;
 - Runtime Inspector package/PID/process matching and multi-process selection;
 - Session creation, binding, transitions, persistence, restart downgrade, device/process/Frida loss, post-Attach identity revalidation, and cleanup;
+- Real-thread Attach/Attach, Attach/Detach, and Detach/Detach races, lock cleanup, commit/persistence rollback, cleanup-failure retry, and live-reference tracking;
+- Observation Session-state versus attachment-result consistency, including delayed detached events and failed identity checks;
 - Observation Pydantic + JSON Schema validation and schema drift;
 - API configuration loopback enforcement and recursive error redaction;
 - Hermes registration, tool schemas/arguments, Attach argument forms, error envelopes, loopback-only URL policy, malformed/HTML/network responses, and Skill consistency.
@@ -39,7 +41,8 @@ Integration coverage uses real FastAPI routing and core services with determinis
 5. uniform internal error responses without sensitive details;
 6. Frida-unavailable degradation;
 7. absence of generic shell/Script routes;
-8. a real Uvicorn server bound to an ephemeral `127.0.0.1` port and an actual `httpx` health request.
+8. a real Uvicorn server bound to an ephemeral `127.0.0.1` port and an actual `httpx` health request;
+9. real-network Attach/Detach deadline tests proving the 504 is observable while the synchronous worker remains blocked, followed by final-state polling and cleanup.
 
 The Uvicorn test proves network startup separately from FastAPI's in-process test client.
 

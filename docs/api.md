@@ -67,6 +67,28 @@ Common status/code mappings:
 | 504 | `ADB_TIMEOUT`, `FRIDA_TIMEOUT`, `REQUEST_TIMEOUT` |
 | 500 | `INTERNAL_RUNTIME_ERROR`, `INVALID_CONFIGURATION`, `INVALID_SESSION_STATE` |
 
+## Attach/Detach request timeout
+
+FastAPI synchronous routes run in worker threads. `asyncio.wait_for` enforces the HTTP response deadline but **does not cancel the underlying synchronous ADB/Frida operation**. Those operations retain their own independent deadlines.
+
+For an Attach/Detach HTTP deadline, `REQUEST_TIMEOUT` therefore means **operation pending**, not operation failure and not confirmation of success:
+
+```json
+{
+  "error_code": "REQUEST_TIMEOUT",
+  "error_message": "Request deadline exceeded; synchronous attach may still be running. Poll the Runtime Session before any retry; this response is not a final operation result",
+  "retryable": false,
+  "context": {
+    "session_id": "SES_11111111111111111111111111111111",
+    "operation": "attach",
+    "operation_pending": true,
+    "poll_url": "/api/v1/sessions/SES_11111111111111111111111111111111"
+  }
+}
+```
+
+Poll the supplied Session URL before retrying. The status operation serializes with the in-flight lifecycle operation and returns its committed state. A completed Attach appears as `ATTACHED`; a successful Detach appears as `CLOSED`. A Detach failure retains its attachment binding for cleanup retry instead of falsely reporting `CLOSED`.
+
 ## Observation example
 
 The following is a structural example, not a live-device claim:
@@ -75,6 +97,7 @@ The following is a structural example, not a live-device claim:
 {
   "observation_id": "OBS_00000000000000000000000000000000",
   "session_id": "SES_11111111111111111111111111111111",
+  "session_status": "ATTACHED",
   "timestamp": "2026-12-02T10:00:00Z",
   "device": {
     "serial": "emulator-5554",
@@ -107,6 +130,8 @@ The following is a structural example, not a live-device claim:
   "collection_errors": []
 }
 ```
+
+`session_status` is the Runtime Session's lifecycle state at the end of collection. `runtime.frida_attached` is a separate, independently checked fact about the Frida attachment during this Observation. It is required but nullable: if process identity or attachment state cannot be confirmed, it is `null` and `collection_errors` explains the uncertainty. In particular, an identity failure never produces `frida_attached=true` merely because the Session was previously attached.
 
 The normative schema is `contracts/runtime_observation.schema.json`; regenerate it after contract changes with:
 

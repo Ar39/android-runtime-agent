@@ -58,6 +58,10 @@ From active states:
 
 `DISCONNECTED` and `FAILED` Sessions cannot be reattached as though they were live. They can be closed for cleanup, but a new runtime target requires a new Session. Attach failures retain structured `last_error` and never fabricate `ATTACHED`.
 
+Each Session has a reference-counted lifecycle lock. Attach, Detach, status reconciliation, and Observation collection for the same Session are serialized; the lock and its waiters are tracked and the lock object is removed after the Session is closed and the last user leaves. Different Sessions can proceed independently. The global data lock protects only records and JSON writes and is never held across ADB/Frida calls.
+
+A successful Frida Attach has a local owner until its Session commit succeeds. Post-Attach identity failure, state-transition failure, or persistence failure triggers compensating Detach. If compensation succeeds, the attachment ID is cleared. If it fails, the original error code is preserved, structured `cleanup_error` is added, and the ID remains bound to a non-`CLOSED` Session for retry. Detach failure likewise never fabricates `CLOSED`; confirmed detached events may still complete cleanup.
+
 Each record binds:
 
 - `session_id` and `device_serial`;
@@ -74,12 +78,17 @@ The JSON document has `schema_version: 1.0` and a Session array. Writes occur in
 
 Frida handles are process-local and never persisted. On restoration, an `ATTACHED` record is changed to `DISCONNECTED`, its attachment identifier is removed, and `SESSION_RECOVERED_DISCONNECTED` is recorded. No restored Session is assumed to have a live Frida connection.
 
+## Request deadlines and completion semantics
+
+The HTTP middleware deadline does not cancel FastAPI's synchronous worker thread. ADB and Frida retain independent deadlines and Frida cancellation contexts. For Attach/Detach, a `REQUEST_TIMEOUT` response contains `operation_pending=true`, the Session ID, operation name, and a status poll URL. It is explicitly not a final operation result and is not blindly retryable. Polling serializes with the worker and exposes its eventual committed state; no background task queue is introduced.
+
 ## Observation semantics
 
 An Observation contains device, application, process, runtime, capabilities, and collection errors. It is newly identified and timestamped on every collection.
 
 - `process.identity_verified` is true only after a fresh package/PID/process match.
-- `runtime.frida_attached` follows the reconciled Session state.
+- `session_status` is the Session lifecycle state at the end of collection; it is not a substitute for independent attachment verification.
+- `runtime.frida_attached` is required but nullable and reflects a fresh Frida status check only when the process identity is verified. Identity failure or an unconfirmable status produces `null`, never an assumed `true`.
 - `capabilities.logcat` is `null` in Phase 1 because it was not probed or collected.
 - Partial collection is allowed: independent errors are listed and unknown values remain `null`.
 - No observation field is a vulnerability verdict.

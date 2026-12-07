@@ -232,6 +232,89 @@ def test_frida_17_31_c_api_cancellable_fallback():
     assert adapter.attach_process("serial", 1234).status == FridaSessionState.ATTACHED
 
 
+def test_frida_detach_failure_retains_live_reference_for_retry():
+    class TimedOutError(Exception):
+        pass
+
+    device = FakeDevice()
+    adapter = adapter_for(device)
+    attachment = adapter.attach_process("serial", 1234)
+    session = device.sessions[0]
+
+    def fail_detach():
+        raise TimedOutError("injected detach timeout")
+
+    session.detach = fail_detach
+    with pytest.raises(RuntimeEngineError) as caught:
+        adapter.detach_session(attachment.attachment_id)
+    assert caught.value.error_code == "FRIDA_TIMEOUT"
+    stored = adapter._attachments[attachment.attachment_id]
+    assert stored.status == FridaSessionState.ATTACHED
+    assert stored.session is session
+    assert stored.device is device
+    assert "lost" in device.callbacks
+
+    def successful_detach():
+        session.detached = True
+
+    session.detach = successful_detach
+    assert adapter.detach_session(attachment.attachment_id).status == FridaSessionState.CLOSED
+    assert stored.session is None
+    assert stored.device is None
+
+
+def test_frida_callback_registration_failure_cleans_attachment():
+    class BrokenSession(FakeSession):
+        def on(self, signal, callback):
+            raise RuntimeError("callbacks unavailable")
+
+    class BrokenDevice(FakeDevice):
+        def attach(self, pid, **kwargs):
+            session = BrokenSession()
+            self.sessions.append(session)
+            return session
+
+    device = BrokenDevice()
+    adapter = adapter_for(device)
+    with pytest.raises(RuntimeEngineError) as caught:
+        adapter.attach_process("serial", 1234)
+    assert caught.value.error_code == "FRIDA_SESSION_CALLBACK_FAILED"
+    stored = next(iter(adapter._attachments.values()))
+    assert stored.status == FridaSessionState.CLOSED
+    assert stored.session is None
+    assert stored.device is None
+
+
+def test_frida_callback_failure_and_cleanup_failure_are_both_structured():
+    class TimedOutError(Exception):
+        pass
+
+    class BrokenSession(FakeSession):
+        def on(self, signal, callback):
+            raise RuntimeError("callbacks unavailable")
+
+        def detach(self):
+            raise TimedOutError("cleanup timeout")
+
+    class BrokenDevice(FakeDevice):
+        def attach(self, pid, **kwargs):
+            session = BrokenSession()
+            self.sessions.append(session)
+            return session
+
+    device = BrokenDevice()
+    adapter = adapter_for(device)
+    with pytest.raises(RuntimeEngineError) as caught:
+        adapter.attach_process("serial", 1234)
+    assert caught.value.error_code == "FRIDA_SESSION_CALLBACK_FAILED"
+    attachment_id = caught.value.detail.context["frida_attachment_id"]
+    assert caught.value.detail.context["cleanup_error"]["error_code"] == "FRIDA_TIMEOUT"
+    stored = adapter._attachments[attachment_id]
+    assert stored.status == FridaSessionState.ATTACHED
+    assert stored.session is device.sessions[0]
+    assert stored.device is device
+
+
 def test_frida_server_failure_is_structured_not_raised_from_status():
     device = FakeDevice()
     device.query_system_parameters = lambda **kwargs: (_ for _ in ()).throw(Exception("unable to connect"))

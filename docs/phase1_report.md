@@ -5,6 +5,12 @@
 
 本结论基于真实 Pytest、真实 Uvicorn、真实 Android 设备、真实 Frida Attach/Detach，以及真实 Hermes 工具调用和对应 Runtime API 访问日志。限制主要是 Frida Server 版本未暴露、单设备平台覆盖，以及个别进程 Attach 超时；详见 F。
 
+## Phase 1 Review Fix 补充（2026-12-07）
+
+在原始交付后，针对 Review Findings 增加了 per-Session 生命周期串行化、Attach 失败补偿、可重试的 Detach 错误语义、HTTP 超时 pending 状态，以及 Observation 一致性防护。当前 Observation 契约新增必填 `session_status`，并将 `runtime.frida_attached` 定义为必填但可为 `null` 的独立采集结果；身份验证失败时不会返回确定的 `true`。
+
+本轮新增真实线程竞态、提交/持久化回滚、Detach 重试、真实网络超时和延迟 detached-event 测试。更新后的 Mock 测试数量为 Unit 100、Integration 14；原始交付的 86/12 及 Live 证据保留作历史记录，最终验收数量以本轮测试输出为准。
+
 ## A. 项目结构
 
 以下目录树省略 `.venv/`、`__pycache__/`、`.pytest_cache/`、`*.egg-info/`、`.runtime/` 和 Git 忽略的本机 `artifacts/` 证据生成物。
@@ -69,6 +75,7 @@ android-runtime-agent/
 │   │   ├── test_hermes_plugin.py
 │   │   ├── test_observation_contract.py
 │   │   ├── test_runtime_inspector.py
+│   │   ├── test_session_concurrency.py
 │   │   └── test_session_manager.py
 │   ├── integration/
 │   │   └── test_runtime_api.py
@@ -209,6 +216,7 @@ Detach:    CLOSED，frida_attachment_id=null
 {
   "observation_id": "OBS_40f8e89071c74f27b17454349f31725c",
   "session_id": "SES_b8f77c7de6964e018d92446461e450ca",
+  "session_status": "ATTACHED",
   "timestamp": "2026-12-07T03:10:01.700463Z",
   "device": {
     "serial": "9B07…05TL",

@@ -286,21 +286,34 @@ class FridaAdapter:
                     current.detached_reason = "Frida device connection lost"
 
         attachment.lost_callback = on_lost
+        with self._lock:
+            # Register ownership before installing callbacks so even a partial
+            # callback-registration failure has a manageable attachment ID.
+            self._attachments[attachment_id] = attachment
         try:
             session.on("detached", on_detached)
             device.on("lost", on_lost)
-        except Exception:
-            try:
-                session.detach()
-            except Exception:
-                pass
-            raise unavailable(
+        except Exception as exc:
+            callback_error = unavailable(
                 "FRIDA_SESSION_CALLBACK_FAILED",
-                "Unable to register Frida lifecycle callbacks; the connection was closed",
+                "Unable to register Frida lifecycle callbacks; attachment cleanup was required",
                 context={"device_serial": serial, "pid": pid},
             )
-        with self._lock:
-            self._attachments[attachment_id] = attachment
+            try:
+                self.detach_session(attachment_id)
+            except RuntimeEngineError as cleanup_error:
+                raise unavailable(
+                    "FRIDA_SESSION_CALLBACK_FAILED",
+                    "Callback registration failed and the Frida attachment remains bound for cleanup retry",
+                    context={
+                        "device_serial": serial,
+                        "pid": pid,
+                        "frida_attachment_id": attachment_id,
+                        "cleanup_error": cleanup_error.to_dict(),
+                        "callback_error": callback_error.to_dict(),
+                    },
+                ) from exc
+            raise callback_error from exc
         return FridaAttachment(
             attachment_id=attachment_id,
             device_serial=serial,
@@ -322,12 +335,6 @@ class FridaAdapter:
                     {"frida_attachment_id": session_id},
                 )
             should_detach = attachment.status == FridaSessionState.ATTACHED
-            if should_detach:
-                # Let the detached callback acquire the lock while the actual
-                # Frida call is in progress. Calling detach under this lock can
-                # deadlock against Frida's callback thread.
-                attachment.status = FridaSessionState.DISCONNECTED
-                attachment.detached_reason = "Detach requested"
             session = attachment.session
             device = attachment.device
             lost_callback = attachment.lost_callback
@@ -335,36 +342,40 @@ class FridaAdapter:
         detach_error: RuntimeEngineError | None = None
         if should_detach and session is not None:
             try:
+                # Never hold the callback/data lock across this call. A
+                # detached callback may confirm completion on another thread.
                 self._call_with_deadline(session.detach)
             except Exception as exc:
                 detach_error = (
                     exc if isinstance(exc, RuntimeEngineError)
                     else self._translate_error(exc, serial=attachment.device_serial, pid=attachment.pid)
                 )
-        if device is not None and lost_callback is not None:
-            try:
-                device.off("lost", lost_callback)
-            except Exception:
-                pass
 
         with self._lock:
-            attachment.status = (
-                FridaSessionState.DISCONNECTED if detach_error else FridaSessionState.CLOSED
-            )
-            attachment.detached_reason = detach_error.detail.error_message if detach_error else None
+            detached_confirmed = attachment.status == FridaSessionState.DISCONNECTED
+            if detach_error and not detached_confirmed:
+                # Timeout/failure is not proof of detach. Retain live references
+                # and callback registration so callers can query and retry.
+                attachment.detached_reason = detach_error.detail.error_message
+                raise detach_error
+            attachment.status = FridaSessionState.CLOSED
+            attachment.detached_reason = None
             result = FridaAttachmentStatus(
                 attachment_id=session_id,
                 device_serial=attachment.device_serial,
                 pid=attachment.pid,
                 status=attachment.status,
-                detached_reason=attachment.detached_reason,
+                detached_reason=None,
             )
-            # Retain only a status record, never live Frida references.
             attachment.session = None
             attachment.device = None
             attachment.lost_callback = None
-        if detach_error:
-            raise detach_error
+
+        if device is not None and lost_callback is not None:
+            try:
+                device.off("lost", lost_callback)
+            except Exception:
+                pass
         return result
 
     def get_session_status(self, session_id: str) -> FridaAttachmentStatus:

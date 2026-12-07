@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -59,12 +60,34 @@ def create_app(config: RuntimeConfig | None = None, service: RuntimeService | No
                 call_next(request), timeout=runtime_config.api.request_timeout_seconds
             )
         except (asyncio.TimeoutError, TimeoutError):
-            error = ErrorDetail(
-                error_code="REQUEST_TIMEOUT",
-                error_message="Runtime API request exceeded its deadline",
-                retryable=True,
-                context={"path": request.url.path},
+            lifecycle = re.fullmatch(
+                r"/api/v1/sessions/(SES_[a-f0-9]{32})/(attach|detach)",
+                request.url.path,
             )
+            if lifecycle:
+                session_id, operation = lifecycle.groups()
+                error = ErrorDetail(
+                    error_code="REQUEST_TIMEOUT",
+                    error_message=(
+                        f"Request deadline exceeded; synchronous {operation} may still be running. "
+                        "Poll the Runtime Session before any retry; this response is not a final operation result"
+                    ),
+                    retryable=False,
+                    context={
+                        "path": request.url.path,
+                        "session_id": session_id,
+                        "operation": operation,
+                        "operation_pending": True,
+                        "poll_url": f"/api/v1/sessions/{session_id}",
+                    },
+                )
+            else:
+                error = ErrorDetail(
+                    error_code="REQUEST_TIMEOUT",
+                    error_message="Runtime API request exceeded its deadline",
+                    retryable=True,
+                    context={"path": request.url.path},
+                )
             return _error_response(error, 504)
 
     @app.exception_handler(RuntimeEngineError)

@@ -316,7 +316,7 @@ class ProcessObservation(ContractModel):
 class RuntimeInfo(ContractModel):
     frida_available: bool
     frida_server_reachable: bool
-    frida_attached: bool
+    frida_attached: bool | None
     frida_client_version: str | None = None
     frida_server_version: str | None = None
     frida_compatible: bool | None = None
@@ -331,6 +331,7 @@ class RuntimeCapabilities(ContractModel):
 class RuntimeObservation(ContractModel):
     observation_id: str = Field(pattern=r"^OBS_[a-f0-9]{32}$")
     session_id: str
+    session_status: SessionState
     timestamp: datetime = Field(default_factory=utc_now)
     device: DeviceObservation
     application: ApplicationObservation

@@ -266,11 +266,67 @@ def test_observation_contains_verified_process_and_no_unknown_logcat_claim(harne
     manager.attach_session(session.session_id)
     observation = manager.get_observation(session.session_id)
     assert observation.session_id == session.session_id
+    assert observation.session_status == SessionState.ATTACHED
     assert observation.process.identity_verified is True
     assert observation.process.running is True
     assert observation.runtime.frida_attached is True
     assert observation.capabilities.logcat is None
     assert observation.application.foreground is True
+
+
+def test_observation_identity_failure_never_reports_unverified_attachment(harness):
+    manager, devices, inspector, _ = harness
+    session = manager.create_session(SERIAL, PACKAGE, PID)
+    manager.attach_session(session.session_id)
+    # First identity check (reconcile) succeeds; the collection-time check
+    # fails while the Frida detached event is still delayed.
+    inspector.resolve_target.side_effect = [
+        target(),
+        RuntimeEngineError("ADB_TIMEOUT", "identity check timed out", retryable=True, http_status=504),
+    ]
+    devices.get_frida_session_status.return_value = FridaAttachmentStatus(
+        attachment_id=ATTACHMENT_ID,
+        device_serial=SERIAL,
+        pid=PID,
+        status=FridaSessionState.ATTACHED,
+    )
+    observation = manager.get_observation(session.session_id)
+    assert observation.session_status == SessionState.ATTACHED
+    assert observation.process.identity_verified is False
+    assert observation.runtime.frida_attached is None
+    assert any(
+        error.error_code == "OBSERVATION_ATTACHMENT_UNVERIFIED"
+        for error in observation.collection_errors
+    )
+
+    # A later detached event is reconciled independently of the earlier
+    # Observation; the old Observation remains conservatively unknown.
+    inspector.resolve_target.side_effect = lambda serial, package, pid=None: target()
+    devices.get_frida_session_status.return_value = FridaAttachmentStatus(
+        attachment_id=ATTACHMENT_ID,
+        device_serial=SERIAL,
+        pid=PID,
+        status=FridaSessionState.DISCONNECTED,
+        detached_reason="delayed-detached-event",
+    )
+    current = manager.get_session(session.session_id)
+    assert current.status == SessionState.DISCONNECTED
+    assert observation.runtime.frida_attached is None
+
+
+def test_observation_identity_conflict_marks_session_failed_and_attachment_unknown(harness):
+    manager, devices, inspector, _ = harness
+    session = manager.create_session(SERIAL, PACKAGE, PID)
+    manager.attach_session(session.session_id)
+    inspector.resolve_target.side_effect = [
+        target(),
+        conflict("PROCESS_IDENTITY_MISMATCH", "PID reused", {"pid": PID}),
+    ]
+    observation = manager.get_observation(session.session_id)
+    assert observation.session_status == SessionState.FAILED
+    assert observation.process.identity_verified is False
+    assert observation.runtime.frida_attached is None
+    assert devices.detach_frida_session.call_count == 1
 
 
 def test_invalid_session_id_is_structured(harness):

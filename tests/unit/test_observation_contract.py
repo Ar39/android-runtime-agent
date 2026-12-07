@@ -17,6 +17,7 @@ def sample() -> dict:
     return {
         "observation_id": "OBS_" + "0" * 32,
         "session_id": "SES_" + "1" * 32,
+        "session_status": "ATTACHED",
         "timestamp": "2026-12-02T10:00:00Z",
         "device": {"serial": "emulator-5554", "model": "Pixel 6 Pro", "android_version": "12", "state": "device"},
         "application": {"package_name": "com.example.app", "process_name": "com.example.app", "pid": 1234, "foreground": None},
@@ -48,6 +49,22 @@ def test_exported_schema_matches_pydantic_contract():
     exported = json.loads(SCHEMA_PATH.read_text())
     generated = RuntimeObservation.model_json_schema()
     assert {key: value for key, value in exported.items() if key not in {"$schema", "$id"}} == generated
+
+
+def test_observation_requires_session_state_and_explicit_nullable_attachment():
+    payload = sample()
+    del payload["session_status"]
+    with pytest.raises(ValidationError):
+        RuntimeObservation.model_validate(payload)
+    payload = sample()
+    del payload["runtime"]["frida_attached"]
+    with pytest.raises(ValidationError):
+        RuntimeObservation.model_validate(payload)
+    payload = sample()
+    payload["runtime"]["frida_attached"] = None
+    payload["process"]["identity_verified"] = False
+    observation = RuntimeObservation.model_validate(payload)
+    assert observation.runtime.frida_attached is None
 
 
 def test_observation_schema_rejects_missing_capabilities():

@@ -3,6 +3,7 @@ from __future__ import annotations
 import socket
 import threading
 import time
+from contextlib import contextmanager
 from unittest.mock import Mock
 
 import httpx
@@ -110,6 +111,32 @@ def assert_error(response, status: int, code: str):
     assert isinstance(payload["retryable"], bool)
     assert isinstance(payload["context"], dict)
     assert "Traceback" not in payload["error_message"]
+
+
+@contextmanager
+def running_api(runtime):
+    service, config, _, _ = runtime
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    server = uvicorn.Server(uvicorn.Config(
+        create_app(config=config, service=service),
+        host="127.0.0.1",
+        port=port,
+        log_level="error",
+    ))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    try:
+        deadline = time.monotonic() + 10
+        while not server.started and thread.is_alive() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert server.started, "Uvicorn did not start"
+        yield f"http://127.0.0.1:{port}"
+    finally:
+        server.should_exit = True
+        thread.join(timeout=10)
+    assert not thread.is_alive()
 
 
 def test_health_and_device_list(client):
@@ -222,6 +249,91 @@ def test_frida_unavailable_degrades_without_blocking_discovery(client, runtime):
     assert observation.json()["capabilities"]["frida"] is False
     assert observation.json()["runtime"]["frida_attached"] is False
     assert observation.json()["collection_errors"]
+
+
+def test_attach_request_timeout_is_pending_and_final_state_is_queryable(runtime):
+    _, config, _, frida = runtime
+    with running_api(runtime) as base_url:
+        created = httpx.post(f"{base_url}/api/v1/sessions", json={
+            "device_serial": SERIAL, "package_name": PACKAGE, "pid": PID
+        }, timeout=5)
+        session_id = created.json()["session_id"]
+        started = threading.Event()
+        finished = threading.Event()
+        release = threading.Event()
+        attachment = frida.attach_process.return_value
+
+        def blocking_attach(*args, **kwargs):
+            started.set()
+            release.wait(5)
+            finished.set()
+            return attachment
+
+        frida.attach_process.side_effect = blocking_attach
+        config.api.request_timeout_seconds = 0.05
+        try:
+            response = httpx.post(f"{base_url}/api/v1/sessions/{session_id}/attach", timeout=5)
+            assert_error(response, 504, "REQUEST_TIMEOUT")
+            payload = response.json()
+            assert payload["context"]["operation_pending"] is True
+            assert payload["context"]["operation"] == "attach"
+            assert payload["context"]["session_id"] == session_id
+            assert payload["context"]["poll_url"] == f"/api/v1/sessions/{session_id}"
+            assert started.is_set()
+            assert not finished.is_set(), "HTTP 504 must be observable while the sync worker is blocked"
+        finally:
+            release.set()
+            config.api.request_timeout_seconds = 5
+
+        # wait_for did not cancel the synchronous worker. Polling waits for the
+        # lifecycle lock and reveals the committed result instead of hiding it.
+        current = httpx.get(f"{base_url}/api/v1/sessions/{session_id}", timeout=5)
+        assert current.status_code == 200
+        assert current.json()["status"] == "ATTACHED"
+        assert current.json()["frida_attachment_id"] == ATTACHMENT_ID
+        assert frida.attach_process.call_count == 1
+        detached = httpx.post(f"{base_url}/api/v1/sessions/{session_id}/detach", timeout=5)
+        assert detached.json()["status"] == "CLOSED"
+
+
+def test_detach_request_timeout_eventually_converges_to_closed(runtime):
+    _, config, _, frida = runtime
+    with running_api(runtime) as base_url:
+        created = httpx.post(f"{base_url}/api/v1/sessions", json={
+            "device_serial": SERIAL, "package_name": PACKAGE, "pid": PID
+        }, timeout=5)
+        session_id = created.json()["session_id"]
+        attached = httpx.post(f"{base_url}/api/v1/sessions/{session_id}/attach", timeout=5)
+        assert attached.json()["status"] == "ATTACHED"
+        started = threading.Event()
+        finished = threading.Event()
+        release = threading.Event()
+        detached_status = frida.detach_session.return_value
+
+        def blocking_detach(attachment_id):
+            started.set()
+            release.wait(5)
+            finished.set()
+            return detached_status
+
+        frida.detach_session.side_effect = blocking_detach
+        config.api.request_timeout_seconds = 0.05
+        try:
+            response = httpx.post(f"{base_url}/api/v1/sessions/{session_id}/detach", timeout=5)
+            assert_error(response, 504, "REQUEST_TIMEOUT")
+            assert response.json()["context"]["operation_pending"] is True
+            assert response.json()["context"]["operation"] == "detach"
+            assert started.is_set()
+            assert not finished.is_set()
+        finally:
+            release.set()
+            config.api.request_timeout_seconds = 5
+
+        current = httpx.get(f"{base_url}/api/v1/sessions/{session_id}", timeout=5)
+        assert current.status_code == 200
+        assert current.json()["status"] == "CLOSED"
+        assert current.json()["frida_attachment_id"] is None
+        assert frida.detach_session.call_count == 1
 
 
 def test_unexpected_adapter_exception_is_not_exposed(client, runtime):

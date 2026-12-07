@@ -36,6 +36,10 @@ Hermes never receives a general shell, arbitrary ADB command, arbitrary Frida Sc
 - Frida Client/Server protocol check and exact version comparison **when a Server version is exposed**.
 - No Frida Server download/install/upgrade, no JavaScript, no Hooks, no anti-debug/Root/pinning bypass.
 - PID/process/package identity checks before and after Attach and during Observation collection.
+- Reference-counted per-Session lifecycle locks, plus rollback for post-Attach identity/commit/persistence failures.
+- Detach failures retain manageable attachment bindings; closed Sessions release their lifecycle lock objects.
+- Attach/Detach HTTP 504 responses explicitly require Session polling (`operation_pending`), because synchronous workers are not falsely assumed cancelled.
+- Observations expose `session_status` separately from the required-but-nullable `runtime.frida_attached` collection result.
 - Device loss, process exit, Frida detach, and Runtime restart invalidate stale Sessions.
 - Atomic `0600` Session state writes; recovered live-looking connections become `DISCONNECTED`.
 - Structured API/Plugin errors with no HTML, credentials, or Python Traceback as normal results.

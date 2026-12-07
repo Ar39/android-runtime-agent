@@ -185,8 +185,15 @@
       "additionalProperties": false,
       "properties": {
         "frida_attached": {
-          "title": "Frida Attached",
-          "type": "boolean"
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Frida Attached"
         },
         "frida_available": {
           "title": "Frida Available",
@@ -240,6 +247,20 @@
       ],
       "title": "RuntimeInfo",
       "type": "object"
+    },
+    "SessionState": {
+      "enum": [
+        "CREATED",
+        "DEVICE_CONNECTED",
+        "APP_IDENTIFIED",
+        "FRIDA_READY",
+        "ATTACHED",
+        "DISCONNECTED",
+        "FAILED",
+        "CLOSED"
+      ],
+      "title": "SessionState",
+      "type": "string"
     }
   },
   "$id": "https://local.android-runtime/contracts/runtime_observation.schema.json",
@@ -277,6 +298,9 @@
       "title": "Session Id",
       "type": "string"
     },
+    "session_status": {
+      "$ref": "#/$defs/SessionState"
+    },
     "timestamp": {
       "format": "date-time",
       "title": "Timestamp",
@@ -286,6 +310,7 @@
   "required": [
     "observation_id",
     "session_id",
+    "session_status",
     "device",
     "application",
     "process",
