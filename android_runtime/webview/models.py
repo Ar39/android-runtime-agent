@@ -196,6 +196,12 @@ class WebViewTestReport(ContractModel):
     test_plan: WebViewTestPlan
     executed_tests: list[ExecutedWebViewTest]
     observations: list[TaskObservation]
+    observations_total: int = Field(ge=0)
+    observations_retained: int = Field(ge=0)
+    observations_truncated: int = Field(ge=0)
+    truncation_reason: str | None = None
+    observation_artifact_ref: str | None = None
+    integrity_warning: str | None = None
     findings: list[WebViewFinding]
     evidence_refs: list[str]
     skipped_tests: list[SkippedWebViewTest]

@@ -83,9 +83,9 @@ Getter failures remain `UNAVAILABLE` and become limitations. No WebView instance
 
 ### JavaScript Bridge
 
-Hooks observe `addJavascriptInterface` and `removeJavascriptInterface`, interface names, object classes, annotated method metadata, parameters and return types. Existing-interface enumeration is attempted but may be unavailable on the device/API level; this is reported, not replaced with invented methods.
+Hooks observe `addJavascriptInterface` and `removeJavascriptInterface`, interface names, object classes, annotated method metadata, parameters and return types. After registration, only annotated methods are wrapped with invocation hooks, which record `webview_instance_id`, interface class/name, method, invocation time, current page URL and `origin_verified=false` when an independent trust decision is unavailable. Overload or reflection failures become `bridge_call_tracking_unavailable`/`bridge_method_hook_unavailable`, not fabricated calls.
 
-Registration alone is not a vulnerability. Sensitive methods produce a potential finding unless there is actual untrusted-origin invocation evidence. An empty exposed-method list is a reflection result, not proof that a method can be called.
+Only an actual dangerous-method invocation with `origin_verified=true` and `origin_trusted=false` can produce a HIGH/CONFIRMED finding. Trusted-origin invocation is POTENTIAL, and unknown origin is INCONCLUSIVE. A method name containing getToken/readFile/execute is never sufficient by itself. Interface registration alone is not a vulnerability. Existing-interface enumeration is attempted but may be unavailable on the device/API level; this is reported, not replaced with invented methods.
 
 ### Navigation and SSL
 
@@ -95,7 +95,13 @@ The Script observes load/evaluation and client callbacks while calling original 
 
 ### File access
 
-`file://` and `content://` strings are observed without reading file contents. Unsafe settings and actual local URL loading are evaluated independently. No real sensitive file is read, exported, uploaded, or modified.
+`file://` and `content://` strings are observed without reading file contents. Unsafe settings and actual local URL loading are evaluated independently, then associated only by a matching `webview_instance_id`. A dangerous setting on WebView A is never combined with a URL load on WebView B. Missing or cross-instance IDs remain POTENTIAL with an explicit limitation. Configuration plus file URL loading still does not prove local data access or sensitive disclosure; no real sensitive file is read, exported, uploaded, or modified.
+
+## Observation retention and integrity
+
+The report does not blindly keep the first 128 Observations. Every Finding-referenced Observation is preserved, even when it appears after index 128 or when more than 128 referenced Observations must be kept inline. Remaining inline slots are filled with unreferenced Observations up to 128. A full Observation Artifact is also persisted before the report whenever inline truncation occurs.
+
+`observations_total`, `observations_retained`, `observations_truncated`, `truncation_reason`, `observation_artifact_ref`, and `integrity_warning` make the retention policy auditable. Missing Finding references fail with `WEBVIEW_EVIDENCE_INTEGRITY_ERROR` before a report is accepted. Observation Artifact and report writes are mode `0600` atomic writes; Artifact-first ordering avoids leaving a report with a broken Artifact reference.
 
 ## Finding validation
 
@@ -129,6 +135,6 @@ skill_view("android-runtime:android-webview-security-testing")
 
 ## Live evidence model
 
-The real-device fixture uses harmless `loadData` HTML and disabled file/content/universal-file access. It demonstrates real Android WebView instantiation, configuration, registration, Finding generation, Evidence linkage and cleanup. `WebView` itself has no annotated exposed methods in this fixture; no Bridge invocation or vulnerability is claimed.
+The real-device fixture uses harmless `loadData` HTML and disabled file/content/universal-file access. It demonstrates real Android WebView instantiation, configuration, registration, Finding generation, Evidence linkage and cleanup. `WebView` itself has no annotated exposed methods in this fixture; invocation tracking is reported as not applicable rather than producing a Bridge call or vulnerability. No real network or sensitive file is accessed.
 
 See `docs/phase3a_report.md` for exact Unit/Integration/E2E/Live results and remaining limitations.

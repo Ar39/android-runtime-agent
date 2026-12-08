@@ -153,6 +153,9 @@ def test_report_contract_and_schema():
         test_plan=plan,
         executed_tests=[],
         observations=[],
+        observations_total=0,
+        observations_retained=0,
+        observations_truncated=0,
         findings=[WebViewFinding.model_validate(finding_payload())],
         evidence_refs=["script://EXE_11111111111111111111111111111111/evidence"],
         skipped_tests=[],
@@ -192,6 +195,16 @@ def test_builtin_script_has_valid_syntax_hash_and_no_forbidden_patterns():
     assert "javascript_interface_registered" in generated.source
     from android_runtime.scripts.validator import ScriptValidator
     assert ScriptValidator().validate(contract).accepted is True
+
+
+def test_builtin_script_tracks_annotated_method_invocation_and_instance_identity():
+    generated = WebViewScriptGenerator().build([WebViewTestScope.JAVASCRIPT_BRIDGE, WebViewTestScope.FILE_ACCESS])
+    assert "hookBridgeMethods(this, object" in generated.source
+    assert "javascript_bridge_call" in generated.source
+    assert "origin_verified: false" in generated.source
+    assert "invocation_time" in generated.source
+    assert "webview_instance_id" in generated.source
+    assert "bridge_call_tracking_unavailable" in generated.source
 
 
 def test_scope_controls_generated_sections():

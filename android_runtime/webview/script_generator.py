@@ -123,6 +123,71 @@ function exposedMethods(object) {
   }
   return exposed;
 }
+function hookBridgeMethods(view, object, interfaceName) {
+  var methods = exposedMethods(object);
+  if (methods.length === 0) {
+    emit({
+      type: "bridge_call_tracking_unavailable",
+      capability_status: "NOT_APPLICABLE",
+      interface_name: interfaceName,
+      reason: "No annotated methods are available for invocation tracking"
+    });
+    return;
+  }
+  var hooked = 0;
+  methods.forEach(function (method) {
+    try {
+      var overloads = object[method.name].overloads;
+      for (var index = 0; index < overloads.length; index++) {
+        overloads[index].implementation = function () {
+          var page = safeCall(function () { return view.getUrl(); });
+          emit({
+            type: "javascript_bridge_call",
+            webview_instance_id: Java.use("java.lang.System").identityHashCode(view),
+            interface_name: interfaceName,
+            interface_class: object.getClass().getName(),
+            method_name: method.name,
+            invocation_time: new Date().toISOString(),
+            current_page_url: page,
+            url: page.status === "CONFIRMED" ? page.value : null,
+            origin_source: "webview_current_url",
+            origin_verified: false,
+            origin_trusted: null,
+            call_observed: true,
+            evidence_source: "annotated_method_hook"
+          });
+          return this[method.name].apply(this, arguments);
+        };
+      }
+      if (overloads.length > 0) {
+        hooked++;
+      }
+    } catch (error) {
+      emit({
+        type: "bridge_method_hook_unavailable",
+        capability_status: "BLOCKED",
+        interface_name: interfaceName,
+        method_name: method.name,
+        error: String(error)
+      });
+    }
+  });
+  if (hooked === 0) {
+    emit({
+      type: "bridge_call_tracking_unavailable",
+      capability_status: "BLOCKED",
+      interface_name: interfaceName,
+      reason: "All annotated method hooks failed"
+    });
+  } else {
+    emit({
+      type: "bridge_call_tracking_ready",
+      interface_name: interfaceName,
+      hooked_method_count: hooked,
+      origin_verified: false
+    });
+  }
+}
 function hookOverloads(owner, name, callback) {
   try {
     var overloads = owner[name].overloads;
@@ -160,17 +225,20 @@ function configurationOf(view) {
     def _bridge_section() -> str:
         return r'''
 hookOverloads(Java.use("android.webkit.WebView"), "addJavascriptInterface", function (object, name) {
+  var registered = this.addJavascriptInterface(object, name);
+  hookBridgeMethods(this, object, String(name));
   emit({
     type: "javascript_interface_registered",
+    webview_instance_id: Java.use("java.lang.System").identityHashCode(this),
     interface_name: String(name),
     java_class: object.getClass().getName(),
     exposed_methods: exposedMethods(object),
     process_identity: null
   });
-  return this.addJavascriptInterface(object, name);
+  return registered;
 });
 hookOverloads(Java.use("android.webkit.WebView"), "removeJavascriptInterface", function (name) {
-  emit({type: "javascript_interface_removed", interface_name: String(name)});
+  emit({type: "javascript_interface_removed", webview_instance_id: Java.use("java.lang.System").identityHashCode(this), interface_name: String(name)});
   return this.removeJavascriptInterface(name);
 });
 '''
@@ -179,13 +247,13 @@ hookOverloads(Java.use("android.webkit.WebView"), "removeJavascriptInterface", f
     def _navigation_section(include_file_detection: bool) -> str:
         file_detection = r'''
   if (url.indexOf("file://") === 0 || url.indexOf("content://") === 0) {
-    emit({type: "webview_file_url_load", url: url, method: "loadUrl"});
+    emit({type: "webview_file_url_load", webview_instance_id: Java.use("java.lang.System").identityHashCode(this), url: url, method: "loadUrl"});
   }
 ''' if include_file_detection else ""
         return r'''
 hookOverloads(Java.use("android.webkit.WebView"), "loadUrl", function () {
   var url = String(arguments[0]);
-  emit({type: "webview_url_load", url: url, method: "loadUrl"});
+  emit({type: "webview_url_load", webview_instance_id: Java.use("java.lang.System").identityHashCode(this), url: url, method: "loadUrl"});
 ''' + file_detection + r'''
   return this.loadUrl.apply(this, arguments);
 });
@@ -198,6 +266,9 @@ Java.choose("android.webkit.WebViewClient", {
     ["shouldOverrideUrlLoading", "shouldInterceptRequest", "onPageStarted", "onPageFinished"].forEach(function (name) {
       hookOverloads(client, name, function () {
         var details = {type: "webview_navigation_callback", callback: name};
+        if (arguments.length > 0 && arguments[0] !== null) {
+          details.webview_instance_id = Java.use("java.lang.System").identityHashCode(arguments[0]);
+        }
         if (arguments.length > 1 && arguments[1] !== null) {
           details.url = String(arguments[1]);
         }
@@ -251,7 +322,7 @@ try {
 hookOverloads(Java.use("android.webkit.WebView"), "loadUrl", function () {
   var url = String(arguments[0]);
   if (url.indexOf("file://") === 0 || url.indexOf("content://") === 0) {
-    emit({type: "webview_file_url_load", url: url, method: "loadUrl"});
+    emit({type: "webview_file_url_load", webview_instance_id: Java.use("java.lang.System").identityHashCode(this), url: url, method: "loadUrl"});
   }
   return this.loadUrl.apply(this, arguments);
 });
@@ -260,7 +331,7 @@ hookOverloads(Java.use("android.webkit.WebView"), "loadUrl", function () {
 hookOverloads(Java.use("android.webkit.WebView"), "loadDataWithBaseURL", function (baseUrl, data, mimeType, encoding, historyUrl) {
   var base = String(baseUrl);
   if (base.indexOf("file://") === 0 || base.indexOf("content://") === 0) {
-    emit({type: "webview_file_url_load", url: base, method: "loadDataWithBaseURL"});
+    emit({type: "webview_file_url_load", webview_instance_id: Java.use("java.lang.System").identityHashCode(this), url: base, method: "loadDataWithBaseURL"});
   }
   return this.loadDataWithBaseURL(baseUrl, data, mimeType, encoding, historyUrl);
 });
@@ -285,6 +356,7 @@ Java.scheduleOnMainThread(function () {
       var details = {
         type: "webview_instance",
         instance_id: Java.use("java.lang.System").identityHashCode(view),
+        webview_instance_id: Java.use("java.lang.System").identityHashCode(view),
         java_class: view.getClass().getName(),
         activity_context_class: contextOf(view),
         current_url: safeCall(function () { return view.getUrl(); }),

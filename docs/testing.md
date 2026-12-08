@@ -85,7 +85,8 @@ Phase 2 adds independent suites for:
 - `test_phase2_timeout_cancellation_review.py` — deterministic Timeout intent preservation, repeated cancellation after Timeout, running Timeout unload, and unload-failure retry without losing the original Timeout result.
 - `test_hermes_plugin.py` — all sixteen tools, governed Task request construction, no client hash, target/capability/ID validation.
 - `test_webview_contracts.py` — WebView input/Finding/report Schemas, scoped Script generation, source hash and Frida 17 syntax/policy validation.
-- `test_webview_analysis.py` — no-WebView, partial configuration, JavaScript/Bridge/navigation/SSL/file-access evidence levels, untrusted Bridge invocation, and Finding deduplication.
+- `test_webview_analysis.py` — no-WebView, partial configuration, JavaScript/Bridge/navigation/SSL/file-access evidence levels, trusted/untrusted/unknown Bridge origins, per-instance File Access association, untrusted Bridge invocation, and Finding deduplication.
+- `test_webview_evidence_integrity.py` — <128, =128, >128 Observation retention, references beyond index 128, multiple Finding references, full Observation Artifact, persistence-failure handling, and missing-reference integrity errors.
 - `test_webview_runner.py` — Task orchestration, target mismatch, custom source preservation, timeout limitation, attach/detach ownership, report persistence and Evidence links.
 - `test_webview_runtime.py` — controlled real WebView fixture on Android: Main-Thread instance/configuration, interface registration, Finding/Evidence integrity, and cleanup without network or real file access.
 - `test_runtime_api.py` — ordinary Task lifecycle plus dynamic Java Task → Observation → Stop → Evidence → Detach and WebView API report generation through real FastAPI routes.
