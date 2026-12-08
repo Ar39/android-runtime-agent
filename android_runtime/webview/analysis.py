@@ -90,6 +90,19 @@ class FindingValidator:
                 add_limitation(f"Existing JavaScript interfaces could not be enumerated: {sanitize_text(payload.get('error'), limit=200)}")
             elif payload.get("type") == "hook_unavailable":
                 add_limitation(f"Hook {payload.get('method')} is unavailable: {sanitize_text(payload.get('error'), limit=200)}")
+            elif payload.get("type") in {
+                "bridge_call_tracking_unavailable",
+                "bridge_method_hook_unavailable",
+                "controlled_fixture_invocation_unavailable",
+            }:
+                capability = payload.get("capability_status", "UNAVAILABLE")
+                interface = payload.get("interface_name", "unknown")
+                method = payload.get("method_name")
+                detail = payload.get("error") or payload.get("reason") or "No additional detail"
+                target = f"{interface}.{method}" if method else interface
+                add_limitation(
+                    f"Bridge invocation tracking {capability} for {target}: {sanitize_text(detail, limit=200)}"
+                )
         if not instances:
             result.skipped_tests.append(SkippedWebViewTest(
                 test_name="WEBVIEW_RUNTIME_ANALYSIS",

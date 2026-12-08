@@ -55,6 +55,20 @@ def test_unavailable_configuration_is_limitation_not_vulnerability():
     assert "getter failed" in result.limitations[0]
 
 
+def test_bridge_hook_failure_is_an_explicit_limitation():
+    result = FindingValidator().analyze([
+        instance(),
+        obs("bridge_method_hook_unavailable", {
+            "capability_status": "BLOCKED",
+            "webview_instance_id": 42,
+            "interface_name": "native",
+            "method_name": "ping",
+            "error": "injected overload failure",
+        }),
+    ])
+    assert any("Bridge invocation tracking BLOCKED for native.ping" in item for item in result.limitations)
+
+
 def test_unavailable_interface_enumeration_is_explicit_limitation():
     result = FindingValidator().analyze([
         obs("javascript_interfaces_unavailable", {"error": "TypeError: not a function"})

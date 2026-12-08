@@ -84,7 +84,8 @@ Phase 2 adds independent suites for:
 - `test_phase2_review_recovery_cancellation.py` — restart recovery with valid/missing/corrupt Evidence, no fake Frida handle, and controlled cancellation races before creation, before Load, while running, after unload failure, and after repeated cancellation.
 - `test_phase2_timeout_cancellation_review.py` — deterministic Timeout intent preservation, repeated cancellation after Timeout, running Timeout unload, and unload-failure retry without losing the original Timeout result.
 - `test_hermes_plugin.py` — all sixteen tools, governed Task request construction, no client hash, target/capability/ID validation.
-- `test_webview_contracts.py` — WebView input/Finding/report Schemas, scoped Script generation, source hash and Frida 17 syntax/policy validation.
+- `test_webview_contracts.py` — WebView input/Finding/report Schemas, scoped Script generation, source hash and Frida 17 syntax/policy validation, and controlled-fixture no-re-registration guarantees.
+- `test_webview_bridge_hooks.py` — executes generated JavaScript in Node VM for pre-existing/new Bridges, duplicate discovery, re-registration, multiple WebViews, Hook failure, and original argument/return/exception behavior. These are deterministic local behavior tests, not Live evidence.
 - `test_webview_analysis.py` — no-WebView, partial configuration, JavaScript/Bridge/navigation/SSL/file-access evidence levels, trusted/untrusted/unknown Bridge origins, per-instance File Access association, untrusted Bridge invocation, and Finding deduplication.
 - `test_webview_evidence_integrity.py` — <128, =128, >128 Observation retention, references beyond index 128, multiple Finding references, full Observation Artifact, persistence-failure handling, and missing-reference integrity errors.
 - `test_webview_runner.py` — Task orchestration, target mismatch, custom source preservation, timeout limitation, attach/detach ownership, report persistence and Evidence links.
@@ -101,7 +102,7 @@ uv run pytest tests/live/test_phase2_frida_scripts.py -q -s
 
 The Java Live scenario hooks `java.lang.String.length`, invokes the original method, and requires an actual returned value in Evidence. The Native scenario hooks `libc:getpid` through Frida 17's `Module.getGlobalExportByName` and requires an actual `native_hook` message. If the Native invocation is not observed, it reports `NOT RUN/SKIPPED`; loading alone is not a pass.
 
-The WebView Live scenario creates a tagged, harmless runtime fixture in an authorized process, then observes real instance/configuration and interface registration through the existing governed Task path. It does not claim that the host naturally uses WebView, does not fabricate exposed methods or Bridge invocations, and destroys only the tagged fixture during cleanup.
+The WebView Live scenario creates a tagged, harmless runtime fixture in an authorized process, loads a real `@JavascriptInterface` fixture class in memory, and registers that Bridge before Discovery starts. Discovery then invokes only the tagged fixture's harmless `phase3aPing` method; the test requires an `existing_instance` registration and exactly one matching `javascript_bridge_call` with the same instance ID. It does not claim that the host naturally uses WebView, does not infer a trusted/untrusted Origin, and does not promote Harness results to a host vulnerability. If the platform cannot enumerate existing interfaces or install the Hook, the report is retained and the test is explicitly `NOT RUN/SKIPPED`, never replaced with a Mock pass. Cleanup removes only the tagged fixture and clears its tag.
 
 ```bash
 ANDROID_RUNTIME_LIVE_SERIAL=emulator-5554 \
@@ -118,6 +119,7 @@ uv run python scripts/export_contracts.py
 uv run pytest -q
 uv run python scripts/check_environment.py
 hermes plugins doctor hermes/plugin/android_runtime --ci
+node --check tests/unit/webview_bridge_harness.cjs
 ```
 
 `uv run pytest -q` skips Live tests when their explicit live variables are absent. The environment checker is independent and will fail if no ready device exists; it does not treat a skipped Live test as environmental readiness.
