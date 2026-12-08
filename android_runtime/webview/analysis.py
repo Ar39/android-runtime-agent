@@ -177,7 +177,25 @@ class FindingValidator:
             payload = self._payload(observation)
             method_name = str(payload.get("method_name", ""))
             url = str(payload.get("url", ""))
-            if self._is_dangerous_method(method_name) and self._is_untrusted_url(url) and payload.get("call_observed") is True:
+            if not self._is_dangerous_method(method_name) or payload.get("call_observed") is not True:
+                continue
+            origin_verified = payload.get("origin_verified")
+            origin_trusted = payload.get("origin_trusted")
+            if origin_verified is not True or origin_trusted is None:
+                add_finding(
+                    title="Sensitive Bridge method invoked with unverified page origin",
+                    category="JAVASCRIPT_BRIDGE",
+                    severity=FindingSeverity.LOW,
+                    confidence=FindingConfidence.LOW,
+                    status=FindingValidationStatus.INCONCLUSIVE,
+                    observations_for_finding=[observation],
+                    component=str(payload.get("interface_class") or payload.get("java_class") or observation.target.process_name),
+                    root_cause=f"Observed call to {method_name}, but the page origin could not be verified (origin_verified={origin_verified})",
+                    impact="Actual security impact cannot be established without a trustworthy origin assessment",
+                    remediation="Verify page origin and caller trust before assessing the exposed Native capability",
+                    limitations=["Origin trust is unknown; a URL alone is not treated as a verified safe or unsafe origin"],
+                )
+            elif origin_trusted is False:
                 add_finding(
                     title="Untrusted web content invoked sensitive Native Bridge method",
                     category="JAVASCRIPT_BRIDGE",
@@ -185,10 +203,24 @@ class FindingValidator:
                     confidence=FindingConfidence.HIGH,
                     status=FindingValidationStatus.CONFIRMED,
                     observations_for_finding=[observation],
-                    component=str(payload.get("java_class") or observation.target.process_name),
-                    root_cause=f"Observed call to {method_name} from untrusted URL {url}",
+                    component=str(payload.get("interface_class") or payload.get("java_class") or observation.target.process_name),
+                    root_cause=f"Observed call to {method_name} from explicitly untrusted URL {url}",
                     impact="Web content can directly exercise sensitive Native functionality without a demonstrated trust check",
                     remediation="Remove the exposed capability or enforce strict origin/method/argument allowlists and user confirmation",
+                )
+            else:
+                add_finding(
+                    title="Sensitive Bridge method invoked from a trusted page origin",
+                    category="JAVASCRIPT_BRIDGE",
+                    severity=FindingSeverity.LOW,
+                    confidence=FindingConfidence.MEDIUM,
+                    status=FindingValidationStatus.POTENTIAL,
+                    observations_for_finding=[observation],
+                    component=str(payload.get("interface_class") or payload.get("java_class") or observation.target.process_name),
+                    root_cause=f"Observed call to {method_name} from origin assessed as trusted: {url}",
+                    impact="The invocation is real, but no untrusted page abuse is established; remaining risk depends on method behavior and argument validation",
+                    remediation="Retain strict origin allowlists and validate Native method arguments and side effects",
+                    limitations=["Trusted-origin invocation is not treated as a confirmed vulnerability"],
                 )
 
         for observation in self._of_type(observations, "webview_url_load"):
@@ -311,7 +343,27 @@ class FindingValidator:
             ):
                 status = config.get(key, {})
                 if status.get("status") == "CONFIRMED" and status.get("value") is True:
-                    matching_loads = [item for item in file_loads if item.target == observation.target]
+                    config_instance_id = self._instance_id(payload)
+                    matching_loads = [
+                        item for item in file_loads
+                        if config_instance_id is not None
+                        and self._instance_id(self._payload(item)) == config_instance_id
+                    ]
+                    missing_instance_ids = config_instance_id is None or any(
+                        self._instance_id(self._payload(item)) is None for item in file_loads
+                    )
+                    other_instance_loads = [
+                        item for item in file_loads
+                        if config_instance_id is None or self._instance_id(self._payload(item)) != config_instance_id
+                    ]
+                    association_limitations = []
+                    if missing_instance_ids:
+                        association_limitations.append("Missing WebView instance ID; configuration and URL load cannot be associated to the same instance")
+                    if other_instance_loads:
+                        association_limitations.append("A file URL load belongs to a different or unverified WebView instance; no cross-instance unsafe configuration was confirmed")
+                    if not matching_loads:
+                        association_limitations.append("No file URL load was confirmed on the WebView instance with this configuration")
+                    association_limitations.append("No actual local data access or sensitive data disclosure was demonstrated")
                     add_finding(
                         title=title,
                         category="WEBVIEW_FILE_ACCESS",
@@ -323,7 +375,7 @@ class FindingValidator:
                         root_cause=f"Runtime setting {key}=true" + (" with a local URL load observed" if matching_loads else ""),
                         impact="Local file content may become accessible to untrusted web content when file URL loading is reachable",
                         remediation=f"Disable {key} unless strictly required and prohibit untrusted file/content URL pages",
-                        limitations=[] if matching_loads else ["No local URL load or actual file disclosure was observed"],
+                        limitations=association_limitations,
                     )
         return result
 
@@ -331,6 +383,14 @@ class FindingValidator:
     def _payload(observation: TaskObservation) -> dict:
         payload = observation.data.get("payload", observation.data)
         return payload if isinstance(payload, dict) else {"value": payload}
+
+    @staticmethod
+    def _instance_id(payload: dict) -> str | None:
+        value = payload.get("webview_instance_id", payload.get("instance_id"))
+        if value is None:
+            return None
+        normalized = str(value).strip()
+        return normalized or None
 
     @staticmethod
     def _of_type(observations: list[TaskObservation], observation_type: str) -> list[TaskObservation]:

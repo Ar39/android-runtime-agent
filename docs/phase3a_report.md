@@ -4,6 +4,8 @@
 分支：`phase-3a-webview-security`
 状态：**IMPLEMENTED — awaiting independent review**
 
+Review Fix 专项报告见 [`phase3a_review_fix.md`](phase3a_review_fix.md)，其中包含 Bridge 实际调用追踪、实例级 File Access 关联和 Observation 截断完整性三项修复及最终验证结果。
+
 本阶段交付了一个真实可运行的 WebView Runtime Security Testing Skill，而不是只有 Skill 文本或 Frida 示例。它复用现有 Hermes + Python Runtime Engine + Android Runtime 架构，动态脚本继续通过 Phase 2 Script Governance 执行。
 
 ## 1. 交付能力

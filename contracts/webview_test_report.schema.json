@@ -461,6 +461,18 @@
       "title": "Findings",
       "type": "array"
     },
+    "integrity_warning": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Integrity Warning"
+    },
     "limitations": {
       "items": {
         "type": "string"
@@ -468,12 +480,39 @@
       "title": "Limitations",
       "type": "array"
     },
+    "observation_artifact_ref": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Observation Artifact Ref"
+    },
     "observations": {
       "items": {
         "$ref": "#/$defs/TaskObservation"
       },
       "title": "Observations",
       "type": "array"
+    },
+    "observations_retained": {
+      "minimum": 0,
+      "title": "Observations Retained",
+      "type": "integer"
+    },
+    "observations_total": {
+      "minimum": 0,
+      "title": "Observations Total",
+      "type": "integer"
+    },
+    "observations_truncated": {
+      "minimum": 0,
+      "title": "Observations Truncated",
+      "type": "integer"
     },
     "skipped_tests": {
       "items": {
@@ -484,12 +523,27 @@
     },
     "test_plan": {
       "$ref": "#/$defs/WebViewTestPlan"
+    },
+    "truncation_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Truncation Reason"
     }
   },
   "required": [
     "test_plan",
     "executed_tests",
     "observations",
+    "observations_total",
+    "observations_retained",
+    "observations_truncated",
     "findings",
     "evidence_refs",
     "skipped_tests",

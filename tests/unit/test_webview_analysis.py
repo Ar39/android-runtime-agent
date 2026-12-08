@@ -22,12 +22,12 @@ def obs(observation_type, payload=None, **target_updates):
     )
 
 
-def instance(config=None, java_class="android.webkit.WebView", **target_updates):
+def instance(config=None, java_class="android.webkit.WebView", webview_instance_id=42, **target_updates):
     return obs(
         "webview_instance",
         {
             "instance_id": 42,
-            "java_class": java_class,
+            "webview_instance_id": webview_instance_id,
             "activity_context_class": "com.example.app.MainActivity",
             "current_url": "https://example.test",
             "progress": 100,
@@ -96,12 +96,46 @@ def test_sensitive_bridge_method_is_potential_without_invocation():
 def test_untrusted_sensitive_bridge_invocation_is_confirmed_with_evidence():
     result = FindingValidator().analyze([obs(
         "javascript_bridge_call",
-        {"java_class": "com.example.Bridge", "method_name": "readFile", "url": "http://example.test", "call_observed": True},
+        {"java_class": "com.example.Bridge", "method_name": "readFile", "url": "http://example.test", "call_observed": True, "origin_verified": True, "origin_trusted": False},
     )])
     finding = result.findings[0]
     assert finding.severity == FindingSeverity.HIGH
     assert finding.validation_status == FindingValidationStatus.CONFIRMED
     assert finding.evidence_refs and finding.observation_refs
+
+
+def test_trusted_sensitive_bridge_invocation_is_only_potential():
+    result = FindingValidator().analyze([obs(
+        "javascript_bridge_call",
+        {"java_class": "com.example.Bridge", "method_name": "readFile", "url": "https://trusted.example", "call_observed": True, "origin_verified": True, "origin_trusted": True},
+    )])
+    finding = result.findings[0]
+    assert finding.severity == FindingSeverity.LOW
+    assert finding.validation_status == FindingValidationStatus.POTENTIAL
+
+
+def test_sensitive_bridge_invocation_with_unknown_origin_is_inconclusive():
+    result = FindingValidator().analyze([obs(
+        "javascript_bridge_call",
+        {"java_class": "com.example.Bridge", "method_name": "readFile", "url": "http://example.test", "call_observed": True, "origin_verified": False, "origin_trusted": None},
+    )])
+    finding = result.findings[0]
+    assert finding.severity == FindingSeverity.LOW
+    assert finding.validation_status == FindingValidationStatus.INCONCLUSIVE
+    assert finding.confidence.value == "LOW"
+    assert finding.limitations
+
+
+def test_dangerous_method_name_without_call_evidence_is_not_high():
+    result = FindingValidator().analyze([
+        obs("javascript_interface_registered", {
+            "interface_name": "native",
+            "java_class": "com.example.Bridge",
+            "exposed_methods": [{"name": "getToken", "parameter_count": 0}],
+        })
+    ])
+    assert all(item.validation_status != FindingValidationStatus.CONFIRMED or item.severity != FindingSeverity.HIGH for item in result.findings)
+    assert any(item.validation_status == FindingValidationStatus.POTENTIAL for item in result.findings)
 
 
 def test_http_load_request_and_completion_are_different_evidence_levels():
@@ -136,12 +170,46 @@ def test_file_access_config_and_actual_file_load_change_validation():
     confirmed = next(
         item for item in FindingValidator().analyze([
             instance(config),
-            obs("webview_file_url_load", {"url": "file:///android_asset/test.html"}),
+            obs("webview_file_url_load", {"url": "file:///android_asset/test.html", "webview_instance_id": 42}),
         ]).findings
         if item.title == "Universal access from file URLs is enabled"
     )
     assert confirmed.validation_status == FindingValidationStatus.CONFIRMED
     assert confirmed.severity == FindingSeverity.HIGH
+
+
+def test_file_access_never_upgrades_across_webview_instances():
+    config = {"allow_universal_access_from_file_urls": {"status": "CONFIRMED", "value": True}}
+    dangerous_instance = instance(config, webview_instance_id=1)
+    other_instance_load = obs("webview_file_url_load", {"url": "file:///android_asset/other.html", "webview_instance_id": 2})
+    result = FindingValidator().analyze([dangerous_instance, other_instance_load])
+    confirmed_risks = next(item for item in result.findings if item.title == "Universal access from file URLs is enabled")
+    assert confirmed_risks.validation_status == FindingValidationStatus.POTENTIAL
+    assert confirmed_risks.severity == FindingSeverity.HIGH
+    assert confirmed_risks.confidence.value != "HIGH"
+    assert confirmed_risks.limitations
+
+
+def test_file_access_missing_instance_id_cannot_be_confirmed():
+    config = {"allow_universal_access_from_file_urls": {"status": "CONFIRMED", "value": True}}
+    result = FindingValidator().analyze([
+        instance(config, webview_instance_id=None),
+        obs("webview_file_url_load", {"url": "file:///android_asset/test.html"}),
+    ])
+    finding = next(item for item in result.findings if item.title == "Universal access from file URLs is enabled")
+    assert finding.validation_status == FindingValidationStatus.POTENTIAL
+    assert any("Missing WebView instance ID" in item for item in finding.limitations)
+
+
+def test_file_load_and_config_do_not_prove_sensitive_data_disclosure():
+    config = {"allow_universal_access_from_file_urls": {"status": "CONFIRMED", "value": True}}
+    result = FindingValidator().analyze([
+        instance(config, webview_instance_id=42),
+        obs("webview_file_url_load", {"url": "file:///android_asset/test.html", "webview_instance_id": 42}),
+    ])
+    finding = next(item for item in result.findings if item.title == "Universal access from file URLs is enabled")
+    assert finding.validation_status == FindingValidationStatus.CONFIRMED
+    assert any("No actual local data access or sensitive data disclosure" in item for item in finding.limitations)
 
 
 def test_suspicious_url_scheme_is_potential_not_confirmed():

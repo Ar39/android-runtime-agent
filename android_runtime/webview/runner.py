@@ -221,10 +221,13 @@ class WebViewTestRunner:
             for item in executed
         )
         succeeded_count = sum(item.task_status == TaskStatus.SUCCEEDED for item in executed)
+        retention = self._prepare_observation_retention(observations, findings, test_run_id)
+        if retention["observation_artifact_ref"]:
+            evidence_refs.append(retention["observation_artifact_ref"])
         report = WebViewTestReport(
             test_plan=plan,
             executed_tests=executed,
-            observations=observations[:128],
+            **retention,
             findings=findings,
             evidence_refs=list(dict.fromkeys(evidence_refs)),
             skipped_tests=skipped,
@@ -239,19 +242,97 @@ class WebViewTestRunner:
                 completed_at=completed_at,
             ),
         )
-        self._save(report)
+        self._save(report, observations)
         return report
 
-    def _save(self, report: WebViewTestReport) -> None:
+    @staticmethod
+    def _prepare_observation_retention(observations: list, findings: list, test_run_id: str) -> dict:
+        total = len(observations)
+        referenced_ids = {
+            observation_ref
+            for finding in findings
+            for observation_ref in finding.observation_refs
+        }
+        actual_ids = {observation.observation_id for observation in observations}
+        missing = sorted(referenced_ids - actual_ids)
+        if missing:
+            raise RuntimeEngineError(
+                "WEBVIEW_EVIDENCE_INTEGRITY_ERROR",
+                "A Finding references an Observation that is not present in the collected Observation set",
+                context={"missing_observation_refs": missing},
+                http_status=500,
+            )
+        if total <= 128:
+            return {
+                "observations": observations,
+                "observations_total": total,
+                "observations_retained": total,
+                "observations_truncated": 0,
+                "truncation_reason": None,
+                "observation_artifact_ref": None,
+                "integrity_warning": None,
+            }
+        required = [item for item in observations if item.observation_id in referenced_ids]
+        extras = [item for item in observations if item.observation_id not in referenced_ids]
+        retained = required + extras[: max(0, 128 - len(required))]
+        truncated = total - len(retained)
+        if truncated == 0:
+            return {
+                "observations": retained,
+                "observations_total": total,
+                "observations_retained": len(retained),
+                "observations_truncated": 0,
+                "truncation_reason": None,
+                "observation_artifact_ref": None,
+                "integrity_warning": None,
+            }
+        return {
+            "observations": retained,
+            "observations_total": total,
+            "observations_retained": len(retained),
+            "observations_truncated": truncated,
+            "truncation_reason": "Inline report retains up to 128 total Observations when possible; all Finding-referenced Observations are preserved and a full Observation Artifact is persisted",
+            "observation_artifact_ref": f"webview://{test_run_id}/observations",
+            "integrity_warning": f"{truncated} unreferenced Observations were omitted only from the inline report; no Finding-referenced Observation was dropped",
+        }
+
+    @staticmethod
+    def _validate_report_references(report: WebViewTestReport) -> None:
+        retained_ids = {item.observation_id for item in report.observations}
+        missing = sorted({
+            observation_ref
+            for finding in report.findings
+            for observation_ref in finding.observation_refs
+        } - retained_ids)
+        if missing:
+            raise RuntimeEngineError(
+                "WEBVIEW_EVIDENCE_INTEGRITY_ERROR",
+                "A Finding references an Observation missing from the serialized report",
+                context={"missing_observation_refs": missing},
+                http_status=500,
+            )
+
+    def _save(self, report: WebViewTestReport, all_observations: list) -> None:
+        self._validate_report_references(report)
         self.state_dir.mkdir(parents=True, exist_ok=True)
         path = self.state_dir / f"{report.test_plan.test_run_id}.json"
-        descriptor: int | None = None
-        temporary: str | None = None
+        if report.observation_artifact_ref:
+            artifact_path = self.state_dir / f"{report.test_plan.test_run_id}.observations.json"
+            self._atomic_write(
+                artifact_path,
+                json.dumps({
+                    "observations_total": len(all_observations),
+                    "observations": [item.model_dump(mode="json") for item in all_observations],
+                }, indent=2),
+            )
+        self._atomic_write(path, report.model_dump_json(indent=2))
+
+    def _atomic_write(self, path: Path, content: str) -> None:
         try:
             descriptor, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=self.state_dir)
             with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
                 descriptor = None
-                handle.write(report.model_dump_json(indent=2))
+                handle.write(content)
                 handle.flush()
                 os.fsync(handle.fileno())
             os.chmod(temporary, 0o600)
@@ -277,7 +358,9 @@ class WebViewTestRunner:
     def get_report(self, test_run_id: str) -> WebViewTestReport:
         path = self.state_dir / f"{test_run_id}.json"
         try:
-            return WebViewTestReport.model_validate_json(path.read_text(encoding="utf-8"))
+            report = WebViewTestReport.model_validate_json(path.read_text(encoding="utf-8"))
+            self._validate_report_references(report)
+            return report
         except FileNotFoundError as exc:
             raise RuntimeEngineError(
                 "WEBVIEW_REPORT_NOT_FOUND",
