@@ -137,3 +137,5 @@ fix: expose intent discovery and validate package dumps
 ```
 
 提交后停止，等待后续独立 Review，不自动进入 Phase 3B-2。
+
+后续 stderr 完整性修复见 [`phase3b_review_fix_2.md`](phase3b_review_fix_2.md)：复用同一诊断分类检查 stderr，保留 benign warning，并验证完整 stdout 不会被错误诊断冒充完整 Discovery。
