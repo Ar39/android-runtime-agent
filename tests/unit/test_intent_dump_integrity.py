@@ -138,10 +138,43 @@ def test_empty_stderr_and_benign_warning_accept_complete_stdout():
         side_effect=[
             completed(REAL_DUMP, ""),
             completed(REAL_DUMP, "dumpsys: warning: verbose logging enabled"),
+            completed(REAL_DUMP, "component discovery completed without incident"),
         ],
     ) as run:
         first = ADBAdapter().dump_package("emulator-5554", "com.google.android.apps.nexuslauncher")
         second = ADBAdapter().dump_package("emulator-5554", "com.google.android.apps.nexuslauncher")
+        third = ADBAdapter().dump_package("emulator-5554", "com.google.android.apps.nexuslauncher")
     assert first == REAL_DUMP
     assert second == REAL_DUMP
-    assert run.call_count == 2
+    assert third == REAL_DUMP
+    assert run.call_count == 3
+
+
+@pytest.mark.parametrize(("diagnostic", "error_code", "http_status"), [
+    ("unknown option --all-components", "INTENT_PACKAGE_DUMP_UNSUPPORTED", 422),
+    ("Error: unknown option --all-components", "INTENT_PACKAGE_DUMP_UNSUPPORTED", 422),
+    ("output truncated", "INTENT_PACKAGE_DUMP_INCOMPLETE", 502),
+    ("operation timed out", "INTENT_PACKAGE_DUMP_TIMEOUT", 502),
+    ("Permission Denial: package dump requires permission", "INTENT_PACKAGE_DUMP_PERMISSION_DENIED", 403),
+    ("service package unavailable", "INTENT_PACKAGE_DUMP_INCOMPLETE", 502),
+])
+def test_prefixless_stderr_diagnostics_reject_complete_stdout(diagnostic, error_code, http_status):
+    with patch(
+        "android_runtime.adapters.adb_adapter.subprocess.run",
+        return_value=completed(REAL_DUMP, diagnostic),
+    ):
+        with pytest.raises(RuntimeEngineError) as caught:
+            ADBAdapter().dump_package("emulator-5554", "com.google.android.apps.nexuslauncher")
+    assert caught.value.error_code == error_code
+    assert caught.value.http_status == http_status
+    assert caught.value.detail.retryable is False
+
+
+def test_component_names_and_descriptions_do_not_trigger_diagnostics():
+    for name in ("error.NexusLauncherActivity", "failed.NexusLauncherActivity", "timeout.NexusLauncherActivity"):
+        text = REAL_DUMP.replace("NexusLauncherActivity", name)
+        validate_package_dump("com.google.android.apps.nexuslauncher", text)
+        result = parse_package_dump("com.google.android.apps.nexuslauncher", text)
+        assert result.discovered_component_count == 19
+    text = REAL_DUMP.replace("Compiler stats:", "  Note: ordinary component timeout metadata\nCompiler stats:")
+    validate_package_dump("com.google.android.apps.nexuslauncher", text)
