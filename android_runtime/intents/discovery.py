@@ -136,6 +136,20 @@ def _classify_dump_line(line: str) -> str | None:
     return None
 
 
+def validate_package_dump_diagnostics(package_name: str, text: str, *, device_serial: str | None = None) -> None:
+    """Reject only recognized dump failures in stdout or stderr text."""
+    for line in text.splitlines():
+        category = _classify_dump_line(line)
+        if category == "TIMEOUT":
+            raise _dump_error("INTENT_PACKAGE_DUMP_TIMEOUT", "Package Manager reported a dump timeout; partial output is not accepted", package_name, device_serial)
+        if category == "PERMISSION_DENIED":
+            raise _dump_error("INTENT_PACKAGE_DUMP_PERMISSION_DENIED", "Package Manager dump access was denied; partial output is not accepted", package_name, device_serial, status=403)
+        if category == "UNSUPPORTED":
+            raise _dump_error("INTENT_PACKAGE_DUMP_UNSUPPORTED", "The device rejected Package Manager dump arguments; discovery is incomplete", package_name, device_serial, status=422)
+        if category == "INCOMPLETE":
+            raise _dump_error("INTENT_PACKAGE_DUMP_INCOMPLETE", "Package Manager reported an incomplete or failed dump", package_name, device_serial)
+
+
 def validate_package_dump(package_name: str, text: str, *, device_serial: str | None = None) -> None:
     """Fail closed when Package Manager output is incomplete or unclassifiable.
 
@@ -155,16 +169,7 @@ def validate_package_dump(package_name: str, text: str, *, device_serial: str | 
             "The selected package is not installed on the authorized device",
             {"device_serial": device_serial, "package_name": package_name},
         )
-    for line in text.splitlines():
-        category = _classify_dump_line(line)
-        if category == "TIMEOUT":
-            raise _dump_error("INTENT_PACKAGE_DUMP_TIMEOUT", "Package Manager reported a dump timeout; partial output is not accepted", package_name, device_serial)
-        if category == "PERMISSION_DENIED":
-            raise _dump_error("INTENT_PACKAGE_DUMP_PERMISSION_DENIED", "Package Manager dump access was denied; partial output is not accepted", package_name, device_serial, status=403)
-        if category == "UNSUPPORTED":
-            raise _dump_error("INTENT_PACKAGE_DUMP_UNSUPPORTED", "The device rejected Package Manager dump arguments; discovery is incomplete", package_name, device_serial, status=422)
-        if category == "INCOMPLETE":
-            raise _dump_error("INTENT_PACKAGE_DUMP_INCOMPLETE", "Package Manager reported an incomplete or failed dump", package_name, device_serial)
+    validate_package_dump_diagnostics(package_name, text, device_serial=device_serial)
     missing = [section for section in _REQUIRED_DUMP_SECTIONS if section not in text]
     package_header = f"Package [{package_name}]"
     if package_header not in text:

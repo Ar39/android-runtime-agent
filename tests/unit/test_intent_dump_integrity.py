@@ -14,8 +14,8 @@ PROJECT = Path(__file__).resolve().parents[2]
 REAL_DUMP = (PROJECT / "tests/fixtures/package_dump_nexuslauncher.txt").read_text()
 
 
-def completed(stdout: str):
-    return subprocess.CompletedProcess(["adb"], 0, stdout, "")
+def completed(stdout: str, stderr: str = ""):
+    return subprocess.CompletedProcess(["adb"], 0, stdout, stderr)
 
 
 def test_complete_android13_dump_passes_validation_and_parser():
@@ -112,3 +112,36 @@ def test_component_name_containing_error_is_not_a_dump_error():
     validate_package_dump("com.google.android.apps.nexuslauncher", text)
     result = parse_package_dump("com.google.android.apps.nexuslauncher", text)
     assert result.discovered_component_count == 19
+
+
+@pytest.mark.parametrize(("diagnostic", "error_code", "http_status"), [
+    ("dumpsys: timeout while dumping", "INTENT_PACKAGE_DUMP_TIMEOUT", 502),
+    ("dumpsys: Permission Denial: package dump requires permission", "INTENT_PACKAGE_DUMP_PERMISSION_DENIED", 403),
+    ("dumpsys: unknown option --all-components", "INTENT_PACKAGE_DUMP_UNSUPPORTED", 422),
+    ("dumpsys: output truncated", "INTENT_PACKAGE_DUMP_INCOMPLETE", 502),
+])
+def test_recognized_stderr_diagnostics_reject_complete_stdout(diagnostic, error_code, http_status):
+    with patch(
+        "android_runtime.adapters.adb_adapter.subprocess.run",
+        return_value=completed(REAL_DUMP, diagnostic),
+    ):
+        with pytest.raises(RuntimeEngineError) as caught:
+            ADBAdapter().dump_package("emulator-5554", "com.google.android.apps.nexuslauncher")
+    assert caught.value.error_code == error_code
+    assert caught.value.http_status == http_status
+    assert caught.value.detail.retryable is False
+
+
+def test_empty_stderr_and_benign_warning_accept_complete_stdout():
+    with patch(
+        "android_runtime.adapters.adb_adapter.subprocess.run",
+        side_effect=[
+            completed(REAL_DUMP, ""),
+            completed(REAL_DUMP, "dumpsys: warning: verbose logging enabled"),
+        ],
+    ) as run:
+        first = ADBAdapter().dump_package("emulator-5554", "com.google.android.apps.nexuslauncher")
+        second = ADBAdapter().dump_package("emulator-5554", "com.google.android.apps.nexuslauncher")
+    assert first == REAL_DUMP
+    assert second == REAL_DUMP
+    assert run.call_count == 2

@@ -361,7 +361,8 @@ class ADBAdapter:
                 context={"device_serial": serial, "package_name": package_name},
                 http_status=422,
             )
-        from ..intents.discovery import validate_package_dump
+        from ..intents.discovery import validate_package_dump, validate_package_dump_diagnostics
+        validate_package_dump_diagnostics(package_name, result.stderr or "", device_serial=serial)
         validate_package_dump(package_name, result.stdout, device_serial=serial)
         return result.stdout
 
