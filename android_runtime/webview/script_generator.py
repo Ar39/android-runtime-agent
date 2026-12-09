@@ -29,7 +29,13 @@ class WebViewScriptGenerator:
             expected.append("webview_config")
         if WebViewTestScope.JAVASCRIPT_BRIDGE in selected:
             sections.append(self._bridge_section())
-            expected.extend(["javascript_interface_registered", "javascript_interface_removed"])
+            expected.extend([
+                "javascript_interface_registered",
+                "javascript_interface_removed",
+                "javascript_bridge_call",
+                "bridge_call_tracking_ready",
+                "bridge_call_tracking_unavailable",
+            ])
             capabilities.append(ScriptCapability.ARGUMENT_INSPECTION)
         if WebViewTestScope.NAVIGATION in selected:
             sections.append(self._navigation_section(WebViewTestScope.FILE_ACCESS in selected))
@@ -84,23 +90,224 @@ function contextOf(view) {
     return context.getClass().getName();
   });
 }
-function discoverExistingInterfaces(view) {
+var bridgeBindings = [];
+var bridgeHooks = [];
+
+function bridgeIdentity(object) {
+  return Java.use("java.lang.System").identityHashCode(object);
+}
+function sameJavaObject(left, right) {
+  if (left === right) {
+    return true;
+  }
+  if (left === null || right === null || left === undefined || right === undefined) {
+    return false;
+  }
   try {
-    var interfaces = view.getJavascriptInterfaces();
+    return left.$isSameObject(right);
+  } catch (_) {
+    try {
+      return bridgeIdentity(left) === bridgeIdentity(right);
+    } catch (_) {
+      return false;
+    }
+  }
+}
+function bridgeClassName(object) {
+  return String(object.getClass().getName());
+}
+function bridgeMethodOwner(object) {
+  try {
+    var loader = object.getClass().getClassLoader();
+    if (loader !== null && loader !== undefined && Java.ClassFactory && Java.ClassFactory.get) {
+      return Java.ClassFactory.get(loader).use(bridgeClassName(object));
+    }
+  } catch (_) {
+    // Framework/bootstrap classes and older Frida bridges can use the
+    // instance's own method dispatcher below.
+  }
+  return object;
+}
+function bridgeOverloadSignature(overload) {
+  var types = overload.argumentTypes || [];
+  var names = [];
+  for (var index = 0; index < types.length; index++) {
+    names.push(String(types[index].className));
+  }
+  return names.join(",");
+}
+function bridgeHookKey(object, methodName, overload) {
+  try {
+    // A Frida overload handle identifies the actual class method, including
+    // inherited methods shared by more than one Bridge registration.
+    if (overload.handle !== null && overload.handle !== undefined) {
+      return String(overload.handle);
+    }
+  } catch (_) {
+    // Fall back to the class/method signature below.
+  }
+  return bridgeClassName(object) + "." + methodName + "(" + bridgeOverloadSignature(overload) + ")";
+}
+function findBridgeHook(key) {
+  for (var index = 0; index < bridgeHooks.length; index++) {
+    if (bridgeHooks[index].key === key) {
+      return bridgeHooks[index];
+    }
+  }
+  return null;
+}
+function bridgeMethodStatus(binding, methodName) {
+  for (var index = 0; index < binding.method_status.length; index++) {
+    if (binding.method_status[index].name === methodName) {
+      return binding.method_status[index].status;
+    }
+  }
+  return null;
+}
+function setBridgeMethodStatus(binding, methodName, status) {
+  for (var index = 0; index < binding.method_status.length; index++) {
+    if (binding.method_status[index].name === methodName) {
+      binding.method_status[index].status = status;
+      return;
+    }
+  }
+  binding.method_status.push({name: methodName, status: status});
+}
+function addBridgeValue(values, value) {
+  if (values.indexOf(value) === -1) {
+    values.push(value);
+  }
+}
+function bindBridge(view, object, interfaceName) {
+  var name = String(interfaceName);
+  var binding = null;
+  for (var index = 0; index < bridgeBindings.length; index++) {
+    var candidate = bridgeBindings[index];
+    if (!sameJavaObject(candidate.view, view) || candidate.interface_name !== name) {
+      continue;
+    }
+    if (sameJavaObject(candidate.object, object)) {
+      if (binding === null) {
+        binding = candidate;
+      } else {
+        candidate.active = false;
+      }
+    } else {
+      // A new object replaces only this WebView/interface registration. Other
+      // WebViews or interface names may still use the old object.
+      candidate.active = false;
+    }
+  }
+  if (binding === null) {
+    binding = {
+      view: view,
+      object: object,
+      interface_name: name,
+      interface_class: bridgeClassName(object),
+      active: true,
+      registration_observed: false,
+      methods: null,
+      methods_error: null,
+      method_status: [],
+      ready_methods: [],
+      hook_keys: [],
+      unavailable_status: null
+    };
+    bridgeBindings.push(binding);
+  }
+  binding.active = true;
+  return binding;
+}
+function unbindBridge(view, interfaceName) {
+  var name = String(interfaceName);
+  for (var index = 0; index < bridgeBindings.length; index++) {
+    var binding = bridgeBindings[index];
+    if (sameJavaObject(binding.view, view) && binding.interface_name === name) {
+      binding.active = false;
+      // A later registration is a new registration observation, but the
+      // installed method Hook and its ready state are retained for de-duping.
+      binding.registration_observed = false;
+    }
+  }
+}
+function installBridgeHook(object, methodName, overload) {
+  var key = bridgeHookKey(object, methodName, overload);
+  var existing = findBridgeHook(key);
+  if (existing !== null) {
+    return existing;
+  }
+  var record = {
+    key: key,
+    method_name: methodName,
+    signature: bridgeOverloadSignature(overload),
+    overload: overload
+  };
+  record.overload.implementation = function () {
+    var receiver = this;
+    var args = arguments;
+    for (var index = 0; index < bridgeBindings.length; index++) {
+      var binding = bridgeBindings[index];
+      if (!binding.active || !sameJavaObject(binding.object, receiver)) {
+        continue;
+      }
+      if (binding.hook_keys.indexOf(record.key) === -1) {
+        continue;
+      }
+      var page = safeCall(function () { return binding.view.getUrl(); });
+      try {
+        emit({
+          type: "javascript_bridge_call",
+          webview_instance_id: bridgeIdentity(binding.view),
+          interface_name: binding.interface_name,
+          interface_class: binding.interface_class,
+          method_name: record.method_name,
+          method_signature: record.signature,
+          invocation_time: new Date().toISOString(),
+          current_page_url: page,
+          url: page.status === "CONFIRMED" ? page.value : null,
+          origin_source: "webview_current_url",
+          origin_verified: false,
+          origin_trusted: null,
+          call_observed: true,
+          evidence_source: "annotated_method_hook"
+        });
+      } catch (_) {
+        // Observation transport failures must not replace App behavior.
+      }
+    }
+    // Call the exact original overload with the untouched argument list. Do
+    // not catch its exception: target exceptions must propagate unchanged.
+    return record.overload.apply(receiver, args);
+  };
+  bridgeHooks.push(record);
+  return record;
+}
+function discoverExistingInterfaces(view) {
+  var interfaces;
+  try {
+    interfaces = view.getJavascriptInterfaces();
     var names = interfaces.keySet().toArray();
     for (var index = 0; index < names.length; index++) {
       var name = String(names[index]);
-      var object = interfaces.get(name);
-      emit({
-        type: "javascript_interface_registered",
-        interface_name: name,
-        java_class: object.getClass().getName(),
-        exposed_methods: exposedMethods(object),
-        discovery_source: "existing_instance"
-      });
+      try {
+        var object = interfaces.get(name);
+        observeBridge(view, object, name, "existing_instance");
+      } catch (error) {
+        emit({
+          type: "bridge_call_tracking_unavailable",
+          capability_status: "BLOCKED",
+          webview_instance_id: bridgeIdentity(view),
+          interface_name: name,
+          error: String(error)
+        });
+      }
     }
   } catch (error) {
-    emit({type: "javascript_interfaces_unavailable", error: String(error)});
+    emit({
+      type: "javascript_interfaces_unavailable",
+      webview_instance_id: bridgeIdentity(view),
+      error: String(error)
+    });
   }
 }
 function exposedMethods(object) {
@@ -123,70 +330,140 @@ function exposedMethods(object) {
   }
   return exposed;
 }
-function hookBridgeMethods(view, object, interfaceName) {
-  var methods = exposedMethods(object);
-  if (methods.length === 0) {
-    emit({
-      type: "bridge_call_tracking_unavailable",
-      capability_status: "NOT_APPLICABLE",
-      interface_name: interfaceName,
-      reason: "No annotated methods are available for invocation tracking"
-    });
-    return;
+function hookBridgeMethods(view, object, interfaceName, methods, binding) {
+  if (binding === undefined || binding === null) {
+    binding = bindBridge(view, object, interfaceName);
   }
-  var hooked = 0;
-  methods.forEach(function (method) {
-    try {
-      var overloads = object[method.name].overloads;
-      for (var index = 0; index < overloads.length; index++) {
-        overloads[index].implementation = function () {
-          var page = safeCall(function () { return view.getUrl(); });
-          emit({
-            type: "javascript_bridge_call",
-            webview_instance_id: Java.use("java.lang.System").identityHashCode(view),
-            interface_name: interfaceName,
-            interface_class: object.getClass().getName(),
-            method_name: method.name,
-            invocation_time: new Date().toISOString(),
-            current_page_url: page,
-            url: page.status === "CONFIRMED" ? page.value : null,
-            origin_source: "webview_current_url",
-            origin_verified: false,
-            origin_trusted: null,
-            call_observed: true,
-            evidence_source: "annotated_method_hook"
-          });
-          return this[method.name].apply(this, arguments);
-        };
+  if (methods === undefined || methods === null) {
+    if (binding.methods === null) {
+      try {
+        binding.methods = exposedMethods(object);
+      } catch (error) {
+        binding.methods = [];
+        binding.methods_error = String(error);
       }
-      if (overloads.length > 0) {
-        hooked++;
-      }
-    } catch (error) {
+    }
+    methods = binding.methods;
+  }
+  if (binding.methods_error !== null) {
+    if (binding.unavailable_status !== "BLOCKED") {
+      binding.unavailable_status = "BLOCKED";
       emit({
-        type: "bridge_method_hook_unavailable",
+        type: "bridge_call_tracking_unavailable",
         capability_status: "BLOCKED",
-        interface_name: interfaceName,
-        method_name: method.name,
-        error: String(error)
+        webview_instance_id: bridgeIdentity(view),
+        interface_name: binding.interface_name,
+        interface_class: binding.interface_class,
+        error: binding.methods_error
       });
     }
-  });
-  if (hooked === 0) {
-    emit({
-      type: "bridge_call_tracking_unavailable",
-      capability_status: "BLOCKED",
-      interface_name: interfaceName,
-      reason: "All annotated method hooks failed"
-    });
-  } else {
+    return;
+  }
+  var methodNames = [];
+  for (var methodIndex = 0; methodIndex < methods.length; methodIndex++) {
+    addBridgeValue(methodNames, String(methods[methodIndex].name));
+  }
+  if (methodNames.length === 0) {
+    if (binding.unavailable_status !== "NOT_APPLICABLE") {
+      binding.unavailable_status = "NOT_APPLICABLE";
+      emit({
+        type: "bridge_call_tracking_unavailable",
+        capability_status: "NOT_APPLICABLE",
+        webview_instance_id: bridgeIdentity(view),
+        interface_name: binding.interface_name,
+        interface_class: binding.interface_class,
+        reason: "No annotated methods are available for invocation tracking"
+      });
+    }
+    return;
+  }
+  var newlyReady = [];
+  var methodOwner = bridgeMethodOwner(object);
+  for (var index = 0; index < methodNames.length; index++) {
+    var methodName = methodNames[index];
+    if (binding.ready_methods.indexOf(methodName) !== -1) {
+      continue;
+    }
+    var previousStatus = bridgeMethodStatus(binding, methodName);
+    try {
+      var overloads = methodOwner[methodName].overloads;
+      if (overloads.length === 0) {
+        throw new Error("No Frida overload is available");
+      }
+      var keys = [];
+      for (var overloadIndex = 0; overloadIndex < overloads.length; overloadIndex++) {
+        var hook = installBridgeHook(object, methodName, overloads[overloadIndex]);
+        addBridgeValue(keys, hook.key);
+      }
+      for (var keyIndex = 0; keyIndex < keys.length; keyIndex++) {
+        addBridgeValue(binding.hook_keys, keys[keyIndex]);
+      }
+      addBridgeValue(binding.ready_methods, methodName);
+      setBridgeMethodStatus(binding, methodName, "READY");
+      newlyReady.push(methodName);
+    } catch (error) {
+      setBridgeMethodStatus(binding, methodName, "BLOCKED");
+      if (previousStatus !== "BLOCKED") {
+        emit({
+          type: "bridge_method_hook_unavailable",
+          capability_status: "BLOCKED",
+          webview_instance_id: bridgeIdentity(view),
+          interface_name: binding.interface_name,
+          interface_class: binding.interface_class,
+          method_name: methodName,
+          error: String(error)
+        });
+      }
+    }
+  }
+  if (newlyReady.length > 0) {
+    binding.unavailable_status = null;
     emit({
       type: "bridge_call_tracking_ready",
-      interface_name: interfaceName,
-      hooked_method_count: hooked,
+      webview_instance_id: bridgeIdentity(view),
+      interface_name: binding.interface_name,
+      interface_class: binding.interface_class,
+      method_names: newlyReady,
+      hooked_method_count: binding.ready_methods.length,
       origin_verified: false
     });
   }
+  if (binding.ready_methods.length === 0 && binding.unavailable_status !== "BLOCKED") {
+    binding.unavailable_status = "BLOCKED";
+    emit({
+      type: "bridge_call_tracking_unavailable",
+      capability_status: "BLOCKED",
+      webview_instance_id: bridgeIdentity(view),
+      interface_name: binding.interface_name,
+      interface_class: binding.interface_class,
+      reason: "All annotated method hooks failed"
+    });
+  }
+}
+function observeBridge(view, object, interfaceName, discoverySource) {
+  var binding = bindBridge(view, object, interfaceName);
+  if (!binding.registration_observed) {
+    if (binding.methods === null) {
+      try {
+        binding.methods = exposedMethods(object);
+      } catch (error) {
+        binding.methods = [];
+        binding.methods_error = String(error);
+      }
+    }
+    emit({
+      type: "javascript_interface_registered",
+      webview_instance_id: bridgeIdentity(view),
+      interface_name: binding.interface_name,
+      java_class: binding.interface_class,
+      interface_class: binding.interface_class,
+      exposed_methods: binding.methods,
+      discovery_source: discoverySource,
+      process_identity: null
+    });
+    binding.registration_observed = true;
+  }
+  hookBridgeMethods(view, object, binding.interface_name, binding.methods, binding);
 }
 function hookOverloads(owner, name, callback) {
   try {
@@ -226,20 +503,38 @@ function configurationOf(view) {
         return r'''
 hookOverloads(Java.use("android.webkit.WebView"), "addJavascriptInterface", function (object, name) {
   var registered = this.addJavascriptInterface(object, name);
-  hookBridgeMethods(this, object, String(name));
-  emit({
-    type: "javascript_interface_registered",
-    webview_instance_id: Java.use("java.lang.System").identityHashCode(this),
-    interface_name: String(name),
-    java_class: object.getClass().getName(),
-    exposed_methods: exposedMethods(object),
-    process_identity: null
-  });
+  try {
+    observeBridge(this, object, String(name), "addJavascriptInterface");
+  } catch (error) {
+    try {
+      emit({
+        type: "bridge_call_tracking_unavailable",
+        capability_status: "BLOCKED",
+        webview_instance_id: bridgeIdentity(this),
+        interface_name: String(name),
+        error: String(error)
+      });
+    } catch (_) {}
+  }
   return registered;
 });
 hookOverloads(Java.use("android.webkit.WebView"), "removeJavascriptInterface", function (name) {
-  emit({type: "javascript_interface_removed", webview_instance_id: Java.use("java.lang.System").identityHashCode(this), interface_name: String(name)});
-  return this.removeJavascriptInterface(name);
+  var removed = this.removeJavascriptInterface(name);
+  try {
+    unbindBridge(this, String(name));
+    emit({type: "javascript_interface_removed", webview_instance_id: bridgeIdentity(this), interface_name: String(name)});
+  } catch (error) {
+    try {
+      emit({
+        type: "bridge_call_tracking_unavailable",
+        capability_status: "BLOCKED",
+        webview_instance_id: bridgeIdentity(this),
+        interface_name: String(name),
+        error: String(error)
+      });
+    } catch (_) {}
+  }
+  return removed;
 });
 '''
 
@@ -339,16 +634,30 @@ hookOverloads(Java.use("android.webkit.WebView"), "loadDataWithBaseURL", functio
 
     @staticmethod
     def _discovery_section(include_bridge: bool, controlled_fixture: bool = False) -> str:
+        # Controlled fixtures are registered before this Script starts, just like
+        # pre-existing App interfaces. Never re-register the fixture here.
+        bridge_discovery = "discoverExistingInterfaces(view);" if include_bridge else ""
         if controlled_fixture and include_bridge:
-            bridge_discovery = r'''
+            bridge_discovery += r'''
       if (String(view.getTag()) === "phase3aFixture") {
-        view.addJavascriptInterface(view, "phase3aBridge");
-      } else {
-        discoverExistingInterfaces(view);
+        try {
+          var fixtureBridge = view.getJavascriptInterfaces().get("phase3aBridge");
+          if (fixtureBridge === null || fixtureBridge === undefined) {
+            throw new Error("The pre-registered controlled Bridge is missing");
+          }
+          // This is an explicit harmless call to the tagged test fixture, not
+          // an invocation of a host App Bridge or a trust/origin assertion.
+          fixtureBridge.phase3aPing("controlled");
+        } catch (error) {
+          emit({
+            type: "controlled_fixture_invocation_unavailable",
+            capability_status: "BLOCKED",
+            webview_instance_id: bridgeIdentity(view),
+            error: String(error)
+          });
+        }
       }
 '''
-        else:
-            bridge_discovery = "discoverExistingInterfaces(view);" if include_bridge else ""
         return r'''
 Java.scheduleOnMainThread(function () {
   Java.choose("android.webkit.WebView", {

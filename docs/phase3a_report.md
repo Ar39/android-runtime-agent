@@ -6,6 +6,8 @@
 
 Review Fix 专项报告见 [`phase3a_review_fix.md`](phase3a_review_fix.md)，其中包含 Bridge 实际调用追踪、实例级 File Access 关联和 Observation 截断完整性三项修复及最终验证结果。
 
+后续 Review Fix 2 见 [`phase3a_review_fix_2.md`](phase3a_review_fix_2.md)：已有 JavaScript Bridge 的调用 Hook、去重、多实例关联和真实设备限制。最新 Live 状态以该报告为准，本节保留历史 fixture 证据。
+
 本阶段交付了一个真实可运行的 WebView Runtime Security Testing Skill，而不是只有 Skill 文本或 Frida 示例。它复用现有 Hermes + Python Runtime Engine + Android Runtime 架构，动态脚本继续通过 Phase 2 Script Governance 执行。
 
 ## 1. 交付能力

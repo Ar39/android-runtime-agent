@@ -12,6 +12,7 @@ from android_runtime.models import SessionState
 from android_runtime.service import RuntimeService
 from android_runtime.tasks.models import RuntimeTask, TaskStatus, TaskTarget, TaskType
 from android_runtime.webview.models import WebViewTestInput, WebViewTestScope
+from tests.live.controlled_bridge_dex import CONTROLLED_BRIDGE_DEX_B64
 
 SERIAL = os.getenv("ANDROID_RUNTIME_LIVE_SERIAL")
 PACKAGE = os.getenv("ANDROID_RUNTIME_LIVE_PACKAGE", "com.google.android.apps.nexuslauncher")
@@ -40,13 +41,22 @@ Java.perform(function () {
       settings.setAllowContentAccess(false);
       settings.setAllowFileAccessFromFileURLs(false);
       settings.setAllowUniversalAccessFromFileURLs(false);
-      view.addJavascriptInterface(view, "phase3aBridge");
+      var dexBytes = Java.use("android.util.Base64").decode("''' + CONTROLLED_BRIDGE_DEX_B64 + r'''", 0);
+      var dexBuffer = Java.use("java.nio.ByteBuffer").wrap(dexBytes);
+      var Loader = Java.use("dalvik.system.InMemoryDexClassLoader");
+      var loader = Loader.$new(dexBuffer, application.getClassLoader());
+      var BridgeClass = Java.ClassFactory.get(loader).use("com.example.phase3a.ControlledBridge");
+      var bridge = BridgeClass.$new();
+      view.addJavascriptInterface(bridge, "phase3aBridge");
       globalThis.phase3aFixture = view;
+      globalThis.phase3aFixtureBridge = bridge;
       view.loadData("<html><body>phase3a controlled fixture</body></html>", "text/html", "UTF-8");
       send({
         type: "fixture_ready",
         instance_id: Java.use("java.lang.System").identityHashCode(view),
-        java_class: view.getClass().getName()
+        java_class: view.getClass().getName(),
+        bridge_class: bridge.getClass().getName(),
+        bridge_method: "phase3aPing"
       });
     } catch (error) {
       send({type: "error", description: String(error), stack: error.stack});
@@ -62,8 +72,12 @@ Java.perform(function () {
       onMatch: function (view) {
         try {
           if (String(view.getTag()) === "phase3aFixture") {
-            view.removeJavascriptInterface("phase3aBridge");
-            view.destroy();
+            try {
+              view.removeJavascriptInterface("phase3aBridge");
+              view.destroy();
+            } finally {
+              view.setTag(null);
+            }
           }
         } catch (error) {
           send({type: "error", description: String(error)});
@@ -169,25 +183,70 @@ def test_live_webview_runtime_security_fixture(tmp_path):
         report_path.write_text(report.model_dump_json(indent=2) + "\n", encoding="utf-8")
 
         assert report.execution_summary.succeeded == 1
+        fixture_instance_id = ready.data["payload"]["instance_id"]
+        assert ready.data["payload"]["bridge_class"] == "com.example.phase3a.ControlledBridge"
+        assert ready.data["payload"]["bridge_method"] == "phase3aPing"
         instances = [
             item for item in report.observations
             if item.data.get("payload", {}).get("type") == "webview_instance"
+            and item.data.get("payload", {}).get("webview_instance_id") == fixture_instance_id
         ]
-        assert instances, "No real WebView instance was observed"
+        assert instances, "The controlled WebView instance was not observed with its original instance ID"
         configuration = instances[0].data["payload"]["configuration"]
         assert configuration["javascript_enabled"]["value"] is True
         assert configuration["allow_file_access"]["value"] is False
         assert configuration["allow_content_access"]["value"] is False
         assert configuration["allow_universal_access_from_file_urls"]["value"] is False
+        enumeration_failures = [
+            item.data.get("payload", {})
+            for item in report.observations
+            if item.data.get("payload", {}).get("type") == "javascript_interfaces_unavailable"
+            and item.data.get("payload", {}).get("webview_instance_id") == fixture_instance_id
+        ]
+        if enumeration_failures:
+            pytest.skip(
+                "NOT RUN: this Android WebView does not expose getJavascriptInterfaces(); "
+                "the controlled existing-Bridge regression is blocked: " + json.dumps(enumeration_failures)
+            )
         registrations = [
             item for item in report.observations
             if item.data.get("payload", {}).get("type") == "javascript_interface_registered"
+            and item.data.get("payload", {}).get("interface_name") == "phase3aBridge"
         ]
-        assert registrations, "No real addJavascriptInterface registration was observed"
-        assert all(
-            isinstance(item.data["payload"]["exposed_methods"], list)
-            for item in registrations
-        ), "Bridge registration must include the actual reflection-derived method list"
+        assert registrations, "The pre-registered controlled Bridge was not discovered"
+        registration = registrations[0].data["payload"]
+        assert registration["discovery_source"] == "existing_instance"
+        assert registration["webview_instance_id"] == fixture_instance_id
+        assert any(
+            method.get("name") == "phase3aPing"
+            for method in registration["exposed_methods"]
+        ), "The real annotation-derived fixture method was not observed"
+        bridge_calls = [
+            item for item in report.observations
+            if item.data.get("payload", {}).get("type") == "javascript_bridge_call"
+            and item.data.get("payload", {}).get("interface_name") == "phase3aBridge"
+            and item.data.get("payload", {}).get("method_name") == "phase3aPing"
+        ]
+        if not bridge_calls:
+            blocked = [
+                item.data.get("payload", {})
+                for item in report.observations
+                if item.data.get("payload", {}).get("type") in {
+                    "javascript_interfaces_unavailable",
+                    "bridge_call_tracking_unavailable",
+                    "bridge_method_hook_unavailable",
+                    "controlled_fixture_invocation_unavailable",
+                }
+            ]
+            if blocked:
+                pytest.skip("NOT RUN: the authorized runtime could not track the controlled Bridge: " + json.dumps(blocked))
+        assert len(bridge_calls) == 1, "The controlled fixture invocation must be observed exactly once"
+        fixture_call = bridge_calls[0].data["payload"]
+        assert fixture_call["webview_instance_id"] == fixture_instance_id
+        assert fixture_call["interface_class"] == "com.example.phase3a.ControlledBridge"
+        assert fixture_call["origin_verified"] is False
+        assert fixture_call["origin_trusted"] is None
+        assert fixture_call["call_observed"] is True
         assert report.evidence_refs
         assert report.executed_tests[0].execution_id
         assert report.test_plan.target.process_identity == attached.process_identity

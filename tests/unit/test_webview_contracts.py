@@ -199,12 +199,31 @@ def test_builtin_script_has_valid_syntax_hash_and_no_forbidden_patterns():
 
 def test_builtin_script_tracks_annotated_method_invocation_and_instance_identity():
     generated = WebViewScriptGenerator().build([WebViewTestScope.JAVASCRIPT_BRIDGE, WebViewTestScope.FILE_ACCESS])
-    assert "hookBridgeMethods(this, object" in generated.source
+    assert "observeBridge(this, object" in generated.source
+    assert "observeBridge(view, object, name, \"existing_instance\")" in generated.source
     assert "javascript_bridge_call" in generated.source
     assert "origin_verified: false" in generated.source
     assert "invocation_time" in generated.source
     assert "webview_instance_id" in generated.source
     assert "bridge_call_tracking_unavailable" in generated.source
+    assert "bridgeHooks" in generated.source
+    assert "sameJavaObject" in generated.source
+    assert "record.overload.apply(receiver, args)" in generated.source
+
+
+def test_controlled_fixture_uses_preexisting_bridge_without_reregistration():
+    controlled = WebViewScriptGenerator().build(
+        [WebViewTestScope.DISCOVERY, WebViewTestScope.JAVASCRIPT_BRIDGE],
+        controlled_fixture=True,
+    )
+    normal = WebViewScriptGenerator().build([
+        WebViewTestScope.DISCOVERY,
+        WebViewTestScope.JAVASCRIPT_BRIDGE,
+    ])
+    assert "phase3aPing" in controlled.source
+    assert "view.addJavascriptInterface(view" not in controlled.source
+    assert "phase3aPing" not in normal.source
+    assert "observeBridge(view, object, name, \"existing_instance\")" in controlled.source
 
 
 def test_scope_controls_generated_sections():
