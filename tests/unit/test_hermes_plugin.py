@@ -226,6 +226,48 @@ def test_plugin_submit_runtime_task_builds_governed_request(monkeypatch):
     assert "script_hash" not in body
 
 
+def test_plugin_submit_intent_surface_discovery_task(monkeypatch):
+    client = Mock()
+    client.request.return_value = {"task_id": "TASK_" + "c" * 32, "status": "PENDING"}
+    monkeypatch.setattr(tools, "_get_client", lambda: client)
+    args = task_args()
+    args["task_type"] = "INTENT_SURFACE_DISCOVERY"
+    args["parameters"] = {"include_deep_links": True, "max_components": 64, "max_routes": 32}
+    result = parse(tools.android_submit_runtime_task(args))
+    assert result["status"] == "PENDING"
+    body = client.request.call_args.args[2]
+    assert body["task_type"] == "INTENT_SURFACE_DISCOVERY"
+    assert body["parameters"]["max_components"] == 64
+    assert body["parameters"]["max_routes"] == 32
+    assert body["target"]["process_identity"] == "pi.v1.testidentity"
+    assert "script_hash" not in body
+
+
+def test_plugin_rejects_unknown_runtime_task_type(monkeypatch):
+    client = Mock()
+    monkeypatch.setattr(tools, "_get_client", lambda: client)
+    args = task_args()
+    args["task_type"] = "UNKNOWN_TASK_TYPE"
+    result = parse(tools.android_submit_runtime_task(args))
+    assert result["error_code"] == "INVALID_TOOL_ARGUMENTS"
+    client.request.assert_not_called()
+
+
+def test_intent_task_schema_and_skill_describe_discovery_workflow():
+    schema = TOOL_SCHEMAS["android_submit_runtime_task"]["parameters"]
+    assert "INTENT_SURFACE_DISCOVERY" in schema["properties"]["task_type"]["enum"]
+    project = Path(__file__).resolve().parents[2]
+    for relative in (
+        "hermes/skills/android-runtime-testing/SKILL.md",
+        "hermes/plugin/android_runtime/skills/android-runtime-testing/SKILL.md",
+    ):
+        text = (project / relative).read_text()
+        assert "INTENT_SURFACE_DISCOVERY" in text
+        assert "android_get_task_observations" in text
+        assert "runtime_unverified" in text
+        assert "declaration evidence" in text
+
+
 def test_plugin_dynamic_script_uses_task_api_without_client_hash(monkeypatch):
     client = Mock()
     client.request.return_value = {"task_id": "TASK_" + "a" * 32, "script_execution_id": "EXE_" + "b" * 32}

@@ -148,7 +148,7 @@ ANDROID_SUBMIT_RUNTIME_TASK = _schema(
         "properties": {
             "task_type": {
                 "type": "string",
-                "enum": ["DEVICE_INFO", "APP_PROCESS_LIST", "APP_PROCESS_INFO", "RUNTIME_OBSERVATION", "APP_RUNTIME_ATTACH", "APP_RUNTIME_DETACH"],
+                "enum": ["DEVICE_INFO", "APP_PROCESS_LIST", "APP_PROCESS_INFO", "RUNTIME_OBSERVATION", "APP_RUNTIME_ATTACH", "APP_RUNTIME_DETACH", "INTENT_SURFACE_DISCOVERY"],
             },
             "session_id": _SESSION,
             "target": _TARGET,

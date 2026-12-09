@@ -8,6 +8,16 @@ import pytest
 from android_runtime.adapters.adb_adapter import ADBAdapter
 from android_runtime.errors import RuntimeEngineError
 
+COMPLETE_DUMP = '''Activity Resolver Table:
+Receiver Resolver Table:
+Service Resolver Table:
+Packages:
+  Package [com.example.app]:
+Compiler stats:
+  [com.example.app]
+    base.apk - 1
+'''
+
 
 def completed(stdout: str = "", stderr: str = "", returncode: int = 0):
     return subprocess.CompletedProcess(["adb"], returncode, stdout, stderr)
@@ -150,7 +160,7 @@ def test_adb_foreground_activity_parser():
 
 
 def test_adb_dump_package_binds_serial_and_read_only_flags():
-    with patch("android_runtime.adapters.adb_adapter.subprocess.run", return_value=completed("Activity Resolver Table:\n")) as run:
+    with patch("android_runtime.adapters.adb_adapter.subprocess.run", return_value=completed(COMPLETE_DUMP)) as run:
         output = ADBAdapter().dump_package("emulator-5554", "com.example.app")
     assert output.startswith("Activity Resolver Table")
     assert run.call_args.args[0] == [
@@ -160,7 +170,7 @@ def test_adb_dump_package_binds_serial_and_read_only_flags():
 
 
 def test_adb_dump_package_can_disable_optional_metadata():
-    with patch("android_runtime.adapters.adb_adapter.subprocess.run", return_value=completed("")) as run:
+    with patch("android_runtime.adapters.adb_adapter.subprocess.run", return_value=completed(COMPLETE_DUMP)) as run:
         ADBAdapter().dump_package("emulator-5554", "com.example.app", all_components=False, detailed_filters=False)
     assert run.call_args.args[0][-4:] == ["shell", "dumpsys", "package", "com.example.app"]
 

@@ -48,10 +48,15 @@ INTENT_DUMP = '''Activity Resolver Table:
           Scheme: "https"
           Host: "example.test"
           PathPrefix: "/open"
+Receiver Resolver Table:
+Service Resolver Table:
 Packages:
   Package [com.example.app]:
     activities:
       com.example.app/.DeepActivity
+Compiler stats:
+  [com.example.app]
+    base.apk - 1
 '''
 
 
