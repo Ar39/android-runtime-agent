@@ -361,6 +361,8 @@ class ADBAdapter:
                 context={"device_serial": serial, "package_name": package_name},
                 http_status=422,
             )
+        from ..intents.discovery import validate_package_dump
+        validate_package_dump(package_name, result.stdout, device_serial=serial)
         return result.stdout
 
     def get_foreground_app(self, serial: str) -> ForegroundApp | None:

@@ -35,6 +35,7 @@ Service Resolver Table:
       android.intent.action.BIND:
         def com.example.app/.BoundService filter 222 permission android.permission.BIND_JOB_SERVICE
           Action: "android.intent.action.BIND"
+Receiver Resolver Table:
 Provider Resolver Table:
   Non-Data Actions:
       android.content.action.SEARCH:
@@ -52,6 +53,9 @@ Packages:
       com.example.app/.BoundService
     providers:
       com.example.app/.Provider
+Compiler stats:
+  [com.example.app]
+    base.apk - 1
 '''
 
 PERMISSION_CONFLICT_DUMP = '''Activity Resolver Table:
@@ -61,10 +65,15 @@ PERMISSION_CONFLICT_DUMP = '''Activity Resolver Table:
           Action: "android.intent.action.VIEW"
         def com.example.app/.DeepActivity filter 222 permission com.example.permission.TWO
           Action: "android.intent.action.VIEW"
+Receiver Resolver Table:
+Service Resolver Table:
 Packages:
   Package [com.example.app]:
     activities:
       com.example.app/.DeepActivity
+Compiler stats:
+  [com.example.app]
+    base.apk - 1
 '''
 
 

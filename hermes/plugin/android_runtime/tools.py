@@ -412,7 +412,7 @@ def android_submit_runtime_task(args: dict, **kwargs: Any) -> str:
     def action() -> dict[str, Any]:
         _validate_keys(args, {"task_type", "session_id", "target", "parameters", "timeout", "metadata"}, {"task_type", "session_id", "target"})
         task_type = args.get("task_type")
-        if task_type not in {"DEVICE_INFO", "APP_PROCESS_LIST", "APP_PROCESS_INFO", "RUNTIME_OBSERVATION", "APP_RUNTIME_ATTACH", "APP_RUNTIME_DETACH"}:
+        if task_type not in {"DEVICE_INFO", "APP_PROCESS_LIST", "APP_PROCESS_INFO", "RUNTIME_OBSERVATION", "APP_RUNTIME_ATTACH", "APP_RUNTIME_DETACH", "INTENT_SURFACE_DISCOVERY"}:
             raise ToolFailure("INVALID_TOOL_ARGUMENTS", "Ordinary Runtime Task type is unknown or requires the dedicated Script tool")
         parameters = args.get("parameters", {})
         metadata = args.get("metadata", {})

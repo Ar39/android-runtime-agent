@@ -7,6 +7,8 @@ import re
 from collections import OrderedDict
 from dataclasses import dataclass, field
 
+from ..errors import RuntimeEngineError, not_found
+from ..validation import validate_package_name
 from ..webview.models import FindingConfidence
 from .models import (
     DeepLinkRoute,
@@ -33,6 +35,159 @@ _FILTER_FIELD_RE = re.compile(
 _PERMISSION_RE = re.compile(r"(?:^|\s)permission\s+([A-Za-z_][A-Za-z0-9_.]*)")
 _PROTECTION_RE = re.compile(r"protectionLevel=([A-Za-z_|]+)")
 _DECLARED_PERMISSION_RE = re.compile(r"^\s+([A-Za-z_][A-Za-z0-9_.]*):\s+prot=([A-Za-z_|]+),", re.MULTILINE)
+
+_DUMP_TIMEOUT_MARKERS = (
+    "timeout while dumping",
+    "timed out",
+    "timeout",
+    "read timeout",
+    "write timeout",
+    "dump timeout",
+    "deadline exceeded",
+)
+_DUMP_PERMISSION_MARKERS = (
+    "permission denied",
+    "permission denial",
+    "securityexception",
+    "security exception",
+    "access denied",
+    "not permitted",
+    "operation not permitted",
+    "not allowed",
+    "requires permission",
+    "requires root",
+    "has no permission",
+)
+_DUMP_UNSUPPORTED_MARKERS = (
+    "unknown option",
+    "unknown argument",
+    "unexpected argument",
+    "invalid option",
+    "invalid argument",
+    "unrecognized option",
+    "no such option",
+    "unknown flag",
+    "unknown command",
+    "command not found",
+    "not supported",
+    "unsupported option",
+    "unsupported command",
+    "too many arguments",
+    "missing argument",
+    "usage:",
+)
+_DUMP_INCOMPLETE_MARKERS = (
+    "output truncated",
+    "truncated",
+    "failed to dump",
+    "could not dump",
+    "broken pipe",
+    "connection reset",
+    "transaction failed",
+    "service is not available",
+    "service not available",
+    "service is unavailable",
+    "no such service",
+    "couldn't find service",
+    "could not find service",
+    "read error",
+    "fatal",
+    "failed",
+    "error",
+)
+_REQUIRED_DUMP_SECTIONS = (
+    "Activity Resolver Table:",
+    "Receiver Resolver Table:",
+    "Service Resolver Table:",
+    "Packages:",
+)
+
+
+def _dump_error(code: str, message: str, package_name: str, device_serial: str | None, *, status: int = 502) -> RuntimeEngineError:
+    context = {"package_name": package_name}
+    if device_serial is not None:
+        context["device_serial"] = device_serial
+    return RuntimeEngineError(code, message, retryable=False, context=context, http_status=status)
+
+
+def _classify_dump_line(line: str) -> str | None:
+    normalized = line.strip().casefold()
+    dumpsys_line = normalized.startswith("dumpsys:")
+    if dumpsys_line:
+        normalized = normalized.removeprefix("dumpsys:").strip()
+    elif normalized.startswith(("error:", "failed:", "fatal:")):
+        return "INCOMPLETE"
+    elif normalized.startswith(("permission denied", "permission denial", "securityexception", "security exception", "access denied")):
+        return "PERMISSION_DENIED"
+    elif normalized.startswith(("timeout while dumping", "timed out", "read timeout", "dump timeout")):
+        return "TIMEOUT"
+    else:
+        return None
+    if any(marker in normalized for marker in _DUMP_TIMEOUT_MARKERS):
+        return "TIMEOUT"
+    if any(marker in normalized for marker in _DUMP_PERMISSION_MARKERS):
+        return "PERMISSION_DENIED"
+    if any(marker in normalized for marker in _DUMP_UNSUPPORTED_MARKERS):
+        return "UNSUPPORTED"
+    if "service" in normalized and any(marker in normalized for marker in ("not available", "unavailable", "not found")):
+        return "INCOMPLETE"
+    if any(marker in normalized for marker in _DUMP_INCOMPLETE_MARKERS):
+        return "INCOMPLETE"
+    return None
+
+
+def validate_package_dump(package_name: str, text: str, *, device_serial: str | None = None) -> None:
+    """Fail closed when Package Manager output is incomplete or unclassifiable.
+
+    Android 13's complete shape includes the three resolver tables, package
+    details, and a terminal compiler-stats section. Other versions that do not
+    expose these anchors are reported as unknown rather than guessed complete.
+    """
+    try:
+        package_name = validate_package_name(package_name)
+    except ValueError as exc:
+        raise _dump_error("INTENT_PACKAGE_INVALID", str(exc), package_name, device_serial, status=422) from exc
+    if not text or not text.strip():
+        raise _dump_error("INTENT_PACKAGE_DUMP_EMPTY", "Package Manager returned an empty package dump", package_name, device_serial)
+    if "Unable to find package" in text:
+        raise not_found(
+            "INTENT_PACKAGE_NOT_FOUND",
+            "The selected package is not installed on the authorized device",
+            {"device_serial": device_serial, "package_name": package_name},
+        )
+    for line in text.splitlines():
+        category = _classify_dump_line(line)
+        if category == "TIMEOUT":
+            raise _dump_error("INTENT_PACKAGE_DUMP_TIMEOUT", "Package Manager reported a dump timeout; partial output is not accepted", package_name, device_serial)
+        if category == "PERMISSION_DENIED":
+            raise _dump_error("INTENT_PACKAGE_DUMP_PERMISSION_DENIED", "Package Manager dump access was denied; partial output is not accepted", package_name, device_serial, status=403)
+        if category == "UNSUPPORTED":
+            raise _dump_error("INTENT_PACKAGE_DUMP_UNSUPPORTED", "The device rejected Package Manager dump arguments; discovery is incomplete", package_name, device_serial, status=422)
+        if category == "INCOMPLETE":
+            raise _dump_error("INTENT_PACKAGE_DUMP_INCOMPLETE", "Package Manager reported an incomplete or failed dump", package_name, device_serial)
+    missing = [section for section in _REQUIRED_DUMP_SECTIONS if section not in text]
+    package_header = f"Package [{package_name}]"
+    if package_header not in text:
+        missing.append(package_header)
+    compiler_index = text.rfind("Compiler stats:")
+    if compiler_index < 0:
+        missing.append("Compiler stats:")
+    if missing:
+        raise _dump_error(
+            "INTENT_PACKAGE_DUMP_COMPLETENESS_UNKNOWN",
+            "Package dump completeness cannot be established for this Android output format; discovery is not marked complete",
+            package_name,
+            device_serial,
+        )
+    terminal = text[compiler_index:]
+    last_line = next((line.strip() for line in reversed(terminal.splitlines()) if line.strip()), "")
+    if last_line in {f"[{package_name}]", "Compiler stats:"}:
+        raise _dump_error("INTENT_PACKAGE_DUMP_INCOMPLETE", "Package dump ends before the expected compiler-stats record", package_name, device_serial)
+    if f"[{package_name}]" not in terminal:
+        raise _dump_error("INTENT_PACKAGE_DUMP_COMPLETENESS_UNKNOWN", "The package-specific compiler-stats section is missing", package_name, device_serial)
+    if not re.search(r"\s+-\s+\d+\s*$", last_line):
+        raise _dump_error("INTENT_PACKAGE_DUMP_INCOMPLETE", "Package dump ends before the expected compiler-stats record", package_name, device_serial)
+
 
 _TYPE_BY_HEADER = {
     "Activity": IntentComponentType.ACTIVITY,
@@ -181,6 +336,7 @@ def parse_package_dump(
     parameters: IntentSurfaceDiscoveryParameters | None = None,
 ) -> IntentDiscoveryResult:
     """Parse declaration evidence without asserting runtime reachability or exported state."""
+    validate_package_dump(package_name, text)
     parameters = parameters or IntentSurfaceDiscoveryParameters()
     selected_types = set(parameters.component_types) or set(_TYPE_BY_HEADER.values())
     levels = _permission_levels(text)

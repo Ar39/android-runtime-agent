@@ -4,6 +4,8 @@
 分支：`phase-3b-intent-deeplink`
 状态：**只读 Discovery 已实现；主动 Intent 测试尚未开始**
 
+Review Fix 1 见 [`phase3b_review_fix_1.md`](phase3b_review_fix_1.md)：补齐 Hermes Task 暴露、Discovery 工作流和 Package Dump 完整性校验；最新全量结果为 303 passed、5 skipped，真实只读 Live 为 1 passed。
+
 ## 实现范围
 
 本阶段只实现 Intent/Deep Link 的只读发现和契约，不实现 `am start`、广播、Service 调用、Frida Intent Hook 或主动参数变形。

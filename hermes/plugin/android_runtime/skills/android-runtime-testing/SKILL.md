@@ -32,8 +32,15 @@ Use `android_submit_runtime_task` only for these ordinary Task types:
 - `RUNTIME_OBSERVATION`
 - `APP_RUNTIME_ATTACH`
 - `APP_RUNTIME_DETACH`
+- `INTENT_SURFACE_DISCOVERY`
 
 Pass the exact Session target and only parameters defined for that Task type. Query `android_get_runtime_task` until the Task reaches an actual result state. Use `android_get_task_observations` for normalized runtime evidence.
+
+### Read-only Intent and Deep Link discovery
+
+For an explicitly selected Session target, submit `INTENT_SURFACE_DISCOVERY` with only its documented parameters. This is a read-only Package Manager operation and does not require Frida Attach; do not Attach solely for this Task. Poll `android_get_runtime_task` until `SUCCEEDED`, `FAILED`, `TIMED_OUT`, `CANCELLED`, or `STOP_UNCONFIRMED`, then call `android_get_task_observations` and preserve every Observation/Evidence reference.
+
+The result is declaration evidence, not runtime-verified reachability. `exported`, runtime delivery, caller identity, and sensitive impact remain unverified when their fields are `null` or the Route is `runtime_unverified`. A missing permission value is not proof of missing protection. Do not replace this Task with arbitrary ADB commands or treat an exported/filter declaration as a vulnerability.
 
 Use `APP_RUNTIME_ATTACH` and `APP_RUNTIME_DETACH` when the Task lifecycle should own Attach/Detach; use the Phase 1 tools when managing the Session directly. Do not issue conflicting lifecycle operations concurrently on one Session.
 
