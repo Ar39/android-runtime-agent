@@ -192,6 +192,26 @@ class FindingValidator:
             url = str(payload.get("url", ""))
             if not self._is_dangerous_method(method_name) or payload.get("call_observed") is not True:
                 continue
+            attribution_status = payload.get("attribution_status")
+            interface_attribution_status = payload.get("interface_attribution_status")
+            if attribution_status in {"ambiguous", "unverified"} or interface_attribution_status in {"ambiguous", "unverified"}:
+                add_finding(
+                    title="Sensitive Bridge method invoked with unverified WebView attribution",
+                    category="JAVASCRIPT_BRIDGE",
+                    severity=FindingSeverity.LOW,
+                    confidence=FindingConfidence.LOW,
+                    status=FindingValidationStatus.INCONCLUSIVE,
+                    observations_for_finding=[observation],
+                    component=str(payload.get("interface_class") or payload.get("java_class") or observation.target.process_name),
+                    root_cause=(
+                        f"Observed call to {method_name}, but WebView attribution={attribution_status or 'UNSPECIFIED'} "
+                        f"and interface attribution={interface_attribution_status or 'UNSPECIFIED'}"
+                    ),
+                    impact="The invocation is preserved, but no specific WebView security impact can be established from an ambiguous receiver binding",
+                    remediation="Verify the originating WebView and interface independently before assessing exposed Native capabilities",
+                    limitations=[str(payload.get("attribution_reason") or "WebView or interface attribution is not independently verified")],
+                )
+                continue
             origin_verified = payload.get("origin_verified")
             origin_trusted = payload.get("origin_trusted")
             if origin_verified is not True or origin_trusted is None:
