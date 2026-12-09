@@ -118,7 +118,7 @@ Stage 1 adds read-only Intent Surface Discovery coverage:
 - `test_intent_uri.py` — URI normalization, one-pass decoding, duplicate/ordered query parameters, empty values, invalid encoding, IPv6 and bounded inputs.
 - `test_intent_discovery.py` — real Package Manager sample parsing, resolver deduplication, permission conflicts, provider exclusion, target isolation and truncation.
 - `test_intent_task_handler.py` — Task/Evidence construction and DeviceManager forwarding.
-- `test_intent_dump_integrity.py` — complete/empty/timeout/truncated/unsupported/permission-denied dumps, stdout/stderr and prefixless diagnostics, package-not-found, unknown formats, benign stderr warnings and ordinary logs, component-name/prose false-positive controls, and fail-closed ADB/Parser validation.
+- `test_intent_dump_integrity.py` — complete/empty/timeout/truncated/unsupported/permission-denied dumps, stdout/stderr and prefixless diagnostics, punctuation boundaries, package-not-found, unknown formats, benign stderr warnings and ordinary logs, component-name/prose false-positive controls, and fail-closed ADB/Parser validation.
 - `test_hermes_plugin.py` — Hermes `INTENT_SURFACE_DISCOVERY` submission, unknown TaskType rejection, Tool Schema enum and Skill workflow consistency.
 - `test_intent_surface_discovery_task_lifecycle` in `tests/integration/test_runtime_api.py` — actual FastAPI + TaskManager Discovery Task execution.
 
@@ -130,7 +130,7 @@ ANDROID_RUNTIME_LIVE_PACKAGE=com.example.app \
 uv run pytest tests/live/test_intent_surface_discovery.py -q -s
 ```
 
-The Live result is declaration evidence only; exported state, runtime delivery, caller identity and vulnerability status remain unverified. See `docs/phase3b_intent_discovery.md` for Stage 1 results, `docs/phase3b_review_fix_1.md` for Hermes exposure and Package Dump completeness validation, `docs/phase3b_review_fix_2.md` for stderr diagnostic integrity, and `docs/phase3b_review_fix_3.md` for prefixless diagnostic classification.
+The Live result is declaration evidence only; exported state, runtime delivery, caller identity and vulnerability status remain unverified. See `docs/phase3b_intent_discovery.md` for Stage 1 results, `docs/phase3b_review_fix_1.md` for Hermes exposure and Package Dump completeness validation, `docs/phase3b_review_fix_2.md` for stderr diagnostic integrity, `docs/phase3b_review_fix_3.md` for prefixless diagnostic classification, and `docs/phase3b_review_fix_4.md` for punctuation boundaries.
 
 ## Full verification
 

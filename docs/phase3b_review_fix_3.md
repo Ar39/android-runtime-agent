@@ -118,3 +118,5 @@ fix: classify prefixless package dump diagnostics
 ```
 
 完成后停止，等待独立 Review，不自动开始 Phase 3B-2。
+
+后续标点边界修复见 [`phase3b_review_fix_4.md`](phase3b_review_fix_4.md)：支持句号、逗号、分号、右括号和右方括号，同时保留行首匹配与误报控制。

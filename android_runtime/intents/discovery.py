@@ -112,13 +112,13 @@ def _dump_error(code: str, message: str, package_name: str, device_serial: str |
 
 def _matches_diagnostic_prefix(text: str, markers: tuple[str, ...]) -> bool:
     """Match a marker only at a diagnostic boundary, not inside prose."""
-    return any(
-        text == marker
-        or text.startswith(marker + " ")
-        or text.startswith(marker + ":")
-        or text.startswith(marker + "\t")
-        for marker in markers
-    )
+    boundaries = (" ", "\t", ":", ".", ",", ";", ")", "]")
+    for marker in markers:
+        if text == marker:
+            return True
+        if any(text.startswith(marker + boundary) for boundary in boundaries):
+            return True
+    return False
 
 
 def _classify_dump_line(line: str) -> str | None:

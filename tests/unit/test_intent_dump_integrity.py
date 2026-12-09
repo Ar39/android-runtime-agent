@@ -178,3 +178,39 @@ def test_component_names_and_descriptions_do_not_trigger_diagnostics():
         assert result.discovered_component_count == 19
     text = REAL_DUMP.replace("Compiler stats:", "  Note: ordinary component timeout metadata\nCompiler stats:")
     validate_package_dump("com.google.android.apps.nexuslauncher", text)
+
+
+@pytest.mark.parametrize(("diagnostic", "error_code", "http_status"), [
+    ("output truncated.", "INTENT_PACKAGE_DUMP_INCOMPLETE", 502),
+    ("output truncated, partial result", "INTENT_PACKAGE_DUMP_INCOMPLETE", 502),
+    ("output truncated)", "INTENT_PACKAGE_DUMP_INCOMPLETE", 502),
+    ("output truncated]", "INTENT_PACKAGE_DUMP_INCOMPLETE", 502),
+    ("operation timed out.", "INTENT_PACKAGE_DUMP_TIMEOUT", 502),
+    ("timed out; retry unavailable", "INTENT_PACKAGE_DUMP_TIMEOUT", 502),
+    ("unknown option.", "INTENT_PACKAGE_DUMP_UNSUPPORTED", 422),
+    ("unknown option, --all-components", "INTENT_PACKAGE_DUMP_UNSUPPORTED", 422),
+])
+def test_diagnostic_punctuation_boundaries_reject_complete_stdout(diagnostic, error_code, http_status):
+    with patch(
+        "android_runtime.adapters.adb_adapter.subprocess.run",
+        return_value=completed(REAL_DUMP, diagnostic),
+    ):
+        with pytest.raises(RuntimeEngineError) as caught:
+            ADBAdapter().dump_package("emulator-5554", "com.google.android.apps.nexuslauncher")
+    assert caught.value.error_code == error_code
+    assert caught.value.http_status == http_status
+    assert caught.value.detail.retryable is False
+
+
+@pytest.mark.parametrize("description", [
+    "com.example.TimeoutActivity",
+    "com.example.ErrorActivity",
+    "Note: timeout metadata is available",
+    "The component name contains the word error.",
+])
+def test_punctuation_boundary_does_not_reject_ordinary_text(description):
+    with patch(
+        "android_runtime.adapters.adb_adapter.subprocess.run",
+        return_value=completed(REAL_DUMP, description),
+    ):
+        assert ADBAdapter().dump_package("emulator-5554", "com.google.android.apps.nexuslauncher") == REAL_DUMP
