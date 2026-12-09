@@ -112,3 +112,5 @@ fix: validate package dump stderr diagnostics
 ```
 
 完成后停止，不进入 Phase 3B-2。
+
+后续无前缀诊断分类修复见 [`phase3b_review_fix_3.md`](phase3b_review_fix_3.md)：统一可选 `dumpsys:`/severity 前缀处理，覆盖无前缀错误并控制组件名和普通日志误报。

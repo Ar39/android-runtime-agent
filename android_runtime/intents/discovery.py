@@ -110,28 +110,49 @@ def _dump_error(code: str, message: str, package_name: str, device_serial: str |
     return RuntimeEngineError(code, message, retryable=False, context=context, http_status=status)
 
 
+def _matches_diagnostic_prefix(text: str, markers: tuple[str, ...]) -> bool:
+    """Match a marker only at a diagnostic boundary, not inside prose."""
+    return any(
+        text == marker
+        or text.startswith(marker + " ")
+        or text.startswith(marker + ":")
+        or text.startswith(marker + "\t")
+        for marker in markers
+    )
+
+
 def _classify_dump_line(line: str) -> str | None:
     normalized = line.strip().casefold()
-    dumpsys_line = normalized.startswith("dumpsys:")
-    if dumpsys_line:
-        normalized = normalized.removeprefix("dumpsys:").strip()
-    elif normalized.startswith(("error:", "failed:", "fatal:")):
-        return "INCOMPLETE"
-    elif normalized.startswith(("permission denied", "permission denial", "securityexception", "security exception", "access denied")):
-        return "PERMISSION_DENIED"
-    elif normalized.startswith(("timeout while dumping", "timed out", "read timeout", "dump timeout")):
-        return "TIMEOUT"
-    else:
+    if not normalized:
         return None
-    if any(marker in normalized for marker in _DUMP_TIMEOUT_MARKERS):
+    # The prefix is optional. Severity prefixes are inspected for a more
+    # specific diagnostic before falling back to a generic failure.
+    if normalized.startswith("dumpsys:"):
+        normalized = normalized.removeprefix("dumpsys:").strip()
+    generic_failure = False
+    for prefix in ("error:", "failed:", "fatal:"):
+        if normalized.startswith(prefix):
+            generic_failure = True
+            normalized = normalized.removeprefix(prefix).strip()
+            break
+    if _matches_diagnostic_prefix(normalized, _DUMP_TIMEOUT_MARKERS + ("operation timed out", "operation timeout", "operation has timed out", "operation was timed out")):
         return "TIMEOUT"
-    if any(marker in normalized for marker in _DUMP_PERMISSION_MARKERS):
+    if _matches_diagnostic_prefix(normalized, _DUMP_PERMISSION_MARKERS):
         return "PERMISSION_DENIED"
-    if any(marker in normalized for marker in _DUMP_UNSUPPORTED_MARKERS):
+    if any(
+        re.search(r"\b" + re.escape(marker) + r"\b", normalized)
+        for marker in ("has no permission", "requires permission", "requires root", "securityexception", "security exception", "access denied", "operation not permitted")
+    ):
+        return "PERMISSION_DENIED"
+    if _matches_diagnostic_prefix(normalized, _DUMP_UNSUPPORTED_MARKERS):
         return "UNSUPPORTED"
-    if "service" in normalized and any(marker in normalized for marker in ("not available", "unavailable", "not found")):
+    if re.search(r"(?:option|argument|command|flag|--[\w-]+)\b[^:]*\bnot supported\b", normalized):
+        return "UNSUPPORTED"
+    if _matches_diagnostic_prefix(normalized, _DUMP_INCOMPLETE_MARKERS):
         return "INCOMPLETE"
-    if any(marker in normalized for marker in _DUMP_INCOMPLETE_MARKERS):
+    if re.match(r"^service(?:\s+['\"]?[\w.-]+['\"]?)?(?:\s+is)?\s+(?:unavailable|not available|not found)\b", normalized):
+        return "INCOMPLETE"
+    if generic_failure:
         return "INCOMPLETE"
     return None
 
