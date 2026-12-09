@@ -1,5 +1,14 @@
 {
   "$defs": {
+    "IntentComponentType": {
+      "enum": [
+        "ACTIVITY",
+        "SERVICE",
+        "BROADCAST_RECEIVER"
+      ],
+      "title": "IntentComponentType",
+      "type": "string"
+    },
     "ScriptCapability": {
       "enum": [
         "JAVA_HOOK",
@@ -63,6 +72,7 @@
         "RUNTIME_OBSERVATION",
         "APP_RUNTIME_ATTACH",
         "APP_RUNTIME_DETACH",
+        "INTENT_SURFACE_DISCOVERY",
         "FRIDA_SCRIPT_EXECUTE",
         "FRIDA_SCRIPT_STOP"
       ],
@@ -377,6 +387,85 @@
         "target"
       ],
       "title": "AppRuntimeDetachRuntimeTask",
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        },
+        "parameters": {
+          "additionalProperties": false,
+          "properties": {
+            "component_types": {
+              "items": {
+                "$ref": "#/$defs/IntentComponentType"
+              },
+              "maxItems": 3,
+              "title": "Component Types",
+              "type": "array"
+            },
+            "include_deep_links": {
+              "default": true,
+              "title": "Include Deep Links",
+              "type": "boolean"
+            },
+            "max_components": {
+              "default": 256,
+              "maximum": 1024,
+              "minimum": 1,
+              "title": "Max Components",
+              "type": "integer"
+            },
+            "max_routes": {
+              "default": 256,
+              "maximum": 1024,
+              "minimum": 1,
+              "title": "Max Routes",
+              "type": "integer"
+            }
+          },
+          "title": "IntentSurfaceDiscoveryParameters",
+          "type": "object"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/$defs/TaskTarget"
+        },
+        "task_id": {
+          "pattern": "^TASK_[a-f0-9]{32}$",
+          "title": "Task Id",
+          "type": "string"
+        },
+        "task_type": {
+          "const": "INTENT_SURFACE_DISCOVERY",
+          "description": "Discriminator for INTENT_SURFACE_DISCOVERY"
+        },
+        "timeout": {
+          "default": 30.0,
+          "exclusiveMinimum": 0.1,
+          "maximum": 300,
+          "title": "Timeout",
+          "type": "number"
+        }
+      },
+      "required": [
+        "task_type",
+        "session_id",
+        "target"
+      ],
+      "title": "IntentSurfaceDiscoveryRuntimeTask",
       "type": "object"
     },
     {

@@ -1,0 +1,496 @@
+{
+  "$defs": {
+    "DeepLinkRoute": {
+      "additionalProperties": false,
+      "properties": {
+        "auto_verify": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Auto Verify"
+        },
+        "categories": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Categories",
+          "type": "array"
+        },
+        "component_id": {
+          "pattern": "^CMP_[a-f0-9]{24}$",
+          "title": "Component Id",
+          "type": "string"
+        },
+        "component_name": {
+          "title": "Component Name",
+          "type": "string"
+        },
+        "confidence": {
+          "$ref": "#/$defs/FindingConfidence"
+        },
+        "discovery_source": {
+          "$ref": "#/$defs/IntentDiscoverySource"
+        },
+        "host": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Host"
+        },
+        "intent_action": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Intent Action"
+        },
+        "mime_types": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 16,
+          "title": "Mime Types",
+          "type": "array"
+        },
+        "package_name": {
+          "title": "Package Name",
+          "type": "string"
+        },
+        "parameter_names": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 64,
+          "title": "Parameter Names",
+          "type": "array"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path"
+        },
+        "path_pattern": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path Pattern"
+        },
+        "path_prefix": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path Prefix"
+        },
+        "port": {
+          "anyOf": [
+            {
+              "maxLength": 16,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Port"
+        },
+        "route_id": {
+          "pattern": "^DLR_[a-f0-9]{24}$",
+          "title": "Route Id",
+          "type": "string"
+        },
+        "scheme": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Scheme",
+          "type": "string"
+        },
+        "verification_status": {
+          "$ref": "#/$defs/RouteVerificationStatus",
+          "default": "runtime_unverified"
+        }
+      },
+      "required": [
+        "route_id",
+        "component_id",
+        "package_name",
+        "component_name",
+        "scheme",
+        "discovery_source",
+        "confidence"
+      ],
+      "title": "DeepLinkRoute",
+      "type": "object"
+    },
+    "FindingConfidence": {
+      "enum": [
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+        "UNKNOWN"
+      ],
+      "title": "FindingConfidence",
+      "type": "string"
+    },
+    "IntentComponent": {
+      "additionalProperties": false,
+      "properties": {
+        "component_id": {
+          "pattern": "^CMP_[a-f0-9]{24}$",
+          "title": "Component Id",
+          "type": "string"
+        },
+        "component_name": {
+          "title": "Component Name",
+          "type": "string"
+        },
+        "component_type": {
+          "$ref": "#/$defs/IntentComponentType"
+        },
+        "confidence": {
+          "$ref": "#/$defs/FindingConfidence"
+        },
+        "discovery_source": {
+          "$ref": "#/$defs/IntentDiscoverySource"
+        },
+        "exported": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exported"
+        },
+        "intent_filters": {
+          "items": {
+            "$ref": "#/$defs/IntentFilter"
+          },
+          "maxItems": 64,
+          "title": "Intent Filters",
+          "type": "array"
+        },
+        "package_name": {
+          "title": "Package Name",
+          "type": "string"
+        },
+        "permission_protection_level": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Permission Protection Level"
+        },
+        "required_permission": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Required Permission"
+        },
+        "verification_status": {
+          "$ref": "#/$defs/RouteVerificationStatus",
+          "default": "runtime_unverified"
+        }
+      },
+      "required": [
+        "component_id",
+        "package_name",
+        "component_name",
+        "component_type",
+        "discovery_source",
+        "confidence"
+      ],
+      "title": "IntentComponent",
+      "type": "object"
+    },
+    "IntentComponentType": {
+      "enum": [
+        "ACTIVITY",
+        "SERVICE",
+        "BROADCAST_RECEIVER"
+      ],
+      "title": "IntentComponentType",
+      "type": "string"
+    },
+    "IntentDiscoverySource": {
+      "enum": [
+        "PACKAGE_MANAGER",
+        "RUNTIME_HOOK",
+        "CONTROLLED_FIXTURE"
+      ],
+      "title": "IntentDiscoverySource",
+      "type": "string"
+    },
+    "IntentFilter": {
+      "additionalProperties": false,
+      "properties": {
+        "actions": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Actions",
+          "type": "array"
+        },
+        "auto_verify": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Auto Verify"
+        },
+        "categories": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Categories",
+          "type": "array"
+        },
+        "hosts": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Hosts",
+          "type": "array"
+        },
+        "mime_types": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 16,
+          "title": "Mime Types",
+          "type": "array"
+        },
+        "path_patterns": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Path Patterns",
+          "type": "array"
+        },
+        "path_prefixes": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Path Prefixes",
+          "type": "array"
+        },
+        "paths": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Paths",
+          "type": "array"
+        },
+        "permission_protection_level": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Permission Protection Level"
+        },
+        "ports": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 16,
+          "title": "Ports",
+          "type": "array"
+        },
+        "required_permission": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Required Permission"
+        },
+        "resolver_filter_id": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resolver Filter Id"
+        },
+        "schemes": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 16,
+          "title": "Schemes",
+          "type": "array"
+        }
+      },
+      "title": "IntentFilter",
+      "type": "object"
+    },
+    "RouteVerificationStatus": {
+      "enum": [
+        "runtime_unverified",
+        "runtime_verified",
+        "blocked"
+      ],
+      "title": "RouteVerificationStatus",
+      "type": "string"
+    }
+  },
+  "$id": "https://local.android-runtime/contracts/intent_discovery.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "components": {
+      "items": {
+        "$ref": "#/$defs/IntentComponent"
+      },
+      "maxItems": 1024,
+      "title": "Components",
+      "type": "array"
+    },
+    "components_truncated": {
+      "minimum": 0,
+      "title": "Components Truncated",
+      "type": "integer"
+    },
+    "deep_links": {
+      "items": {
+        "$ref": "#/$defs/DeepLinkRoute"
+      },
+      "maxItems": 1024,
+      "title": "Deep Links",
+      "type": "array"
+    },
+    "discovered_component_count": {
+      "minimum": 0,
+      "title": "Discovered Component Count",
+      "type": "integer"
+    },
+    "discovered_route_count": {
+      "minimum": 0,
+      "title": "Discovered Route Count",
+      "type": "integer"
+    },
+    "limitations": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 64,
+      "title": "Limitations",
+      "type": "array"
+    },
+    "package_name": {
+      "title": "Package Name",
+      "type": "string"
+    },
+    "routes_truncated": {
+      "minimum": 0,
+      "title": "Routes Truncated",
+      "type": "integer"
+    },
+    "runtime_verified": {
+      "const": false,
+      "default": false,
+      "title": "Runtime Verified",
+      "type": "boolean"
+    },
+    "source_dump_sha256": {
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Source Dump Sha256",
+      "type": "string"
+    }
+  },
+  "required": [
+    "package_name",
+    "discovered_component_count",
+    "discovered_route_count",
+    "components_truncated",
+    "routes_truncated",
+    "source_dump_sha256"
+  ],
+  "title": "IntentDiscoveryResult",
+  "type": "object"
+}

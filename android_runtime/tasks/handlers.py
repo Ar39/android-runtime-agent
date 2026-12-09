@@ -9,6 +9,8 @@ from ..core.device_manager import DeviceManager
 from ..core.runtime_inspector import RuntimeInspector
 from ..core.session_manager import SessionManager
 from ..errors import RuntimeEngineError, conflict
+from ..intents.discovery import parse_package_dump
+from ..intents.models import IntentSurfaceDiscoveryParameters
 from ..scripts.executor import ScriptExecutor
 from .models import TaskObservation, TaskType
 from .validator import ValidatedTask
@@ -59,6 +61,8 @@ class TaskHandlers:
             return self.attach(validated)
         if task_type == TaskType.APP_RUNTIME_DETACH:
             return self.detach(validated)
+        if task_type == TaskType.INTENT_SURFACE_DISCOVERY:
+            return self.intent_surface_discovery(validated)
         if task_type == TaskType.FRIDA_SCRIPT_STOP:
             return self.stop_script(validated)
         raise RuntimeEngineError(
@@ -184,6 +188,42 @@ class TaskHandlers:
             result=data,
             observations=[self._observation(validated, "SESSION_STATE", {"status": session.status.value, "frida_attachment_id": session.frida_attachment_id}, "VERIFIED_RUNTIME_METADATA")],
             evidence_refs=[f"session://{session.session_id}"],
+        )
+
+    def intent_surface_discovery(self, validated: ValidatedTask) -> HandlerOutcome:
+        parameters = validated.parameters
+        if not isinstance(parameters, IntentSurfaceDiscoveryParameters):
+            raise conflict(
+                "INTENT_DISCOVERY_PARAMETERS_INVALID",
+                "Intent surface discovery parameters were not validated",
+                {"task_id": validated.task.task_id},
+            )
+        dump = self.devices.dump_package(
+            validated.session.device_serial,
+            validated.task.target.package_name,
+            all_components=True,
+            detailed_filters=True,
+        )
+        discovery = parse_package_dump(
+            validated.task.target.package_name,
+            dump,
+            parameters,
+        )
+        data = discovery.model_dump(mode="json")
+        observation = self._observation(
+            validated,
+            "INTENT_SURFACE_DISCOVERY",
+            {
+                "type": "intent_surface_discovery",
+                "task_id": validated.task.task_id,
+                "result": data,
+            },
+            "VERIFIED_PACKAGE_MANAGER_DECLARATION",
+        )
+        return HandlerOutcome(
+            result=data,
+            observations=[observation],
+            evidence_refs=[f"task://{validated.task.task_id}/result"],
         )
 
     def stop_script(self, validated: ValidatedTask) -> HandlerOutcome:

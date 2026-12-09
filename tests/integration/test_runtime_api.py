@@ -39,6 +39,20 @@ SERIAL = "emulator-5554"
 PACKAGE = "com.example.app"
 PID = 1234
 ATTACHMENT_ID = "FRS_" + "b" * 32
+INTENT_DUMP = '''Activity Resolver Table:
+  Schemes:
+      https:
+        abc com.example.app/.DeepActivity filter 111
+          Action: "android.intent.action.VIEW"
+          Category: "android.intent.category.DEFAULT"
+          Scheme: "https"
+          Host: "example.test"
+          PathPrefix: "/open"
+Packages:
+  Package [com.example.app]:
+    activities:
+      com.example.app/.DeepActivity
+'''
 
 
 @pytest.fixture
@@ -76,6 +90,7 @@ def runtime(tmp_path):
         ProcessInfo(pid=9999, name="com.other.app", state="S"),
     ]
     adb.list_installed_packages.return_value = [PACKAGE, "com.other.app"]
+    adb.dump_package.return_value = INTENT_DUMP
     adb.get_foreground_app.return_value = ForegroundApp(package_name=PACKAGE, activity_name=".Main")
     frida.check_frida_available.return_value = ComponentStatus(available=True, version="17.0.0")
     frida.get_device_frida_version.side_effect = lambda serial: FridaStatus(
@@ -443,7 +458,7 @@ def test_runtime_task_registry_and_ordinary_task_lifecycle(client, runtime):
     session = created.json()
     descriptors = client.get("/api/v1/task-types")
     assert descriptors.status_code == 200
-    assert len(descriptors.json()) == 8
+    assert len(descriptors.json()) == 9
 
     device_task = submit_task(client, session, "DEVICE_INFO").json()
     device_result = wait_for_task(client, device_task["task_id"])
@@ -480,6 +495,23 @@ def test_runtime_task_registry_and_ordinary_task_lifecycle(client, runtime):
     detach_result = wait_for_task(client, detach_task["task_id"])
     assert detach_result["status"] == "SUCCEEDED"
     assert detach_result["result"]["status"] == "CLOSED"
+
+
+def test_intent_surface_discovery_task_lifecycle(client, runtime):
+    created = client.post("/api/v1/sessions", json={"device_serial": SERIAL, "package_name": PACKAGE, "pid": PID})
+    session = created.json()
+    task = submit_task(client, session, "INTENT_SURFACE_DISCOVERY", {"include_deep_links": True}).json()
+    result = wait_for_task(client, task["task_id"])
+    assert result["status"] == "SUCCEEDED"
+    assert result["result"]["package_name"] == PACKAGE
+    assert result["result"]["discovered_component_count"] == 1
+    assert result["result"]["discovered_route_count"] == 1
+    assert result["result"]["runtime_verified"] is False
+    assert result["result"]["deep_links"][0]["verification_status"] == "runtime_unverified"
+    assert result["result"]["deep_links"][0]["host"] == "example.test"
+    assert result["observations"][0]["data"]["task_id"] == task["task_id"]
+    assert result["observations"][0]["evidence_ref"] == f"task://{task['task_id']}/result"
+    assert result["script_execution_id"] is None
 
 
 def test_dynamic_java_hook_task_observation_stop_evidence_and_detach(client, runtime):

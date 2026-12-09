@@ -147,3 +147,46 @@ def test_adb_foreground_activity_parser():
     assert foreground is not None
     assert foreground.package_name == "com.android.settings"
     assert foreground.activity_name == ".Settings$HomepageActivity"
+
+
+def test_adb_dump_package_binds_serial_and_read_only_flags():
+    with patch("android_runtime.adapters.adb_adapter.subprocess.run", return_value=completed("Activity Resolver Table:\n")) as run:
+        output = ADBAdapter().dump_package("emulator-5554", "com.example.app")
+    assert output.startswith("Activity Resolver Table")
+    assert run.call_args.args[0] == [
+        "adb", "-s", "emulator-5554", "shell", "dumpsys", "package", "--all-components", "-f", "com.example.app"
+    ]
+    assert run.call_args.kwargs["shell"] is False
+
+
+def test_adb_dump_package_can_disable_optional_metadata():
+    with patch("android_runtime.adapters.adb_adapter.subprocess.run", return_value=completed("")) as run:
+        ADBAdapter().dump_package("emulator-5554", "com.example.app", all_components=False, detailed_filters=False)
+    assert run.call_args.args[0][-4:] == ["shell", "dumpsys", "package", "com.example.app"]
+
+
+def test_adb_dump_package_missing_package_is_structured():
+    with patch(
+        "android_runtime.adapters.adb_adapter.subprocess.run",
+        return_value=completed("Unable to find package: com.example.app\n"),
+    ):
+        with pytest.raises(RuntimeEngineError) as caught:
+            ADBAdapter().dump_package("emulator-5554", "com.example.app")
+    assert caught.value.error_code == "INTENT_PACKAGE_NOT_FOUND"
+    assert caught.value.http_status == 404
+
+
+def test_adb_dump_package_rejects_invalid_package_before_execution():
+    with patch("android_runtime.adapters.adb_adapter.subprocess.run") as run:
+        with pytest.raises(RuntimeEngineError) as caught:
+            ADBAdapter().dump_package("emulator-5554", "invalid")
+    assert caught.value.error_code == "INVALID_ARGUMENT"
+    run.assert_not_called()
+
+
+def test_adb_dump_package_rejects_oversized_output():
+    with patch("android_runtime.adapters.adb_adapter.subprocess.run", return_value=completed("x" * (4 * 1024 * 1024 + 1))):
+        with pytest.raises(RuntimeEngineError) as caught:
+            ADBAdapter().dump_package("emulator-5554", "com.example.app")
+    assert caught.value.error_code == "INTENT_PACKAGE_DUMP_TOO_LARGE"
+    assert caught.value.detail.retryable is False

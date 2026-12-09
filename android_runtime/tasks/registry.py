@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from ..intents.models import IntentSurfaceDiscoveryParameters
 from ..scripts.models import FridaScriptInput
 from .models import (
     AppProcessInfoParameters,
@@ -53,6 +54,10 @@ class TaskTypeRegistry:
             TaskType.APP_RUNTIME_DETACH: TaskTypeRegistration(
                 "Detach through the Phase 1 Session lifecycle",
                 AppRuntimeDetachParameters,
+            ),
+            TaskType.INTENT_SURFACE_DISCOVERY: TaskTypeRegistration(
+                "Read and normalize the selected package's component and Deep Link declaration surface without dispatching Intents",
+                IntentSurfaceDiscoveryParameters,
             ),
             TaskType.FRIDA_SCRIPT_EXECUTE: TaskTypeRegistration(
                 "Validate, execute, monitor, and collect evidence for a dynamic Frida Script",

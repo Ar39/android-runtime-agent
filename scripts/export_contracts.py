@@ -7,6 +7,7 @@ import copy
 import json
 from pathlib import Path
 
+from android_runtime.intents.models import DeepLinkRoute, IntentComponent, IntentDiscoveryResult
 from android_runtime.models import RuntimeObservation
 from android_runtime.scripts.models import FridaScriptContract
 from android_runtime.tasks.models import RuntimeTask
@@ -43,6 +44,9 @@ def main() -> None:
         "runtime_observation.schema.json": RuntimeObservation.model_json_schema(),
         "runtime_task.schema.json": _runtime_task_schema(),
         "frida_script.schema.json": FridaScriptContract.model_json_schema(),
+        "intent_component.schema.json": IntentComponent.model_json_schema(),
+        "deep_link_route.schema.json": DeepLinkRoute.model_json_schema(),
+        "intent_discovery.schema.json": IntentDiscoveryResult.model_json_schema(),
         "webview_test_input.schema.json": WebViewTestInput.model_json_schema(),
         "webview_finding.schema.json": WebViewFinding.model_json_schema(),
         "webview_test_report.schema.json": WebViewTestReport.model_json_schema(),

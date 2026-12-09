@@ -1,0 +1,432 @@
+Activity Resolver Table:
+  Full MIME Types:
+      vnd.android.cursor.dir/vnd.android.search.suggest:
+        d7eb65d com.google.android.apps.nexuslauncher/.search.AppLaunchActivity filter 3722bd2
+          Action: "com.google.android.apps.nexuslauncher.search.APP_LAUNCH"
+          Category: "android.intent.category.DEFAULT"
+          Scheme: "content"
+          StaticType: "vnd.android.cursor.dir/vnd.android.search.suggest"
+          mPriority=1, mOrder=0, mHasStaticPartialTypes=false, mHasDynamicPartialTypes=false
+
+  Base MIME Types:
+      vnd.android.cursor.dir:
+        d7eb65d com.google.android.apps.nexuslauncher/.search.AppLaunchActivity filter 3722bd2
+          Action: "com.google.android.apps.nexuslauncher.search.APP_LAUNCH"
+          Category: "android.intent.category.DEFAULT"
+          Scheme: "content"
+          StaticType: "vnd.android.cursor.dir/vnd.android.search.suggest"
+          mPriority=1, mOrder=0, mHasStaticPartialTypes=false, mHasDynamicPartialTypes=false
+
+  Schemes:
+      content:
+        d7eb65d com.google.android.apps.nexuslauncher/.search.AppLaunchActivity filter 3722bd2
+          Action: "com.google.android.apps.nexuslauncher.search.APP_LAUNCH"
+          Category: "android.intent.category.DEFAULT"
+          Scheme: "content"
+          StaticType: "vnd.android.cursor.dir/vnd.android.search.suggest"
+          mPriority=1, mOrder=0, mHasStaticPartialTypes=false, mHasDynamicPartialTypes=false
+
+  Non-Data Actions:
+      com.android.launcher3.action.SHOW_HYBRID_HOTSEAT_EDU:
+        762d4a3 com.google.android.apps.nexuslauncher/.EduStarterActivity filter af063a0
+          Action: "com.android.launcher3.action.SHOW_HYBRID_HOTSEAT_EDU"
+          Action: "com.android.launcher3.action.SHOW_ALLAPPS_SEARCH_EDU"
+          Category: "android.intent.category.DEFAULT"
+      android.intent.action.MAIN:
+        7fa4f07 com.google.android.apps.nexuslauncher/.NexusLauncherActivity filter 11f834
+          Action: "android.intent.action.MAIN"
+          Action: "android.intent.action.SHOW_WORK_APPS"
+          Category: "android.intent.category.HOME"
+          Category: "android.intent.category.DEFAULT"
+          Category: "android.intent.category.MONKEY"
+          Category: "android.intent.category.LAUNCHER_APP"
+        da61c91 com.google.android.apps.nexuslauncher/com.android.launcher3.secondarydisplay.SecondaryDisplayLauncher filter 59487f6
+          Action: "android.intent.action.MAIN"
+          Category: "android.intent.category.SECONDARY_HOME"
+          Category: "android.intent.category.DEFAULT"
+      android.content.pm.action.CONFIRM_PIN_APPWIDGET:
+        c975415 com.google.android.apps.nexuslauncher/com.android.launcher3.dragndrop.AddItemActivity filter 54b632a
+          Action: "android.content.pm.action.CONFIRM_PIN_SHORTCUT"
+          Action: "android.content.pm.action.CONFIRM_PIN_APPWIDGET"
+      com.android.launcher3.action.SHOW_ALLAPPS_SEARCH_EDU:
+        762d4a3 com.google.android.apps.nexuslauncher/.EduStarterActivity filter af063a0
+          Action: "com.android.launcher3.action.SHOW_HYBRID_HOTSEAT_EDU"
+          Action: "com.android.launcher3.action.SHOW_ALLAPPS_SEARCH_EDU"
+          Category: "android.intent.category.DEFAULT"
+      android.intent.action.APPLICATION_PREFERENCES:
+        5cc351b com.google.android.apps.nexuslauncher/com.android.launcher3.settings.SettingsActivity filter e0306b8
+          Action: "android.intent.action.APPLICATION_PREFERENCES"
+          Category: "android.intent.category.DEFAULT"
+      android.intent.action.SHOW_WORK_APPS:
+        7fa4f07 com.google.android.apps.nexuslauncher/.NexusLauncherActivity filter 11f834
+          Action: "android.intent.action.MAIN"
+          Action: "android.intent.action.SHOW_WORK_APPS"
+          Category: "android.intent.category.HOME"
+          Category: "android.intent.category.DEFAULT"
+          Category: "android.intent.category.MONKEY"
+          Category: "android.intent.category.LAUNCHER_APP"
+      com.android.quickstep.action.GESTURE_SANDBOX:
+        4755b59 com.google.android.apps.nexuslauncher/com.android.quickstep.interaction.GestureSandboxActivity filter 7a3331e
+          Action: "com.android.quickstep.action.GESTURE_SANDBOX"
+          Category: "android.intent.category.DEFAULT"
+      com.android.quickstep.action.GESTURE_ONBOARDING_ALL_SET:
+        14417ff com.google.android.apps.nexuslauncher/com.android.quickstep.interaction.AllSetActivity filter 78819cc
+          Action: "com.android.quickstep.action.GESTURE_ONBOARDING_ALL_SET"
+          Category: "android.intent.category.DEFAULT"
+      android.content.pm.action.CONFIRM_PIN_SHORTCUT:
+        c975415 com.google.android.apps.nexuslauncher/com.android.launcher3.dragndrop.AddItemActivity filter 54b632a
+          Action: "android.content.pm.action.CONFIRM_PIN_SHORTCUT"
+          Action: "android.content.pm.action.CONFIRM_PIN_APPWIDGET"
+
+  MIME Typed Actions:
+      com.google.android.apps.nexuslauncher.search.APP_LAUNCH:
+        d7eb65d com.google.android.apps.nexuslauncher/.search.AppLaunchActivity filter 3722bd2
+          Action: "com.google.android.apps.nexuslauncher.search.APP_LAUNCH"
+          Category: "android.intent.category.DEFAULT"
+          Scheme: "content"
+          StaticType: "vnd.android.cursor.dir/vnd.android.search.suggest"
+          mPriority=1, mOrder=0, mHasStaticPartialTypes=false, mHasDynamicPartialTypes=false
+
+Receiver Resolver Table:
+  Non-Data Actions:
+      com.android.setupwizard.action.LOAD_LAUNCHER_LAYOUT:
+        ffef0cd com.google.android.apps.nexuslauncher/.LauncherLayoutPreloadReceiver filter 8792d82
+          Action: "com.android.setupwizard.action.LOAD_LAUNCHER_LAYOUT"
+      com.google.android.systemui.OPA_ENABLED:
+        fef07f7 com.google.android.apps.nexuslauncher/.qsb.OPAStatusReceiver filter d3dd664
+          Action: "com.google.android.systemui.OPA_ENABLED"
+      android.content.pm.action.SESSION_COMMITTED:
+        c022c93 com.google.android.apps.nexuslauncher/com.android.launcher3.SessionCommitReceiver filter 333f4d0
+          Action: "android.content.pm.action.SESSION_COMMITTED"
+      android.appwidget.action.APPWIDGET_HOST_RESTORED:
+        a96ccc9 com.google.android.apps.nexuslauncher/com.android.launcher3.AppWidgetsRestoredReceiver filter 1109fce
+          Action: "android.appwidget.action.APPWIDGET_HOST_RESTORED"
+
+Service Resolver Table:
+  Non-Data Actions:
+      android.intent.action.QUICKSTEP_SERVICE:
+        4b66c85 com.google.android.apps.nexuslauncher/com.android.quickstep.TouchInteractionService filter a9aeada permission android.permission.STATUS_BAR_SERVICE
+          Action: "android.intent.action.QUICKSTEP_SERVICE"
+      android.service.notification.NotificationListenerService:
+        6209b0b com.google.android.apps.nexuslauncher/com.android.launcher3.notification.NotificationListener filter a18de8 permission android.permission.BIND_NOTIFICATION_LISTENER_SERVICE
+          Action: "android.service.notification.NotificationListenerService"
+
+Provider Resolver Table:
+  Non-Data Actions:
+      android.content.action.SEARCH_INDEXABLES_PROVIDER:
+        c18feef com.google.android.apps.nexuslauncher/com.android.quickstep.LauncherSearchIndexablesProvider filter 2b8dfc
+          Action: "android.content.action.SEARCH_INDEXABLES_PROVIDER"
+
+Preferred Activities User 0:
+  Non-Data Actions:
+      android.intent.action.MAIN:
+        1559bc8 com.google.android.apps.nexuslauncher/.NexusLauncherActivity
+         mMatch=0x100000 mAlways=true
+          Selected from:
+            com.google.android.apps.nexuslauncher/.NexusLauncherActivity
+            com.android.settings/.FallbackHome
+          Action: "android.intent.action.MAIN"
+          Category: "android.intent.category.HOME"
+          Category: "android.intent.category.DEFAULT"
+
+Domain verification status:
+
+Permissions:
+  Permission [com.google.android.apps.nexuslauncher.permission.READ_SETTINGS] (1b6f93f):
+    sourcePackage=com.google.android.apps.nexuslauncher
+    uid=10199 gids=[] type=0 prot=signature|privileged
+    perm=PermissionInfo{5e34b66 com.google.android.apps.nexuslauncher.permission.READ_SETTINGS}
+
+Permissions:
+  Permission [com.google.android.apps.nexuslauncher.permission.HOTSEAT_EDU] (93820c):
+    sourcePackage=com.google.android.apps.nexuslauncher
+    uid=10199 gids=[] type=0 prot=signature|privileged
+    perm=PermissionInfo{bfd5f54 com.google.android.apps.nexuslauncher.permission.HOTSEAT_EDU}
+
+Permissions:
+  Permission [com.google.android.apps.nexuslauncher.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION] (1b63755):
+    sourcePackage=com.google.android.apps.nexuslauncher
+    uid=10199 gids=[] type=0 prot=signature
+    perm=PermissionInfo{548b7f2 com.google.android.apps.nexuslauncher.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION}
+
+Permissions:
+  Permission [com.google.android.apps.nexuslauncher.permission.WRITE_SETTINGS] (2fa56a):
+    sourcePackage=com.google.android.apps.nexuslauncher
+    uid=10199 gids=[] type=0 prot=signature|privileged
+    perm=PermissionInfo{87b1cc0 com.google.android.apps.nexuslauncher.permission.WRITE_SETTINGS}
+
+Permissions:
+  Permission [com.google.android.apps.nexuslauncher.permission.QSB] (2abea5b):
+    sourcePackage=com.google.android.apps.nexuslauncher
+    uid=10199 gids=[] type=0 prot=signature|privileged
+    perm=PermissionInfo{f26613e com.google.android.apps.nexuslauncher.permission.QSB}
+
+Registered ContentProviders:
+  com.google.android.apps.nexuslauncher/com.android.launcher3.LauncherProvider:
+    Provider{8ec7b9f com.google.android.apps.nexuslauncher/com.android.launcher3.LauncherProvider}
+  com.google.android.apps.nexuslauncher/com.android.launcher3.testing.TestInformationProvider:
+    Provider{65544ec com.google.android.apps.nexuslauncher/com.android.launcher3.testing.TestInformationProvider}
+  com.google.android.apps.nexuslauncher/com.android.quickstep.LauncherSearchIndexablesProvider:
+    Provider{c18feef com.google.android.apps.nexuslauncher/com.android.quickstep.LauncherSearchIndexablesProvider}
+  com.google.android.apps.nexuslauncher/androidx.core.content.FileProvider:
+    Provider{7d670b5 com.google.android.apps.nexuslauncher/androidx.core.content.FileProvider}
+  com.google.android.apps.nexuslauncher/com.android.launcher3.graphics.GridCustomizationsProvider:
+    Provider{da3534a com.google.android.apps.nexuslauncher/com.android.launcher3.graphics.GridCustomizationsProvider}
+  com.google.android.apps.nexuslauncher/.search.AppSearchProvider:
+    Provider{72732bb com.google.android.apps.nexuslauncher/.search.AppSearchProvider}
+
+ContentProvider Authorities:
+  [com.google.android.apps.nexuslauncher.overview.fileprovider]:
+    Provider{7d670b5 com.google.android.apps.nexuslauncher/androidx.core.content.FileProvider}
+      applicationInfo=ApplicationInfo{1fcb2f8 com.google.android.apps.nexuslauncher}
+  [com.google.android.apps.nexuslauncher.appssearch]:
+    Provider{72732bb com.google.android.apps.nexuslauncher/.search.AppSearchProvider}
+      applicationInfo=ApplicationInfo{aeff3d1 com.google.android.apps.nexuslauncher}
+  [com.google.android.apps.nexuslauncher.settings]:
+    Provider{8ec7b9f com.google.android.apps.nexuslauncher/com.android.launcher3.LauncherProvider}
+      applicationInfo=ApplicationInfo{91aae36 com.google.android.apps.nexuslauncher}
+  [com.google.android.apps.nexuslauncher]:
+    Provider{c18feef com.google.android.apps.nexuslauncher/com.android.quickstep.LauncherSearchIndexablesProvider}
+      applicationInfo=ApplicationInfo{534d137 com.google.android.apps.nexuslauncher}
+  [com.google.android.apps.nexuslauncher.grid_control]:
+    Provider{da3534a com.google.android.apps.nexuslauncher/com.android.launcher3.graphics.GridCustomizationsProvider}
+      applicationInfo=ApplicationInfo{6c606a4 com.google.android.apps.nexuslauncher}
+  [com.google.android.apps.nexuslauncher.TestInfo]:
+    Provider{65544ec com.google.android.apps.nexuslauncher/com.android.launcher3.testing.TestInformationProvider}
+      applicationInfo=ApplicationInfo{f2efc0d com.google.android.apps.nexuslauncher}
+
+Key Set Manager:
+  [com.google.android.apps.nexuslauncher]
+      Signing KeySets: 76
+
+Packages:
+  Package [com.google.android.apps.nexuslauncher] (19b01a2):
+    userId=10199
+    pkg=Package{ecb3e33 com.google.android.apps.nexuslauncher}
+    codePath=/system_ext/priv-app/NexusLauncherRelease
+    resourcePath=/system_ext/priv-app/NexusLauncherRelease
+    legacyNativeLibraryDir=/system_ext/priv-app/NexusLauncherRelease/lib
+    extractNativeLibs=false
+    primaryCpuAbi=null
+    secondaryCpuAbi=null
+    cpuAbiOverride=null
+    versionCode=906 minSdk=33 targetSdk=33
+    minExtensionVersions=[]
+    versionName=13
+    usesNonSdkApi=true
+    splits=[base]
+    apkSigningVersion=3
+    flags=[ SYSTEM HAS_CODE ALLOW_CLEAR_USER_DATA ALLOW_BACKUP KILL_AFTER_RESTORE RESTORE_ANY_VERSION ]
+    privateFlags=[ PRIVATE_FLAG_ACTIVITIES_RESIZE_MODE_RESIZEABLE_VIA_SDK_VERSION ALLOW_AUDIO_PLAYBACK_CAPTURE BACKUP_IN_FOREGROUND PARTIALLY_DIRECT_BOOT_AWARE PRIVILEGED SYSTEM_EXT PRIVATE_FLAG_ALLOW_NATIVE_HEAP_POINTER_TAGGING ]
+    forceQueryable=false
+    dataDir=/data/user/0/com.google.android.apps.nexuslauncher
+    supportsScreens=[small, medium, large, xlarge, resizeable, anyDensity]
+    timeStamp=2009-01-01 08:00:00
+    lastUpdateTime=2009-01-01 08:00:00
+    packageSource=0
+    signatures=PackageSignatures{7ef35f0 version:3, signatures:[8dbbc65a], past signatures:[]}
+    installPermissionsFixed=true
+    pkgFlags=[ SYSTEM ]
+    declared permissions:
+      com.google.android.apps.nexuslauncher.permission.QSB: prot=signature|privileged, INSTALLED
+      com.google.android.apps.nexuslauncher.permission.HOTSEAT_EDU: prot=signature|privileged, INSTALLED
+      com.google.android.apps.nexuslauncher.permission.READ_SETTINGS: prot=signature|privileged, INSTALLED
+      com.google.android.apps.nexuslauncher.permission.WRITE_SETTINGS: prot=signature|privileged, INSTALLED
+      com.google.android.apps.nexuslauncher.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION: prot=signature, INSTALLED
+    requested permissions:
+      android.permission.VIEW_INSTANT_APPS
+      com.google.android.apps.nexuslauncher.permission.QSB
+      com.google.android.launcher.permission.READ_SETTINGS
+      com.google.android.apps.miphone.aiai.matchmaker.overview.service.BIND_SERVICE
+      com.google.android.as.allapps.SUGGESTION_CONSUMER
+      android.permission.GET_PEOPLE_TILE_PREVIEW
+      android.permission.GET_TOP_ACTIVITY_INFO
+      com.google.android.apps.nexuslauncher.permission.HOTSEAT_EDU
+      android.permission.REGISTER_STATS_PULL_ATOM
+      android.permission.SET_UNRESTRICTED_KEEP_CLEAR_AREAS
+      android.permission.BROADCAST_CLOSE_SYSTEM_DIALOGS
+      android.permission.CONTROL_REMOTE_APP_TRANSITION_ANIMATIONS
+      android.permission.VIBRATE
+      android.permission.QUERY_ALL_PACKAGES
+      android.permission.START_TASKS_FROM_RECENTS
+      android.permission.REMOVE_TASKS
+      android.permission.WRITE_SECURE_SETTINGS
+      android.permission.MANAGE_ACTIVITY_TASKS
+      android.permission.STATUS_BAR
+      android.permission.STOP_APP_SWITCHES
+      android.permission.SET_ORIENTATION
+      android.permission.READ_FRAME_BUFFER
+      android.permission.MANAGE_ACCESSIBILITY
+      android.permission.MONITOR_INPUT
+      android.permission.ALLOW_SLIPPERY_TOUCHES
+      android.permission.SYSTEM_APPLICATION_OVERLAY
+      android.permission.CALL_PHONE
+      android.permission.SET_WALLPAPER
+      android.permission.SET_WALLPAPER_HINTS
+      android.permission.BIND_APPWIDGET
+      android.permission.READ_EXTERNAL_STORAGE
+      android.permission.RECEIVE_BOOT_COMPLETED
+      android.permission.REQUEST_DELETE_PACKAGES
+      android.permission.READ_DEVICE_CONFIG
+      android.permission.ROTATE_SURFACE_FLINGER
+      android.permission.POST_NOTIFICATIONS
+      com.google.android.apps.nexuslauncher.permission.READ_SETTINGS
+      com.google.android.apps.nexuslauncher.permission.WRITE_SETTINGS
+      com.google.android.apps.nexuslauncher.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+    install permissions:
+      com.google.android.apps.nexuslauncher.permission.READ_SETTINGS: granted=true
+      com.google.android.apps.nexuslauncher.permission.HOTSEAT_EDU: granted=true
+      android.permission.START_TASKS_FROM_RECENTS: granted=true
+      android.permission.GET_TOP_ACTIVITY_INFO: granted=true
+      android.permission.MONITOR_INPUT: granted=true
+      android.permission.MANAGE_ACTIVITY_TASKS: granted=true
+      android.permission.RECEIVE_BOOT_COMPLETED: granted=true
+      android.permission.REMOVE_TASKS: granted=true
+      com.google.android.apps.nexuslauncher.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION: granted=true
+      android.permission.ROTATE_SURFACE_FLINGER: granted=true
+      android.permission.MANAGE_ACCESSIBILITY: granted=true
+      android.permission.CONTROL_REMOTE_APP_TRANSITION_ANIMATIONS: granted=true
+      android.permission.BIND_APPWIDGET: granted=true
+      android.permission.STOP_APP_SWITCHES: granted=true
+      android.permission.WRITE_SECURE_SETTINGS: granted=true
+      android.permission.GET_PEOPLE_TILE_PREVIEW: granted=true
+      android.permission.SYSTEM_APPLICATION_OVERLAY: granted=true
+      android.permission.SET_ORIENTATION: granted=true
+      android.permission.SET_WALLPAPER: granted=true
+      android.permission.BROADCAST_CLOSE_SYSTEM_DIALOGS: granted=true
+      android.permission.REGISTER_STATS_PULL_ATOM: granted=true
+      android.permission.REQUEST_DELETE_PACKAGES: granted=true
+      android.permission.SET_WALLPAPER_HINTS: granted=true
+      android.permission.ALLOW_SLIPPERY_TOUCHES: granted=true
+      com.google.android.apps.nexuslauncher.permission.WRITE_SETTINGS: granted=true
+      android.permission.VIBRATE: granted=true
+      com.google.android.apps.nexuslauncher.permission.QSB: granted=true
+      android.permission.VIEW_INSTANT_APPS: granted=true
+      android.permission.STATUS_BAR: granted=true
+      android.permission.READ_FRAME_BUFFER: granted=true
+      android.permission.QUERY_ALL_PACKAGES: granted=true
+      android.permission.READ_DEVICE_CONFIG: granted=true
+      android.permission.SET_UNRESTRICTED_KEEP_CLEAR_AREAS: granted=true
+    activities:
+      com.google.android.apps.nexuslauncher/.NexusLauncherActivity
+      com.google.android.apps.nexuslauncher/.search.AppLaunchActivity
+      com.google.android.apps.nexuslauncher/.EduStarterActivity
+      com.google.android.apps.nexuslauncher/com.android.quickstep.RecentsActivity
+      com.google.android.apps.nexuslauncher/com.android.launcher3.proxy.ProxyActivityStarter
+      com.google.android.apps.nexuslauncher/com.android.quickstep.interaction.GestureSandboxActivity
+      com.google.android.apps.nexuslauncher/com.android.quickstep.interaction.AllSetActivity
+      com.google.android.apps.nexuslauncher/com.android.launcher3.dragndrop.AddItemActivity
+      com.google.android.apps.nexuslauncher/com.android.launcher3.settings.SettingsActivity
+      com.google.android.apps.nexuslauncher/com.android.launcher3.secondarydisplay.SecondaryDisplayLauncher
+      com.google.android.apps.nexuslauncher/androidx.slice.compat.SlicePermissionActivity
+      com.google.android.apps.nexuslauncher/android.app.AppDetailsActivity
+    services:
+      com.google.android.apps.nexuslauncher/com.android.quickstep.TouchInteractionService
+      com.google.android.apps.nexuslauncher/com.android.launcher3.notification.NotificationListener
+    receivers:
+      com.google.android.apps.nexuslauncher/.qsb.LongClickReceiver
+      com.google.android.apps.nexuslauncher/.qsb.OPAStatusReceiver
+      com.google.android.apps.nexuslauncher/.LauncherLayoutPreloadReceiver
+      com.google.android.apps.nexuslauncher/com.android.launcher3.SessionCommitReceiver
+      com.google.android.apps.nexuslauncher/com.android.launcher3.AppWidgetsRestoredReceiver
+    providers:
+      com.google.android.apps.nexuslauncher/.search.AppSearchProvider
+      com.google.android.apps.nexuslauncher/com.android.quickstep.LauncherSearchIndexablesProvider
+      com.google.android.apps.nexuslauncher/androidx.core.content.FileProvider
+      com.google.android.apps.nexuslauncher/com.android.launcher3.LauncherProvider
+      com.google.android.apps.nexuslauncher/com.android.launcher3.graphics.GridCustomizationsProvider
+      com.google.android.apps.nexuslauncher/com.android.launcher3.testing.TestInformationProvider
+    User 0: ceDataInode=3803 installed=true hidden=false suspended=false distractionFlags=0 stopped=false notLaunched=false enabled=0 instant=false virtual=false
+      installReason=0
+      firstInstallTime=2009-01-01 08:00:00
+      uninstallReason=0
+      overlay paths:
+        /product/overlay/NavigationBarModeGestural/NavigationBarModeGesturalOverlay.apk
+        /data/resource-cache/com.android.systemui-neutral-cWeI.frro
+        /data/resource-cache/com.android.systemui-accent-TwNE.frro
+      legacy overlay paths:
+        /product/overlay/NavigationBarModeGestural/NavigationBarModeGesturalOverlay.apk
+      runtime permissions:
+        android.permission.POST_NOTIFICATIONS: granted=true, flags=[ GRANTED_BY_DEFAULT]
+        android.permission.READ_EXTERNAL_STORAGE: granted=false, flags=[ USER_SENSITIVE_WHEN_GRANTED|RESTRICTION_UPGRADE_EXEMPT]
+        android.permission.CALL_PHONE: granted=false, flags=[ USER_SENSITIVE_WHEN_GRANTED]
+    User 10: ceDataInode=0 installed=false hidden=false suspended=false distractionFlags=0 stopped=false notLaunched=false enabled=0 instant=false virtual=false
+      installReason=0
+      firstInstallTime=1970-01-01 08:00:00
+      uninstallReason=1
+      overlay paths:
+        /data/resource-cache/com.android.systemui-neutral-cWeI.frro
+        /data/resource-cache/com.android.systemui-accent-TwNE.frro
+      runtime permissions:
+        android.permission.POST_NOTIFICATIONS: granted=true, flags=[ GRANTED_BY_DEFAULT]
+        android.permission.READ_EXTERNAL_STORAGE: granted=false, flags=[ RESTRICTION_UPGRADE_EXEMPT]
+        android.permission.CALL_PHONE: granted=false
+
+Queries:
+  system apps queryable: false
+  queries via forceQueryable:
+  queries via package name:
+    com.google.android.apps.wallpaper:
+      com.google.android.apps.nexuslauncher
+  queries via component:
+    com.google.android.settings.intelligence:
+      com.google.android.apps.nexuslauncher
+    com.google.android.apps.diagnosticstool:
+      com.google.android.apps.nexuslauncher
+    com.google.android.apps.messaging:
+      com.google.android.apps.nexuslauncher
+    rikka.appops:
+      com.google.android.apps.nexuslauncher
+    com.junge.algorithmAide:
+      com.google.android.apps.nexuslauncher
+    com.heytap.music:
+      com.google.android.apps.nexuslauncher
+    com.zhihu.android:
+      com.google.android.apps.nexuslauncher
+  queryable via interaction:
+    User 0:
+      [com.android.providers.settings,com.android.dynsystem,com.android.keychain,com.android.inputdevices,android,com.android.wallpaperbackup,com.android.location.fused,com.google.SSRestartDetector,com.android.localtransport,com.android.server.telecom,com.android.settings]:
+        com.google.android.apps.nexuslauncher
+      [com.google.android.gsf,com.google.android.gms]:
+        com.google.android.apps.nexuslauncher
+      com.google.android.apps.wellbeing:
+        com.google.android.apps.nexuslauncher
+      com.google.android.googlequicksearchbox:
+        com.google.android.apps.nexuslauncher
+      com.google.android.webview:
+        com.google.android.apps.nexuslauncher
+      com.google.android.inputmethod.latin:
+        com.google.android.apps.nexuslauncher
+      com.google.android.apps.wallpaper:
+        com.google.android.apps.nexuslauncher
+      com.google.android.apps.nexuslauncher:
+        [com.android.providers.settings,com.android.dynsystem,com.android.keychain,com.android.inputdevices,android,com.android.wallpaperbackup,com.android.location.fused,com.google.SSRestartDetector,com.android.localtransport,com.android.server.telecom,com.android.settings]
+        com.google.android.settings.intelligence
+        com.google.android.googlequicksearchbox
+        com.google.android.webview
+        com.android.systemui
+    User 10:
+  queryable via uses-library:
+
+Dexopt state:
+  [com.google.android.apps.nexuslauncher]
+    path: /system_ext/priv-app/NexusLauncherRelease/NexusLauncherRelease.apk
+      arm64: [status=speed-profile] [reason=bg-dexopt]
+  BgDexopt state:
+    enabled:true
+    mDexOptThread:null
+    mDexOptCancellingThread:null
+    mFinishedPostBootUpdate:true
+    mLastExecutionStatus:0
+    mLastExecutionStartTimeMs:612680217
+    mLastExecutionDurationIncludingSleepMs:46734
+    mLastExecutionStartUptimeMs:68423126
+    mLastExecutionDurationMs:46735
+    now:687276891
+    mLastCancelledPackages:
+    mFailedPackageNamesPrimary:
+    mFailedPackageNamesSecondary:
+
+Compiler stats:
+  [com.google.android.apps.nexuslauncher]
+     NexusLauncherRelease.apk - 601

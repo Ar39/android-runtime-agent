@@ -1,0 +1,196 @@
+{
+  "$defs": {
+    "FindingConfidence": {
+      "enum": [
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+        "UNKNOWN"
+      ],
+      "title": "FindingConfidence",
+      "type": "string"
+    },
+    "IntentDiscoverySource": {
+      "enum": [
+        "PACKAGE_MANAGER",
+        "RUNTIME_HOOK",
+        "CONTROLLED_FIXTURE"
+      ],
+      "title": "IntentDiscoverySource",
+      "type": "string"
+    },
+    "RouteVerificationStatus": {
+      "enum": [
+        "runtime_unverified",
+        "runtime_verified",
+        "blocked"
+      ],
+      "title": "RouteVerificationStatus",
+      "type": "string"
+    }
+  },
+  "$id": "https://local.android-runtime/contracts/deep_link_route.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "auto_verify": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Auto Verify"
+    },
+    "categories": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 32,
+      "title": "Categories",
+      "type": "array"
+    },
+    "component_id": {
+      "pattern": "^CMP_[a-f0-9]{24}$",
+      "title": "Component Id",
+      "type": "string"
+    },
+    "component_name": {
+      "title": "Component Name",
+      "type": "string"
+    },
+    "confidence": {
+      "$ref": "#/$defs/FindingConfidence"
+    },
+    "discovery_source": {
+      "$ref": "#/$defs/IntentDiscoverySource"
+    },
+    "host": {
+      "anyOf": [
+        {
+          "maxLength": 255,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Host"
+    },
+    "intent_action": {
+      "anyOf": [
+        {
+          "maxLength": 255,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Intent Action"
+    },
+    "mime_types": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 16,
+      "title": "Mime Types",
+      "type": "array"
+    },
+    "package_name": {
+      "title": "Package Name",
+      "type": "string"
+    },
+    "parameter_names": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 64,
+      "title": "Parameter Names",
+      "type": "array"
+    },
+    "path": {
+      "anyOf": [
+        {
+          "maxLength": 4096,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Path"
+    },
+    "path_pattern": {
+      "anyOf": [
+        {
+          "maxLength": 4096,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Path Pattern"
+    },
+    "path_prefix": {
+      "anyOf": [
+        {
+          "maxLength": 4096,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Path Prefix"
+    },
+    "port": {
+      "anyOf": [
+        {
+          "maxLength": 16,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Port"
+    },
+    "route_id": {
+      "pattern": "^DLR_[a-f0-9]{24}$",
+      "title": "Route Id",
+      "type": "string"
+    },
+    "scheme": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Scheme",
+      "type": "string"
+    },
+    "verification_status": {
+      "$ref": "#/$defs/RouteVerificationStatus",
+      "default": "runtime_unverified"
+    }
+  },
+  "required": [
+    "route_id",
+    "component_id",
+    "package_name",
+    "component_name",
+    "scheme",
+    "discovery_source",
+    "confidence"
+  ],
+  "title": "DeepLinkRoute",
+  "type": "object"
+}
