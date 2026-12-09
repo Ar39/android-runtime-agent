@@ -209,6 +209,11 @@ def test_builtin_script_tracks_annotated_method_invocation_and_instance_identity
     assert "bridgeHooks" in generated.source
     assert "sameJavaObject" in generated.source
     assert "record.overload.apply(receiver, args)" in generated.source
+    assert "attribution_status" in generated.source
+    assert "candidate_webview_instance_ids" in generated.source
+    assert "interface_attribution_status" in generated.source
+    assert "return_value_available" in generated.source
+    assert "unbindWebView" in generated.source
 
 
 def test_controlled_fixture_uses_preexisting_bridge_without_reregistration():

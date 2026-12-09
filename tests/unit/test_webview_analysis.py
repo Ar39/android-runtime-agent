@@ -118,6 +118,49 @@ def test_untrusted_sensitive_bridge_invocation_is_confirmed_with_evidence():
     assert finding.evidence_refs and finding.observation_refs
 
 
+def test_ambiguous_bridge_attribution_cannot_be_promoted_to_confirmed_high():
+    result = FindingValidator().analyze([obs(
+        "javascript_bridge_call",
+        {
+            "java_class": "com.example.Bridge",
+            "interface_class": "com.example.Bridge",
+            "method_name": "readFile",
+            "call_observed": True,
+            "attribution_status": "ambiguous",
+            "interface_attribution_status": "verified",
+            "candidate_webview_instance_ids": [1, 2],
+            "origin_verified": True,
+            "origin_trusted": False,
+        },
+    )])
+    finding = result.findings[0]
+    assert finding.severity == FindingSeverity.LOW
+    assert finding.validation_status == FindingValidationStatus.INCONCLUSIVE
+    assert finding.confidence.value == "LOW"
+    assert finding.limitations
+
+
+def test_ambiguous_interface_attribution_cannot_be_promoted_to_confirmed_high():
+    result = FindingValidator().analyze([obs(
+        "javascript_bridge_call",
+        {
+            "interface_class": "com.example.Bridge",
+            "method_name": "readFile",
+            "call_observed": True,
+            "attribution_status": "verified",
+            "interface_attribution_status": "ambiguous",
+            "candidate_webview_instance_ids": [42],
+            "candidate_interface_names": ["first", "second"],
+            "origin_verified": True,
+            "origin_trusted": False,
+        },
+    )])
+    finding = result.findings[0]
+    assert finding.validation_status == FindingValidationStatus.INCONCLUSIVE
+    assert "WebView attribution=verified" in finding.root_cause
+    assert "interface attribution=ambiguous" in finding.root_cause
+
+
 def test_trusted_sensitive_bridge_invocation_is_only_potential():
     result = FindingValidator().analyze([obs(
         "javascript_bridge_call",

@@ -10,6 +10,7 @@ const annotation = {name: "android.webkit.JavascriptInterface"};
 const classDefinitions = new Map();
 const views = [];
 const state = {invocationResults: [], invocationErrors: []};
+let bridgeSequence = 1000;
 
 function send(value) {
   events.push(JSON.parse(JSON.stringify(value)));
@@ -111,7 +112,9 @@ function bridgeClass(className, definitions) {
 }
 
 function makeBridge(className, definitions) {
-  return Object.create(bridgeClass(className, definitions));
+  const bridge = Object.create(bridgeClass(className, definitions));
+  bridge.id = ++bridgeSequence;
+  return bridge;
 }
 
 const webViewClass = {
@@ -128,11 +131,18 @@ webViewClass.removeJavascriptInterface = makeMethod("android.webkit.WebView", "r
     delete this.interfaces[String(name)];
   }),
 ]);
+webViewClass.destroy = makeMethod("android.webkit.WebView", "destroy", [
+  makeOverload("android.webkit.WebView", "destroy", 0, function () {
+    this.destroyed = true;
+  }),
+]);
 
 function makeView(id, url = "https://example.test/page") {
   const view = Object.create(webViewClass);
   view.id = id;
   view.url = url;
+  view.destroyed = false;
+  view.tag = null;
   view.interfaces = {};
   view.getJavascriptInterfaces = function () {
     return {
@@ -184,7 +194,7 @@ const scenarioObjects = {};
 if (scenario === "existing") {
   scenarioObjects.view = makeView(101);
   scenarioObjects.bridge = makeBridge("com.example.ExistingBridge", [
-    {name: "ping", argumentCount: 2},
+    {name: "ping", overloads: [1, 2]},
     {name: "explode", argumentCount: 0, throwError: "original bridge exception"},
   ]);
   scenarioObjects.view.interfaces.native = scenarioObjects.bridge;
@@ -202,6 +212,21 @@ if (scenario === "existing") {
   scenarioObjects.secondBridge = makeBridge("com.example.SharedBridge", [{name: "ping", argumentCount: 1}]);
   scenarioObjects.first.interfaces.native = scenarioObjects.firstBridge;
   scenarioObjects.second.interfaces.native = scenarioObjects.secondBridge;
+} else if (scenario === "shared") {
+  scenarioObjects.first = makeView(108, "https://shared-one.example.test");
+  scenarioObjects.second = makeView(109, "https://shared-two.example.test");
+  scenarioObjects.bridge = makeBridge("com.example.SharedObjectBridge", [{name: "ping", argumentCount: 1}]);
+  scenarioObjects.first.interfaces.native = scenarioObjects.bridge;
+  scenarioObjects.second.interfaces.native = scenarioObjects.bridge;
+} else if (scenario === "aliases") {
+  scenarioObjects.view = makeView(110);
+  scenarioObjects.bridge = makeBridge("com.example.AliasBridge", [{name: "ping", argumentCount: 1}]);
+  scenarioObjects.view.interfaces.first = scenarioObjects.bridge;
+  scenarioObjects.view.interfaces.second = scenarioObjects.bridge;
+} else if (scenario === "destroy") {
+  scenarioObjects.view = makeView(111);
+  scenarioObjects.bridge = makeBridge("com.example.DestroyBridge", [{name: "ping", argumentCount: 1}]);
+  scenarioObjects.view.interfaces.native = scenarioObjects.bridge;
 } else if (scenario === "failure") {
   scenarioObjects.view = makeView(106);
   scenarioObjects.bridge = makeBridge("com.example.FailingBridge", [
@@ -226,6 +251,7 @@ function invoke(bridge, method, args) {
 
 if (scenario === "existing") {
   invoke(scenarioObjects.bridge, "ping", ["hello", 7]);
+  invoke(scenarioObjects.bridge, "ping", ["short"]);
   invoke(scenarioObjects.bridge, "explode", []);
 } else if (scenario === "new") {
   scenarioObjects.view.addJavascriptInterface(scenarioObjects.bridge, "native");
@@ -239,6 +265,17 @@ if (scenario === "existing") {
 } else if (scenario === "multiple") {
   invoke(scenarioObjects.firstBridge, "ping", ["first"]);
   invoke(scenarioObjects.secondBridge, "ping", ["second"]);
+} else if (scenario === "shared") {
+  invoke(scenarioObjects.bridge, "ping", ["first"]);
+  invoke(scenarioObjects.bridge, "ping", ["second"]);
+} else if (scenario === "aliases") {
+  invoke(scenarioObjects.bridge, "ping", ["alias"]);
+} else if (scenario === "destroy") {
+  invoke(scenarioObjects.bridge, "ping", ["before-destroy"]);
+  scenarioObjects.view.removeJavascriptInterface("native");
+  invoke(scenarioObjects.bridge, "ping", ["after-remove"]);
+  scenarioObjects.view.destroy();
+  invoke(scenarioObjects.bridge, "ping", ["after-destroy"]);
 } else if (scenario === "failure") {
   invoke(scenarioObjects.bridge, "blocked", []);
 }

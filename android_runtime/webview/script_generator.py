@@ -35,6 +35,7 @@ class WebViewScriptGenerator:
                 "javascript_bridge_call",
                 "bridge_call_tracking_ready",
                 "bridge_call_tracking_unavailable",
+                "webview_destroyed",
             ])
             capabilities.append(ScriptCapability.ARGUMENT_INSPECTION)
         if WebViewTestScope.NAVIGATION in selected:
@@ -230,6 +231,135 @@ function unbindBridge(view, interfaceName) {
     }
   }
 }
+function bridgeIdentityOrNull(object) {
+  try {
+    return bridgeIdentity(object);
+  } catch (_) {
+    return null;
+  }
+}
+function bridgeValueSnapshot(value) {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  var valueType = typeof value;
+  if (valueType === "string" || valueType === "number" || valueType === "boolean") {
+    return value;
+  }
+  if (valueType === "bigint") {
+    return String(value);
+  }
+  try {
+    // Do not call an argument's methods or serialize its fields merely to
+    // produce evidence. Object values retain only non-content identity data.
+    return {
+      value_kind: "java_object",
+      java_class: bridgeClassName(value),
+      object_id: bridgeIdentityOrNull(value)
+    };
+  } catch (_) {
+    return {value_kind: "unavailable"};
+  }
+}
+function bridgeExceptionText(error) {
+  try {
+    return String(error);
+  } catch (_) {
+    return "Bridge method threw an exception";
+  }
+}
+function bridgeInvocationAttribution(receiver, hookKey) {
+  var known = [];
+  var active = [];
+  for (var index = 0; index < bridgeBindings.length; index++) {
+    var binding = bridgeBindings[index];
+    if (!sameJavaObject(binding.object, receiver) || binding.hook_keys.indexOf(hookKey) === -1) {
+      continue;
+    }
+    known.push(binding);
+    if (binding.active) {
+      active.push(binding);
+    }
+  }
+  if (known.length === 0) {
+    return null;
+  }
+  var knownNames = [];
+  var candidateNames = [];
+  var candidateIds = [];
+  for (var knownIndex = 0; knownIndex < known.length; knownIndex++) {
+    addBridgeValue(knownNames, known[knownIndex].interface_name);
+  }
+  for (var activeIndex = 0; activeIndex < active.length; activeIndex++) {
+    addBridgeValue(candidateNames, active[activeIndex].interface_name);
+    var candidateId = bridgeIdentityOrNull(active[activeIndex].view);
+    if (candidateId !== null) {
+      addBridgeValue(candidateIds, candidateId);
+    }
+  }
+  var sameView = active.length > 0;
+  for (var viewIndex = 1; viewIndex < active.length; viewIndex++) {
+    if (!sameJavaObject(active[0].view, active[viewIndex].view)) {
+      sameView = false;
+    }
+  }
+  var uniqueInstanceId = sameView && candidateIds.length === 1 ? candidateIds[0] : null;
+  var status = active.length === 0 ? "unverified" : (uniqueInstanceId !== null ? "verified" : "ambiguous");
+  var interfaceStatus = active.length === 0 ? "unverified" : (candidateNames.length === 1 ? "verified" : "ambiguous");
+  var interfaceName = candidateNames.length === 1 ? candidateNames[0] : null;
+  if (active.length === 0 && knownNames.length === 1) {
+    interfaceName = knownNames[0];
+  }
+  var reasons = [];
+  if (active.length === 0) {
+    reasons.push("No active WebView registration remains for this Bridge receiver; stale attribution is not trusted");
+  } else if (uniqueInstanceId === null) {
+    reasons.push("The Bridge receiver is associated with multiple WebView instances; the originating WebView cannot be verified");
+  }
+  if (interfaceStatus === "ambiguous") {
+    reasons.push("The Bridge receiver is associated with multiple interface names; the originating interface cannot be verified");
+  }
+  var reason = reasons.length > 0 ? reasons.join("; ") : null;
+  return {
+    status: status,
+    interface_status: interfaceStatus,
+    interface_name: interfaceName,
+    candidate_webview_instance_ids: candidateIds,
+    candidate_interface_names: candidateNames,
+    instance_id: status === "verified" ? uniqueInstanceId : null,
+    view: status === "verified" ? active[0].view : null,
+    stale: active.length === 0,
+    reason: reason
+  };
+}
+function bridgeInvocationContext(record, receiver, args) {
+  var attribution = bridgeInvocationAttribution(receiver, record.key);
+  if (attribution === null) {
+    return null;
+  }
+  var argumentSnapshots = [];
+  for (var index = 0; index < args.length; index++) {
+    argumentSnapshots.push(bridgeValueSnapshot(args[index]));
+  }
+  var page = null;
+  if (attribution.view !== null) {
+    page = safeCall(function () { return attribution.view.getUrl(); });
+  }
+  return {
+    attribution: attribution,
+    arguments: argumentSnapshots,
+    page: page,
+    invocation_time: new Date().toISOString()
+  };
+}
+function unbindWebView(view) {
+  for (var index = 0; index < bridgeBindings.length; index++) {
+    if (sameJavaObject(bridgeBindings[index].view, view)) {
+      bridgeBindings[index].active = false;
+      bridgeBindings[index].registration_observed = false;
+    }
+  }
+}
 function installBridgeHook(object, methodName, overload) {
   var key = bridgeHookKey(object, methodName, overload);
   var existing = findBridgeHook(key);
@@ -240,32 +370,60 @@ function installBridgeHook(object, methodName, overload) {
     key: key,
     method_name: methodName,
     signature: bridgeOverloadSignature(overload),
+    interface_class: bridgeClassName(object),
     overload: overload
   };
   record.overload.implementation = function () {
     var receiver = this;
     var args = arguments;
-    for (var index = 0; index < bridgeBindings.length; index++) {
-      var binding = bridgeBindings[index];
-      if (!binding.active || !sameJavaObject(binding.object, receiver)) {
-        continue;
-      }
-      if (binding.hook_keys.indexOf(record.key) === -1) {
-        continue;
-      }
-      var page = safeCall(function () { return binding.view.getUrl(); });
+    // Capture attribution before invoking target code. The target may remove
+    // its own registration or destroy a WebView during the original call.
+    var context = null;
+    try {
+      context = bridgeInvocationContext(record, receiver, args);
+    } catch (_) {
+      // Observation construction must never prevent the original invocation.
+    }
+    var result;
+    var thrown = null;
+    var threw = false;
+    try {
+      // Call the exact original overload once with untouched arguments.
+      result = record.overload.apply(receiver, args);
+    } catch (error) {
+      threw = true;
+      thrown = error;
+    }
+    if (context !== null) {
       try {
+        var attribution = context.attribution;
+        var receiverClass = safeCall(function () { return bridgeClassName(receiver); });
+        var page = context.page;
+        var returnAvailable = !threw && result !== undefined;
         emit({
           type: "javascript_bridge_call",
-          webview_instance_id: bridgeIdentity(binding.view),
-          interface_name: binding.interface_name,
-          interface_class: binding.interface_class,
+          webview_instance_id: attribution.instance_id,
+          attribution_status: attribution.status,
+          interface_attribution_status: attribution.interface_status,
+          candidate_webview_instance_ids: attribution.candidate_webview_instance_ids,
+          candidate_interface_names: attribution.candidate_interface_names,
+          attribution_reason: attribution.reason,
+          stale_binding: attribution.stale,
+          bridge_object_id: bridgeIdentityOrNull(receiver),
+          interface_name: attribution.interface_name,
+          interface_class: receiverClass.status === "CONFIRMED" ? receiverClass.value : record.interface_class,
           method_name: record.method_name,
           method_signature: record.signature,
-          invocation_time: new Date().toISOString(),
+          arguments: context.arguments,
+          return_value: returnAvailable ? bridgeValueSnapshot(result) : null,
+          return_value_available: returnAvailable,
+          exception_thrown: threw,
+          exception: threw ? bridgeExceptionText(thrown) : null,
+          original_invocation_count: 1,
+          invocation_time: context.invocation_time,
           current_page_url: page,
-          url: page.status === "CONFIRMED" ? page.value : null,
-          origin_source: "webview_current_url",
+          url: page !== null && page.status === "CONFIRMED" ? page.value : null,
+          origin_source: attribution.status === "verified" ? "webview_current_url" : "unverified_bridge_attribution",
           origin_verified: false,
           origin_trusted: null,
           call_observed: true,
@@ -275,9 +433,10 @@ function installBridgeHook(object, methodName, overload) {
         // Observation transport failures must not replace App behavior.
       }
     }
-    // Call the exact original overload with the untouched argument list. Do
-    // not catch its exception: target exceptions must propagate unchanged.
-    return record.overload.apply(receiver, args);
+    if (threw) {
+      throw thrown;
+    }
+    return result;
   };
   bridgeHooks.push(record);
   return record;
@@ -536,6 +695,23 @@ hookOverloads(Java.use("android.webkit.WebView"), "removeJavascriptInterface", f
   }
   return removed;
 });
+hookOverloads(Java.use("android.webkit.WebView"), "destroy", function () {
+  var destroyed = this.destroy();
+  try {
+    unbindWebView(this);
+    emit({type: "webview_destroyed", webview_instance_id: bridgeIdentity(this)});
+  } catch (error) {
+    try {
+      emit({
+        type: "bridge_call_tracking_unavailable",
+        capability_status: "BLOCKED",
+        webview_instance_id: bridgeIdentity(this),
+        error: String(error)
+      });
+    } catch (_) {}
+  }
+  return destroyed;
+});
 '''
 
     @staticmethod
@@ -645,9 +821,10 @@ hookOverloads(Java.use("android.webkit.WebView"), "loadDataWithBaseURL", functio
           if (fixtureBridge === null || fixtureBridge === undefined) {
             throw new Error("The pre-registered controlled Bridge is missing");
           }
-          // This is an explicit harmless call to the tagged test fixture, not
-          // an invocation of a host App Bridge or a trust/origin assertion.
-          fixtureBridge.phase3aPing("controlled");
+          // This is an explicit harmless JavaScript call to the tagged test
+          // fixture, not an invocation of a host App Bridge or a trust claim.
+          var expression = "(function(){return phase3aBridge.phase3aPing('controlled-" + String(bridgeIdentity(view)) + "');})()";
+          view.evaluateJavascript(expression, null);
         } catch (error) {
           emit({
             type: "controlled_fixture_invocation_unavailable",

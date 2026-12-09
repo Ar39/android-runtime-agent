@@ -8,6 +8,8 @@ Review Fix 专项报告见 [`phase3a_review_fix.md`](phase3a_review_fix.md)，�
 
 后续 Review Fix 2 见 [`phase3a_review_fix_2.md`](phase3a_review_fix_2.md)：已有 JavaScript Bridge 的调用 Hook、去重、多实例关联和真实设备限制。最新 Live 状态以该报告为准，本节保留历史 fixture 证据。
 
+Review Fix 3 见 [`phase3a_review_fix_3.md`](phase3a_review_fix_3.md)：共享 Bridge 对象的 verified/ambiguous/unverified 归因语义、单次调用证据和 remove/destroy 生命周期。最新共享对象 Live 回归仍为 NOT RUN/SKIPPED，未宣称 Live PASS。
+
 本阶段交付了一个真实可运行的 WebView Runtime Security Testing Skill，而不是只有 Skill 文本或 Frida 示例。它复用现有 Hermes + Python Runtime Engine + Android Runtime 架构，动态脚本继续通过 Phase 2 Script Governance 执行。
 
 ## 1. 交付能力
