@@ -87,6 +87,14 @@ class DeviceManager:
     def list_installed_packages(self, serial: str) -> list[str]:
         return self.adb.list_installed_packages(serial)
 
+    def dump_package(self, serial: str, package_name: str, *, all_components: bool = True, detailed_filters: bool = True) -> str:
+        return self.adb.dump_package(
+            serial,
+            package_name,
+            all_components=all_components,
+            detailed_filters=detailed_filters,
+        )
+
     def get_foreground_app(self, serial: str) -> ForegroundApp | None:
         return self.adb.get_foreground_app(serial)
 

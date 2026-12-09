@@ -83,6 +83,7 @@ def make_script_contract(**updates):
     TaskType.RUNTIME_OBSERVATION,
     TaskType.APP_RUNTIME_ATTACH,
     TaskType.APP_RUNTIME_DETACH,
+    TaskType.INTENT_SURFACE_DISCOVERY,
 ])
 def test_all_ordinary_task_contracts_match_json_schema(task_type):
     task = make_task(task_type)

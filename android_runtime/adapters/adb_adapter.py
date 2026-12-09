@@ -326,6 +326,43 @@ class ADBAdapter:
                 continue
         return sorted(packages)
 
+    def dump_package(
+        self,
+        serial: str,
+        package_name: str,
+        *,
+        all_components: bool = True,
+        detailed_filters: bool = True,
+    ) -> str:
+        """Read only the selected package's declaration and resolver metadata."""
+        serial = self._serial(serial)
+        try:
+            package_name = validate_package_name(package_name)
+        except ValueError as exc:
+            raise invalid_argument("package_name", exc, value=package_name) from exc
+        arguments = ["shell", "dumpsys", "package"]
+        if all_components:
+            arguments.append("--all-components")
+        if detailed_filters:
+            arguments.append("-f")
+        arguments.append(package_name)
+        result = self._run(arguments, serial=serial)
+        if "Unable to find package" in result.stdout:
+            raise not_found(
+                "INTENT_PACKAGE_NOT_FOUND",
+                "The selected package is not installed on the authorized device",
+                {"device_serial": serial, "package_name": package_name},
+            )
+        if len(result.stdout.encode("utf-8")) > 4 * 1024 * 1024:
+            raise RuntimeEngineError(
+                "INTENT_PACKAGE_DUMP_TOO_LARGE",
+                "Package metadata exceeds the 4 MiB discovery limit",
+                retryable=False,
+                context={"device_serial": serial, "package_name": package_name},
+                http_status=422,
+            )
+        return result.stdout
+
     def get_foreground_app(self, serial: str) -> ForegroundApp | None:
         result = self._run(["shell", "dumpsys", "activity", "activities"], serial=self._serial(serial))
         for line in result.stdout.splitlines():

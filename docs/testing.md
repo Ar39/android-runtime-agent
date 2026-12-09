@@ -110,6 +110,26 @@ ANDROID_RUNTIME_LIVE_PACKAGE=com.google.android.apps.nexuslauncher \
 uv run pytest tests/live/test_webview_runtime.py -q -s
 ```
 
+## Phase 3B Intent and Deep Link tests
+
+Stage 1 adds read-only Intent Surface Discovery coverage:
+
+- `test_intent_models.py` — strict Component/Route contracts, deterministic identities, Java-package versus APK-owner isolation, permission metadata, and JSON Schema parity.
+- `test_intent_uri.py` — URI normalization, one-pass decoding, duplicate/ordered query parameters, empty values, invalid encoding, IPv6 and bounded inputs.
+- `test_intent_discovery.py` — real Package Manager sample parsing, resolver deduplication, permission conflicts, provider exclusion, target isolation and truncation.
+- `test_intent_task_handler.py` — Task/Evidence construction and DeviceManager forwarding.
+- `test_intent_surface_discovery_task_lifecycle` in `tests/integration/test_runtime_api.py` — actual FastAPI + TaskManager Discovery Task execution.
+
+Run the read-only Live test only with an explicitly authorized, running target. It never dispatches an Intent:
+
+```bash
+ANDROID_RUNTIME_LIVE_SERIAL=emulator-5554 \
+ANDROID_RUNTIME_LIVE_PACKAGE=com.example.app \
+uv run pytest tests/live/test_intent_surface_discovery.py -q -s
+```
+
+The Live result is declaration evidence only; exported state, runtime delivery, caller identity and vulnerability status remain unverified. See `docs/phase3b_intent_discovery.md` for Stage 1 results.
+
 ## Full verification
 
 ```bash
