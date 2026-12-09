@@ -18,6 +18,8 @@ from ..core.device_manager import DeviceManager
 from ..core.runtime_inspector import RuntimeInspector
 from ..core.session_manager import SessionManager
 from ..errors import ErrorDetail, RuntimeEngineError, conflict, not_found
+from ..intents.analysis import analyze_intent_observations
+from ..intents.models import IntentDiscoveryResult
 from ..models import utc_now
 from ..scripts.evidence import ScriptEvidenceCollector
 from ..scripts.executor import ScriptExecutor
@@ -47,6 +49,10 @@ _ACTIVE = {
     TaskStatus.CANCEL_REQUESTED,
     TaskStatus.TIMED_OUT,
     TaskStatus.STOP_UNCONFIRMED,
+}
+_SCRIPT_TASK_TYPES = {
+    TaskType.FRIDA_SCRIPT_EXECUTE,
+    TaskType.INTENT_RUNTIME_OBSERVATION,
 }
 
 
@@ -79,13 +85,20 @@ class TaskManager:
         self.evidence = evidence
         self.state_dir = Path(state_dir)
         self.registry = registry or get_task_registry()
-        self.validator = validator or TaskValidator(sessions, devices, self.registry)
-        self.handlers = TaskHandlers(sessions, devices, inspector, scripts)
         self._tasks: dict[str, RuntimeTask] = {}
         self._results: dict[str, TaskResult] = {}
+        self.validator = validator or TaskValidator(
+            sessions,
+            devices,
+            self.registry,
+            surface_tasks=self._tasks,
+            surface_results=self._results,
+        )
+        self.handlers = TaskHandlers(sessions, devices, inspector, scripts)
         self._session_entries: dict[str, _SessionEntry] = {}
         self._cancel_events: dict[str, threading.Event] = {}
         self._done_events: dict[str, threading.Event] = {}
+        self._intent_entries: dict[tuple[str, int], _SessionEntry] = {}
         self._lock = threading.RLock()
         self._condition = threading.Condition(self._lock)
         self._executor = ThreadPoolExecutor(
@@ -195,6 +208,27 @@ class TaskManager:
                 if entry.references == 0 and self._session_entries.get(session_id) is entry:
                     self._session_entries.pop(session_id, None)
 
+    @contextmanager
+    def _intent_observation_operation(self, task: RuntimeTask) -> Iterator[None]:
+        """Serialize observation-only hooks across Sessions targeting one PID."""
+        with self._session_operation(task.session_id):
+            key = (task.target.device_serial, task.target.pid)
+            with self._lock:
+                entry = self._intent_entries.get(key)
+                if entry is None:
+                    entry = _SessionEntry()
+                    self._intent_entries[key] = entry
+                entry.references += 1
+            entry.lock.acquire()
+            try:
+                yield
+            finally:
+                entry.lock.release()
+                with self._lock:
+                    entry.references -= 1
+                    if entry.references == 0 and self._intent_entries.get(key) is entry:
+                        self._intent_entries.pop(key, None)
+
     def submit_task(self, task: RuntimeTask) -> TaskResult:
         with self._lock:
             if task.task_id in self._results:
@@ -205,8 +239,8 @@ class TaskManager:
                 )
             execution_id = None
             initial_result: dict = {}
-            if task.task_type == TaskType.FRIDA_SCRIPT_EXECUTE:
-                if not task.parameters.get("script_id"):
+            if task.task_type in _SCRIPT_TASK_TYPES:
+                if task.task_type == TaskType.FRIDA_SCRIPT_EXECUTE and not task.parameters.get("script_id"):
                     task.parameters["script_id"] = f"SCR_{uuid.uuid4().hex}"
                 execution_id = f"EXE_{uuid.uuid4().hex}"
                 initial_result = {"execution_id": execution_id}
@@ -249,7 +283,7 @@ class TaskManager:
     def _ensure_script_failure_record(
         self, task: RuntimeTask, error: RuntimeEngineError
     ) -> ErrorDetail | None:
-        if task.task_type != TaskType.FRIDA_SCRIPT_EXECUTE:
+        if task.task_type not in _SCRIPT_TASK_TYPES:
             return None
         with self._lock:
             execution_id = self._results[task.task_id].script_execution_id
@@ -263,7 +297,10 @@ class TaskManager:
                 return exc.detail
         try:
             parameters = self.registry.validate_parameters(task.task_type, task.parameters)
-            contract = self.validator.build_script_contract(task, parameters)
+            if task.task_type == TaskType.INTENT_RUNTIME_OBSERVATION:
+                contract = self.validator.build_observation_contract(task, parameters)
+            else:
+                contract = self.validator.build_script_contract(task, parameters)
             self.scripts.record_validation_failure(contract, error, execution_id)
         except RuntimeEngineError as evidence_error:
             return evidence_error.detail
@@ -275,6 +312,8 @@ class TaskManager:
         operation = (
             nullcontext()
             if task.task_type == TaskType.FRIDA_SCRIPT_STOP
+            else self._intent_observation_operation(task)
+            if task.task_type == TaskType.INTENT_RUNTIME_OBSERVATION
             else self._session_operation(task.session_id)
         )
         with operation:
@@ -293,7 +332,7 @@ class TaskManager:
                     current = self._results[task_id]
                     if (
                         current.status in {TaskStatus.CANCELLED, TaskStatus.CANCEL_REQUESTED, TaskStatus.TIMED_OUT}
-                        and task.task_type != TaskType.FRIDA_SCRIPT_EXECUTE
+                        and task.task_type not in _SCRIPT_TASK_TYPES
                     ):
                         raise RuntimeEngineError(
                             "TASK_CANCELLED_BEFORE_EXECUTION",
@@ -309,7 +348,7 @@ class TaskManager:
                         cancellation_status = ScriptExecutionStatus.SCRIPT_STOPPED
                     current.status = TaskStatus.RUNNING
                     self._save_locked(task_id)
-                if task.task_type == TaskType.FRIDA_SCRIPT_EXECUTE:
+                if task.task_type in _SCRIPT_TASK_TYPES:
                     assert validated.script_contract is not None and result.script_execution_id
                     validation = self.script_validator.validate(validated.script_contract)
                     execution = self.scripts.execute(
@@ -335,6 +374,22 @@ class TaskManager:
                         observations=execution.observations,
                         evidence_refs=execution.evidence_refs,
                     )
+                    if task.task_type == TaskType.INTENT_RUNTIME_OBSERVATION:
+                        surface_result = None
+                        surface_id = validated.parameters.surface_task_id
+                        if surface_id is not None:
+                            surface_result = self._results.get(surface_id)
+                        surface = (
+                            IntentDiscoveryResult.model_validate(surface_result.result)
+                            if surface_result is not None
+                            else None
+                        )
+                        outcome.result.update(analyze_intent_observations(
+                            execution.observations,
+                            surface,
+                            task_id=task.task_id,
+                        ))
+                        outcome.result["surface_task_id"] = surface_id
                     self._apply_script_outcome(task_id, execution.status, outcome)
                 else:
                     outcome = self.handlers.execute(validated)

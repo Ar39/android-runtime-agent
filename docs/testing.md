@@ -132,6 +132,22 @@ uv run pytest tests/live/test_intent_surface_discovery.py -q -s
 
 The Live result is declaration evidence only; exported state, runtime delivery, caller identity and vulnerability status remain unverified. See `docs/phase3b_intent_discovery.md` for Stage 1 results, `docs/phase3b_review_fix_1.md` for Hermes exposure and Package Dump completeness validation, `docs/phase3b_review_fix_2.md` for stderr diagnostic integrity, `docs/phase3b_review_fix_3.md` for prefixless diagnostic classification, and `docs/phase3b_review_fix_4.md` for punctuation boundaries.
 
+Stage 2 adds passive Runtime Intent Observation coverage:
+
+- `test_intent_observation_hooks.py` and `intent_observation_harness.cjs` — generated JavaScript behavior, overload preservation, reflective Intent casting, independent observation scopes, creation/send/receive/current-state stages, redaction and bounded extras.
+- `test_intent_observation_models.py` — Observation and Correlation contracts, conservative Surface matching, Evidence references and the rule that business outcome is never inferred.
+- `test_intent_observation_task_lifecycle_and_surface_correlation` in `tests/integration/test_runtime_api.py` — real FastAPI + TaskManager + governed Script execution, target validation, timeout and unload.
+
+Run the Observation Live test only on an explicitly authorized, running target. It reads the existing Activity `mIntent` field and never dispatches an Intent:
+
+```bash
+ANDROID_RUNTIME_LIVE_SERIAL=emulator-5554 \
+ANDROID_RUNTIME_LIVE_PACKAGE=com.google.android.apps.nexuslauncher \
+uv run pytest tests/live/test_intent_observation.py -q -s
+```
+
+A current-state snapshot does not prove a new delivery, caller identity, business success or a vulnerability. Missing Activity state or unsupported Hooks produce `SKIPPED`/`UNSUPPORTED`, not a fabricated PASS. See `docs/phase3b_intent_observation.md` for the Stage 2 implementation report and Live evidence summary.
+
 ## Full verification
 
 ```bash
@@ -142,6 +158,7 @@ uv run pytest -q
 uv run python scripts/check_environment.py
 hermes plugins doctor hermes/plugin/android_runtime --ci
 node --check tests/unit/webview_bridge_harness.cjs
+node --check tests/unit/intent_observation_harness.cjs
 ```
 
 `uv run pytest -q` skips Live tests when their explicit live variables are absent. The environment checker is independent and will fail if no ready device exists; it does not treat a skipped Live test as environmental readiness.

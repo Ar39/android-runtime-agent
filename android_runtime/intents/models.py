@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import hashlib
 import re
+from datetime import datetime
 from enum import Enum
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import Field, field_validator
 
-from ..models import ContractModel
-from ..validation import validate_package_name
+from ..models import ContractModel, utc_now
+from ..validation import validate_package_name, validate_session_id
 from ..webview.models import FindingConfidence
 
 _COMPONENT_ID_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_$]*)+$")
@@ -248,3 +249,153 @@ class IntentDiscoveryResult(ContractModel):
     @classmethod
     def _package(cls, value: str) -> str:
         return validate_package_name(value)
+
+
+class IntentEventType(str, Enum):
+    INTENT_CREATED = "INTENT_CREATED"
+    ACTIVITY_INTENT_SENT = "ACTIVITY_INTENT_SENT"
+    CONTEXT_INTENT_SENT = "CONTEXT_INTENT_SENT"
+    ACTIVITY_INTENT_RECEIVED = "ACTIVITY_INTENT_RECEIVED"
+    ACTIVITY_NEW_INTENT_RECEIVED = "ACTIVITY_NEW_INTENT_RECEIVED"
+    ACTIVITY_INTENT_ACCESSED = "ACTIVITY_INTENT_ACCESSED"
+    ACTIVITY_CURRENT_INTENT = "ACTIVITY_CURRENT_INTENT"
+    SERVICE_START_REQUESTED = "SERVICE_START_REQUESTED"
+    SERVICE_INTENT_RECEIVED = "SERVICE_INTENT_RECEIVED"
+    SERVICE_BIND_REQUESTED = "SERVICE_BIND_REQUESTED"
+    SERVICE_BIND_RECEIVED = "SERVICE_BIND_RECEIVED"
+    BROADCAST_SENT = "BROADCAST_SENT"
+    BROADCAST_RECEIVED = "BROADCAST_RECEIVED"
+
+
+class IntentDeliveryStage(str, Enum):
+    CREATED = "CREATED"
+    SENT = "SENT"
+    RECEIVED = "RECEIVED"
+    PROCESSING = "PROCESSING"
+    ACCESSED = "ACCESSED"
+    CURRENT_STATE = "CURRENT_STATE"
+
+
+class IntentExtraValue(ContractModel):
+    name: str
+    value_type: str
+    value: Any = None
+    value_available: bool = False
+    filtered: bool = False
+    truncated: bool = False
+    reason: str | None = None
+
+
+class IntentExtrasSnapshot(ContractModel):
+    status: Literal["COMPLETE", "PARTIAL", "UNAVAILABLE"]
+    total_count: int | None = Field(default=None, ge=0)
+    items: list[IntentExtraValue] = Field(default_factory=list, max_length=64)
+    truncated: bool = False
+    filtered: bool = False
+    reason: str | None = None
+
+
+class IntentUriSnapshot(ContractModel):
+    uri: str | None
+    scheme: str | None
+    host: str | None
+    port: int | None = Field(default=None, ge=1, le=65535)
+    path: str | None
+    redacted: bool = False
+    truncated: bool = False
+    reason: str | None = None
+
+
+class IntentCallerIdentity(ContractModel):
+    package_name: str | None = None
+    component_name: str | None = None
+    status: Literal["REPORTED", "UNAVAILABLE", "UNVERIFIED"]
+    verified: Literal[False] = False
+    source: str | None = None
+
+
+class IntentObservationPayload(ContractModel):
+    type: Literal["intent_observation"] = "intent_observation"
+    event_type: IntentEventType
+    delivery_stage: IntentDeliveryStage
+    task_id: str = Field(pattern=r"^TASK_[a-f0-9]{32}$")
+    session_id: str
+    package_name: str
+    source_component: str | None = None
+    target_component: str | None = None
+    intent_target_package: str | None = None
+    action: str | None = None
+    data_uri: IntentUriSnapshot | None = None
+    categories: list[str] | None = None
+    mime_type: str | None = None
+    extras: IntentExtrasSnapshot
+    flags: int | None = None
+    observation_source: str
+    hook_name: str
+    caller_identity: IntentCallerIdentity | None = None
+    runtime_behavior: str
+    callback_completed: bool | None = None
+    exception: str | None = None
+    timestamp: datetime = Field(default_factory=utc_now)
+    confidence: FindingConfidence
+    limitations: list[str] = Field(default_factory=list, max_length=64)
+    evidence_refs: list[str] = Field(default_factory=list, max_length=32)
+
+    @field_validator("session_id")
+    @classmethod
+    def _session(cls, value: str) -> str:
+        return validate_session_id(value)
+
+    @field_validator("package_name")
+    @classmethod
+    def _package(cls, value: str) -> str:
+        return validate_package_name(value)
+
+
+class IntentCorrelationStatus(str, Enum):
+    MATCHED = "matched"
+    PARTIAL_MATCH = "partial_match"
+    UNMATCHED = "unmatched"
+    INSUFFICIENT_EVIDENCE = "insufficient_evidence"
+
+
+class IntentSurfaceCorrelation(ContractModel):
+    status: IntentCorrelationStatus
+    observation_id: str | None = Field(default=None, pattern=r"^OBS_[a-f0-9]{32}$")
+    route_id: str | None = Field(default=None, pattern=r"^DLR_[a-f0-9]{24}$")
+    component_id: str | None = Field(default=None, pattern=r"^CMP_[a-f0-9]{24}$")
+    candidate_route_ids: list[str] = Field(default_factory=list, max_length=64)
+    candidate_component_ids: list[str] = Field(default_factory=list, max_length=64)
+    confidence: FindingConfidence
+    verification_status: RouteVerificationStatus = RouteVerificationStatus.RUNTIME_UNVERIFIED
+    delivery_verified: bool = False
+    business_outcome_verified: Literal[False] = False
+    reason: str
+    limitations: list[str] = Field(default_factory=list, max_length=64)
+    evidence_refs: list[str] = Field(min_length=1, max_length=32)
+
+
+class IntentObservationTaskParameters(ContractModel):
+    surface_task_id: str | None = Field(default=None, pattern=r"^TASK_[a-f0-9]{32}$")
+    observation_window_seconds: float = Field(default=5.0, gt=0.1, le=60)
+    include_current_state: bool = True
+    include_activity: bool = True
+    include_service: bool = True
+    include_broadcast: bool = True
+    include_creation: bool = False
+    include_intent_access: bool = False
+    capture_values: bool = False
+    max_extras: int = Field(default=16, ge=0, le=64)
+    max_value_chars: int = Field(default=256, ge=0, le=4096)
+    max_nesting_depth: int = Field(default=2, ge=0, le=4)
+
+    def model_post_init(self, __context) -> None:
+        if not any((
+            self.include_current_state,
+            self.include_activity,
+            self.include_service,
+            self.include_broadcast,
+            self.include_creation,
+            self.include_intent_access,
+        )):
+            raise ValueError("at least one Intent observation scope must be enabled")

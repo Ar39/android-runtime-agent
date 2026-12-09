@@ -73,6 +73,7 @@
         "APP_RUNTIME_ATTACH",
         "APP_RUNTIME_DETACH",
         "INTENT_SURFACE_DISCOVERY",
+        "INTENT_RUNTIME_OBSERVATION",
         "FRIDA_SCRIPT_EXECUTE",
         "FRIDA_SCRIPT_STOP"
       ],
@@ -466,6 +467,134 @@
         "target"
       ],
       "title": "IntentSurfaceDiscoveryRuntimeTask",
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        },
+        "parameters": {
+          "additionalProperties": false,
+          "properties": {
+            "capture_values": {
+              "default": false,
+              "title": "Capture Values",
+              "type": "boolean"
+            },
+            "include_activity": {
+              "default": true,
+              "title": "Include Activity",
+              "type": "boolean"
+            },
+            "include_broadcast": {
+              "default": true,
+              "title": "Include Broadcast",
+              "type": "boolean"
+            },
+            "include_creation": {
+              "default": false,
+              "title": "Include Creation",
+              "type": "boolean"
+            },
+            "include_current_state": {
+              "default": true,
+              "title": "Include Current State",
+              "type": "boolean"
+            },
+            "include_intent_access": {
+              "default": false,
+              "title": "Include Intent Access",
+              "type": "boolean"
+            },
+            "include_service": {
+              "default": true,
+              "title": "Include Service",
+              "type": "boolean"
+            },
+            "max_extras": {
+              "default": 16,
+              "maximum": 64,
+              "minimum": 0,
+              "title": "Max Extras",
+              "type": "integer"
+            },
+            "max_nesting_depth": {
+              "default": 2,
+              "maximum": 4,
+              "minimum": 0,
+              "title": "Max Nesting Depth",
+              "type": "integer"
+            },
+            "max_value_chars": {
+              "default": 256,
+              "maximum": 4096,
+              "minimum": 0,
+              "title": "Max Value Chars",
+              "type": "integer"
+            },
+            "observation_window_seconds": {
+              "default": 5.0,
+              "exclusiveMinimum": 0.1,
+              "maximum": 60,
+              "title": "Observation Window Seconds",
+              "type": "number"
+            },
+            "surface_task_id": {
+              "anyOf": [
+                {
+                  "pattern": "^TASK_[a-f0-9]{32}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Surface Task Id"
+            }
+          },
+          "title": "IntentObservationTaskParameters",
+          "type": "object"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/$defs/TaskTarget"
+        },
+        "task_id": {
+          "pattern": "^TASK_[a-f0-9]{32}$",
+          "title": "Task Id",
+          "type": "string"
+        },
+        "task_type": {
+          "const": "INTENT_RUNTIME_OBSERVATION",
+          "description": "Discriminator for INTENT_RUNTIME_OBSERVATION"
+        },
+        "timeout": {
+          "default": 30.0,
+          "exclusiveMinimum": 0.1,
+          "maximum": 300,
+          "title": "Timeout",
+          "type": "number"
+        }
+      },
+      "required": [
+        "task_type",
+        "session_id",
+        "target"
+      ],
+      "title": "IntentRuntimeObservationRuntimeTask",
       "type": "object"
     },
     {

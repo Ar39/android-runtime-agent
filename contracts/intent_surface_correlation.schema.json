@@ -1,0 +1,143 @@
+{
+  "$defs": {
+    "FindingConfidence": {
+      "enum": [
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+        "UNKNOWN"
+      ],
+      "title": "FindingConfidence",
+      "type": "string"
+    },
+    "IntentCorrelationStatus": {
+      "enum": [
+        "matched",
+        "partial_match",
+        "unmatched",
+        "insufficient_evidence"
+      ],
+      "title": "IntentCorrelationStatus",
+      "type": "string"
+    },
+    "RouteVerificationStatus": {
+      "enum": [
+        "runtime_unverified",
+        "runtime_verified",
+        "blocked"
+      ],
+      "title": "RouteVerificationStatus",
+      "type": "string"
+    }
+  },
+  "$id": "https://local.android-runtime/contracts/intent_surface_correlation.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "business_outcome_verified": {
+      "const": false,
+      "default": false,
+      "title": "Business Outcome Verified",
+      "type": "boolean"
+    },
+    "candidate_component_ids": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 64,
+      "title": "Candidate Component Ids",
+      "type": "array"
+    },
+    "candidate_route_ids": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 64,
+      "title": "Candidate Route Ids",
+      "type": "array"
+    },
+    "component_id": {
+      "anyOf": [
+        {
+          "pattern": "^CMP_[a-f0-9]{24}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Component Id"
+    },
+    "confidence": {
+      "$ref": "#/$defs/FindingConfidence"
+    },
+    "delivery_verified": {
+      "default": false,
+      "title": "Delivery Verified",
+      "type": "boolean"
+    },
+    "evidence_refs": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 32,
+      "minItems": 1,
+      "title": "Evidence Refs",
+      "type": "array"
+    },
+    "limitations": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 64,
+      "title": "Limitations",
+      "type": "array"
+    },
+    "observation_id": {
+      "anyOf": [
+        {
+          "pattern": "^OBS_[a-f0-9]{32}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Observation Id"
+    },
+    "reason": {
+      "title": "Reason",
+      "type": "string"
+    },
+    "route_id": {
+      "anyOf": [
+        {
+          "pattern": "^DLR_[a-f0-9]{24}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Route Id"
+    },
+    "status": {
+      "$ref": "#/$defs/IntentCorrelationStatus"
+    },
+    "verification_status": {
+      "$ref": "#/$defs/RouteVerificationStatus",
+      "default": "runtime_unverified"
+    }
+  },
+  "required": [
+    "status",
+    "confidence",
+    "reason",
+    "evidence_refs"
+  ],
+  "title": "IntentSurfaceCorrelation",
+  "type": "object"
+}
