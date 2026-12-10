@@ -91,6 +91,15 @@ def test_all_ordinary_task_contracts_match_json_schema(task_type):
     jsonschema.Draft202012Validator(TASK_SCHEMA).validate(task.model_dump(mode="json"))
 
 
+def test_candidate_analysis_task_contract_matches_json_schema():
+    task = make_task(TaskType.INTENT_CANDIDATE_ANALYSIS, {
+        "surface_task_ids": ["TASK_" + "a" * 32],
+        "observation_task_ids": ["TASK_" + "b" * 32],
+        "max_candidates": 16,
+    })
+    jsonschema.Draft202012Validator(TASK_SCHEMA).validate(task.model_dump(mode="json"))
+
+
 def test_dynamic_script_task_and_script_contract_match_schemas():
     task = make_task(TaskType.FRIDA_SCRIPT_EXECUTE, script_parameters())
     jsonschema.Draft202012Validator(TASK_SCHEMA).validate(task.model_dump(mode="json"))

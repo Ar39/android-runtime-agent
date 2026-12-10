@@ -163,6 +163,25 @@ For a touch-driven controlled App, select its current public UI control and use,
 
 If the device is locked, no suitable UI flow exists, or no delivery event is observed, this test is `SKIPPED`. See `docs/phase3b_intent_observation_review_fix.md` for the review-fix results and the actual Live status.
 
+## Phase 3B-3 Candidate Analysis and Validation Plans
+
+Stage 3 adds offline Candidate, Risk Assessment and non-executable Validation Plan analysis over successful Phase 3B-1/3B-2 Task results:
+
+- `test_intent_candidate_analysis.py` — exact and ambiguous correlation, package/component/category/URI rules, incomplete evidence, exported/permission/Deep Link risk, nullable unknowns, plan safety and narrative-only LLM validation, plus Pydantic/JSON Schema parity.
+- `test_intent_candidate_analysis_*` in `tests/integration/test_runtime_api.py` — Surface-only, Observation-only, combined detached/offline analysis, reference failures, Task/Session/Target binding and source Evidence preservation without a new Frida Script.
+- `test_candidate_analysis_task_contract_matches_json_schema` and the Hermes submission test — additive TaskType and existing-tool integration.
+
+Run the focused offline tests with:
+
+```bash
+uv run pytest tests/unit/test_intent_candidate_analysis.py \
+  tests/unit/test_phase2_contracts.py \
+  tests/unit/test_hermes_plugin.py \
+  tests/integration/test_runtime_api.py -q
+```
+
+The analysis Task accepts only successful, same-Session/target Surface and Observation Task IDs. It uses persisted results with `refresh=False`, does not require Attach, and produces `task://<analysis-task>/result` plus upstream Task/Script Evidence refs. No plan is an execution script, and no active Intent dispatch is introduced. This stage has no new Live requirement; offline or previous Live evidence must not be reported as a new Live PASS. See `docs/phase3b_intent_candidate_analysis.md` for the implementation report and examples.
+
 ## Full verification
 
 ```bash

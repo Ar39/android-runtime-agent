@@ -142,13 +142,13 @@ _CAPABILITIES = {
 
 ANDROID_SUBMIT_RUNTIME_TASK = _schema(
     "android_submit_runtime_task",
-    "Submit a governed Runtime Task for an explicit Session and target, including passive runtime Intent observation. Dynamic custom Scripts must use android_execute_frida_script instead.",
+    "Submit a governed Runtime Task for an explicit Session and target, including passive Intent observation and offline Candidate Analysis. Dynamic custom Scripts must use android_execute_frida_script instead.",
     {
         "type": "object",
         "properties": {
             "task_type": {
                 "type": "string",
-                "enum": ["DEVICE_INFO", "APP_PROCESS_LIST", "APP_PROCESS_INFO", "RUNTIME_OBSERVATION", "APP_RUNTIME_ATTACH", "APP_RUNTIME_DETACH", "INTENT_SURFACE_DISCOVERY", "INTENT_RUNTIME_OBSERVATION"],
+                "enum": ["DEVICE_INFO", "APP_PROCESS_LIST", "APP_PROCESS_INFO", "RUNTIME_OBSERVATION", "APP_RUNTIME_ATTACH", "APP_RUNTIME_DETACH", "INTENT_SURFACE_DISCOVERY", "INTENT_RUNTIME_OBSERVATION", "INTENT_CANDIDATE_ANALYSIS"],
             },
             "session_id": _SESSION,
             "target": _TARGET,

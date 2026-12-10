@@ -464,7 +464,7 @@ def test_runtime_task_registry_and_ordinary_task_lifecycle(client, runtime):
     session = created.json()
     descriptors = client.get("/api/v1/task-types")
     assert descriptors.status_code == 200
-    assert len(descriptors.json()) == 10
+    assert len(descriptors.json()) == 11
 
     device_task = submit_task(client, session, "DEVICE_INFO").json()
     device_result = wait_for_task(client, device_task["task_id"])
@@ -838,7 +838,8 @@ def test_intent_observation_timeout_unloads_script(client, runtime):
     created = client.post("/api/v1/sessions", json={"device_serial": SERIAL, "package_name": PACKAGE, "pid": PID})
     session = created.json()
     client.post(f"/api/v1/sessions/{session['session_id']}/attach")
-    submitted = submit_task(client, session, "INTENT_RUNTIME_OBSERVATION", {"observation_window_seconds": 5}, timeout=0.2)
+    # Allow governed validation to reach load while still exercising a running deadline.
+    submitted = submit_task(client, session, "INTENT_RUNTIME_OBSERVATION", {"observation_window_seconds": 5}, timeout=1)
     result = wait_for_task(client, submitted.json()["task_id"], timeout=5)
     assert result["status"] == "TIMED_OUT"
     execution_id = submitted.json()["script_execution_id"]
@@ -846,6 +847,152 @@ def test_intent_observation_timeout_unloads_script(client, runtime):
     assert execution.json()["status"] == "SCRIPT_TIMED_OUT"
     assert executions[execution_id]["destroyed"] is True
     client.post(f"/api/v1/sessions/{session['session_id']}/detach")
+
+
+def submit_surface_for_candidate(client, session):
+    response = submit_task(client, session, "INTENT_SURFACE_DISCOVERY")
+    assert response.status_code == 202
+    result = wait_for_task(client, response.json()["task_id"])
+    assert result["status"] == "SUCCEEDED"
+    return response.json()
+
+
+def submit_observation_for_candidate(client, session, surface_task_id=None):
+    parameters = {"observation_window_seconds": 0.5, "capture_values": True}
+    if surface_task_id:
+        parameters["surface_task_id"] = surface_task_id
+    response = submit_task(client, session, "INTENT_RUNTIME_OBSERVATION", parameters)
+    assert response.status_code == 202
+    result = wait_for_task(client, response.json()["task_id"])
+    assert result["status"] == "SUCCEEDED"
+    return response.json(), result
+
+
+def test_intent_candidate_analysis_surface_only_uses_ordinary_task_evidence(client, runtime):
+    _, _, _, frida = runtime
+    created = client.post("/api/v1/sessions", json={"device_serial": SERIAL, "package_name": PACKAGE, "pid": PID})
+    session = created.json()
+    discovery = submit_surface_for_candidate(client, session)
+    submitted = submit_task(client, session, "INTENT_CANDIDATE_ANALYSIS", {
+        "surface_task_ids": [discovery["task_id"]],
+    })
+    assert submitted.status_code == 202
+    result = wait_for_task(client, submitted.json()["task_id"])
+    assert result["status"] == "SUCCEEDED"
+    assert result["script_execution_id"] is None
+    assert result["result"]["analysis_task_id"] == submitted.json()["task_id"]
+    assert len(result["result"]["candidates"]) == 1
+    assert result["result"]["candidates"][0]["intent_surface_id"] == discovery["task_id"]
+    assert result["result"]["candidates"][0]["observation_ids"] == []
+    assert result["result"]["validation_plans"][0]["status"] == "NEEDS_REVIEW"
+    assert f"task://{discovery['task_id']}/result" in result["evidence_refs"]
+    observations = client.get(f"/api/v1/tasks/{submitted.json()['task_id']}/observations")
+    assert observations.status_code == 200
+    assert observations.json()["count"] == 1
+    assert observations.json()["observations"][0]["evidence_ref"] == f"task://{submitted.json()['task_id']}/result"
+    frida.create_script.assert_not_called()
+
+
+def test_intent_candidate_analysis_combined_works_after_detach_without_new_script(client, runtime):
+    _, _, adb, frida = runtime
+    configure_intent_observation_script_mock(frida)
+    created = client.post("/api/v1/sessions", json={"device_serial": SERIAL, "package_name": PACKAGE, "pid": PID})
+    session = created.json()
+    discovery = submit_surface_for_candidate(client, session)
+    client.post(f"/api/v1/sessions/{session['session_id']}/attach")
+    observation, observation_result = submit_observation_for_candidate(client, session, discovery["task_id"])
+    execution_id = observation_result["script_execution_id"]
+    client.post(f"/api/v1/sessions/{session['session_id']}/detach")
+    create_calls = frida.create_script.call_count
+    identity_calls = adb.get_process_start_time_ticks.call_count
+    submitted = submit_task(client, session, "INTENT_CANDIDATE_ANALYSIS", {
+        "surface_task_ids": [discovery["task_id"]],
+        "observation_task_ids": [observation["task_id"]],
+    })
+    assert submitted.status_code == 202
+    result = wait_for_task(client, submitted.json()["task_id"])
+    assert result["status"] == "SUCCEEDED", result
+    assert result["script_execution_id"] is None
+    candidate = result["result"]["candidates"][0]
+    assert candidate["correlation_status"] == "matched"
+    assert candidate["delivery_verified"] is True
+    assert candidate["business_outcome_verified"] is False
+    assert result["result"]["source_observation_count"] == 1
+    assert f"task://{discovery['task_id']}/result" in result["evidence_refs"]
+    assert f"task://{observation['task_id']}/result" in result["evidence_refs"]
+    assert f"script://{execution_id}/evidence" in result["evidence_refs"]
+    assert frida.create_script.call_count == create_calls
+    assert adb.get_process_start_time_ticks.call_count == identity_calls
+
+
+def test_intent_candidate_analysis_observation_only_is_conservative(client, runtime):
+    _, _, _, frida = runtime
+    configure_intent_observation_script_mock(frida)
+    created = client.post("/api/v1/sessions", json={"device_serial": SERIAL, "package_name": PACKAGE, "pid": PID})
+    session = created.json()
+    client.post(f"/api/v1/sessions/{session['session_id']}/attach")
+    observation, _ = submit_observation_for_candidate(client, session)
+    client.post(f"/api/v1/sessions/{session['session_id']}/detach")
+    submitted = submit_task(client, session, "INTENT_CANDIDATE_ANALYSIS", {
+        "observation_task_ids": [observation["task_id"]],
+    })
+    result = wait_for_task(client, submitted.json()["task_id"])
+    assert result["status"] == "SUCCEEDED"
+    assert result["result"]["analysis_status"] == "BLOCKED"
+    assert result["result"]["candidates"][0]["correlation_status"] == "insufficient_evidence"
+    assert result["result"]["candidates"][0]["intent_surface_id"] is None
+    assert result["result"]["validation_plans"][0]["status"] == "BLOCKED"
+    assert result["script_execution_id"] is None
+
+
+def test_intent_candidate_analysis_rejects_unknown_and_cross_target_references(client, runtime):
+    _, _, _, frida = runtime
+    created = client.post("/api/v1/sessions", json={"device_serial": SERIAL, "package_name": PACKAGE, "pid": PID})
+    session = created.json()
+    discovery = submit_surface_for_candidate(client, session)
+    unknown = submit_task(client, session, "INTENT_CANDIDATE_ANALYSIS", {
+        "surface_task_ids": ["TASK_" + "0" * 32],
+    })
+    unknown_result = wait_for_task(client, unknown.json()["task_id"])
+    assert unknown_result["status"] == "FAILED"
+    assert unknown_result["errors"][-1]["error_code"] == "INTENT_ANALYSIS_REFERENCE_NOT_FOUND"
+
+    other = client.post("/api/v1/sessions", json={"device_serial": SERIAL, "package_name": "com.other.app", "pid": 9999})
+    other_session = other.json()
+    cross = submit_task(client, other_session, "INTENT_CANDIDATE_ANALYSIS", {
+        "surface_task_ids": [discovery["task_id"]],
+    })
+    cross_result = wait_for_task(client, cross.json()["task_id"])
+    assert cross_result["status"] == "FAILED"
+    assert cross_result["errors"][-1]["error_code"] == "INTENT_ANALYSIS_TARGET_MISMATCH"
+    frida.create_script.assert_not_called()
+
+
+def test_intent_candidate_analysis_rejects_invalid_llm_narrative(client, runtime):
+    created = client.post("/api/v1/sessions", json={"device_serial": SERIAL, "package_name": PACKAGE, "pid": PID})
+    session = created.json()
+    discovery = submit_surface_for_candidate(client, session)
+    response = submit_task(client, session, "INTENT_CANDIDATE_ANALYSIS", {
+        "surface_task_ids": [discovery["task_id"]],
+        "narrative": {"confidence": "CONFIRMED"},
+    })
+    assert response.status_code == 422
+    assert response.json()["error_code"] == "SCHEMA_VALIDATION_ERROR"
+
+
+def test_intent_candidate_analysis_rejects_detached_surface_evidence(client, runtime):
+    service, _, _, frida = runtime
+    created = client.post("/api/v1/sessions", json={"device_serial": SERIAL, "package_name": PACKAGE, "pid": PID})
+    session = created.json()
+    discovery = submit_surface_for_candidate(client, session)
+    service.tasks._results[discovery["task_id"]].observations = []
+    submitted = submit_task(client, session, "INTENT_CANDIDATE_ANALYSIS", {
+        "surface_task_ids": [discovery["task_id"]],
+    })
+    result = wait_for_task(client, submitted.json()["task_id"])
+    assert result["status"] == "FAILED"
+    assert result["errors"][-1]["error_code"] == "INTENT_ANALYSIS_INPUT_INVALID"
+    frida.create_script.assert_not_called()
 
 
 def test_webview_api_end_to_end_report_and_evidence(client, runtime):

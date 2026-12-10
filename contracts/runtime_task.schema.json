@@ -1,5 +1,60 @@
 {
   "$defs": {
+    "IntentCandidateNarrative": {
+      "additionalProperties": false,
+      "description": "Narrative-only LLM suggestions; facts and verdicts are not accepted here.",
+      "properties": {
+        "objective": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Objective"
+        },
+        "risk_explanation": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Risk Explanation"
+        },
+        "suggested_steps": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 16,
+          "title": "Suggested Steps",
+          "type": "array"
+        },
+        "summary": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Summary"
+        }
+      },
+      "title": "IntentCandidateNarrative",
+      "type": "object"
+    },
     "IntentComponentType": {
       "enum": [
         "ACTIVITY",
@@ -74,6 +129,7 @@
         "APP_RUNTIME_DETACH",
         "INTENT_SURFACE_DISCOVERY",
         "INTENT_RUNTIME_OBSERVATION",
+        "INTENT_CANDIDATE_ANALYSIS",
         "FRIDA_SCRIPT_EXECUTE",
         "FRIDA_SCRIPT_STOP"
       ],
@@ -595,6 +651,94 @@
         "target"
       ],
       "title": "IntentRuntimeObservationRuntimeTask",
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "metadata": {
+          "additionalProperties": true,
+          "title": "Metadata",
+          "type": "object"
+        },
+        "parameters": {
+          "additionalProperties": false,
+          "properties": {
+            "max_candidates": {
+              "default": 64,
+              "maximum": 128,
+              "minimum": 1,
+              "title": "Max Candidates",
+              "type": "integer"
+            },
+            "narrative": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/IntentCandidateNarrative"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "observation_task_ids": {
+              "items": {
+                "pattern": "^TASK_[a-f0-9]{32}$",
+                "type": "string"
+              },
+              "maxItems": 16,
+              "title": "Observation Task Ids",
+              "type": "array"
+            },
+            "surface_task_ids": {
+              "items": {
+                "pattern": "^TASK_[a-f0-9]{32}$",
+                "type": "string"
+              },
+              "maxItems": 8,
+              "title": "Surface Task Ids",
+              "type": "array"
+            }
+          },
+          "title": "IntentCandidateAnalysisParameters",
+          "type": "object"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/$defs/TaskTarget"
+        },
+        "task_id": {
+          "pattern": "^TASK_[a-f0-9]{32}$",
+          "title": "Task Id",
+          "type": "string"
+        },
+        "task_type": {
+          "const": "INTENT_CANDIDATE_ANALYSIS",
+          "description": "Discriminator for INTENT_CANDIDATE_ANALYSIS"
+        },
+        "timeout": {
+          "default": 30.0,
+          "exclusiveMinimum": 0.1,
+          "maximum": 300,
+          "title": "Timeout",
+          "type": "number"
+        }
+      },
+      "required": [
+        "task_type",
+        "session_id",
+        "target"
+      ],
+      "title": "IntentCandidateAnalysisRuntimeTask",
       "type": "object"
     },
     {

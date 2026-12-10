@@ -1,0 +1,510 @@
+{
+  "$defs": {
+    "FindingConfidence": {
+      "enum": [
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+        "UNKNOWN"
+      ],
+      "title": "FindingConfidence",
+      "type": "string"
+    },
+    "IntentExtraValue": {
+      "additionalProperties": false,
+      "properties": {
+        "filtered": {
+          "default": false,
+          "title": "Filtered",
+          "type": "boolean"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "truncated": {
+          "default": false,
+          "title": "Truncated",
+          "type": "boolean"
+        },
+        "value": {
+          "default": null,
+          "title": "Value"
+        },
+        "value_available": {
+          "default": false,
+          "title": "Value Available",
+          "type": "boolean"
+        },
+        "value_type": {
+          "title": "Value Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "value_type"
+      ],
+      "title": "IntentExtraValue",
+      "type": "object"
+    },
+    "IntentExtrasSnapshot": {
+      "additionalProperties": false,
+      "properties": {
+        "filtered": {
+          "default": false,
+          "title": "Filtered",
+          "type": "boolean"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/IntentExtraValue"
+          },
+          "maxItems": 64,
+          "title": "Items",
+          "type": "array"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "status": {
+          "enum": [
+            "COMPLETE",
+            "PARTIAL",
+            "UNAVAILABLE"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "total_count": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Total Count"
+        },
+        "truncated": {
+          "default": false,
+          "title": "Truncated",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "title": "IntentExtrasSnapshot",
+      "type": "object"
+    },
+    "IntentRiskLevel": {
+      "enum": [
+        "INFO",
+        "LOW",
+        "MEDIUM",
+        "HIGH"
+      ],
+      "title": "IntentRiskLevel",
+      "type": "string"
+    },
+    "IntentUriSnapshot": {
+      "additionalProperties": false,
+      "properties": {
+        "host": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Host"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Path"
+        },
+        "port": {
+          "anyOf": [
+            {
+              "maximum": 65535,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Port"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "redacted": {
+          "default": false,
+          "title": "Redacted",
+          "type": "boolean"
+        },
+        "scheme": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Scheme"
+        },
+        "truncated": {
+          "default": false,
+          "title": "Truncated",
+          "type": "boolean"
+        },
+        "uri": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Uri"
+        }
+      },
+      "required": [
+        "uri",
+        "scheme",
+        "host",
+        "path"
+      ],
+      "title": "IntentUriSnapshot",
+      "type": "object"
+    },
+    "IntentValidationInput": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Action"
+        },
+        "categories": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 32,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Categories"
+        },
+        "data_uri": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IntentUriSnapshot"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "extras": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IntentExtrasSnapshot"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "observation_id": {
+          "anyOf": [
+            {
+              "pattern": "^OBS_[a-f0-9]{32}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Observation Id"
+        },
+        "parameter_names": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 64,
+          "title": "Parameter Names",
+          "type": "array"
+        },
+        "parameter_names_status": {
+          "default": "UNAVAILABLE",
+          "enum": [
+            "DECLARED",
+            "NOT_DECLARED",
+            "UNAVAILABLE"
+          ],
+          "title": "Parameter Names Status",
+          "type": "string"
+        },
+        "path_pattern": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path Pattern"
+        },
+        "path_prefix": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path Prefix"
+        },
+        "route_id": {
+          "anyOf": [
+            {
+              "pattern": "^DLR_[a-f0-9]{24}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Route Id"
+        },
+        "source": {
+          "enum": [
+            "SURFACE",
+            "OBSERVATION"
+          ],
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "title": "IntentValidationInput",
+      "type": "object"
+    },
+    "IntentValidationPlanStatus": {
+      "enum": [
+        "READY",
+        "NEEDS_REVIEW",
+        "BLOCKED"
+      ],
+      "title": "IntentValidationPlanStatus",
+      "type": "string"
+    }
+  },
+  "$id": "https://local.android-runtime/contracts/intent_validation_plan.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "blocked_reasons": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 32,
+      "title": "Blocked Reasons",
+      "type": "array"
+    },
+    "candidate_id": {
+      "pattern": "^CAND_[a-f0-9]{24}$",
+      "title": "Candidate Id",
+      "type": "string"
+    },
+    "confidence": {
+      "$ref": "#/$defs/FindingConfidence"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "evidence_refs": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 64,
+      "title": "Evidence Refs",
+      "type": "array"
+    },
+    "evidence_to_collect": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 32,
+      "title": "Evidence To Collect",
+      "type": "array"
+    },
+    "expected_secure_behavior": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "title": "Expected Secure Behavior",
+      "type": "string"
+    },
+    "llm_suggestions": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 16,
+      "title": "Llm Suggestions",
+      "type": "array"
+    },
+    "objective": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Objective",
+      "type": "string"
+    },
+    "plan_id": {
+      "pattern": "^IVP_[a-f0-9]{24}$",
+      "title": "Plan Id",
+      "type": "string"
+    },
+    "potential_security_impact": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "title": "Potential Security Impact",
+      "type": "string"
+    },
+    "preconditions": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 32,
+      "title": "Preconditions",
+      "type": "array"
+    },
+    "priority": {
+      "$ref": "#/$defs/IntentRiskLevel"
+    },
+    "required_permissions": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 16,
+      "title": "Required Permissions",
+      "type": "array"
+    },
+    "safety_constraints": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 32,
+      "minItems": 1,
+      "title": "Safety Constraints",
+      "type": "array"
+    },
+    "status": {
+      "$ref": "#/$defs/IntentValidationPlanStatus"
+    },
+    "test_inputs": {
+      "items": {
+        "$ref": "#/$defs/IntentValidationInput"
+      },
+      "maxItems": 16,
+      "title": "Test Inputs",
+      "type": "array"
+    },
+    "validation_steps": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 32,
+      "title": "Validation Steps",
+      "type": "array"
+    }
+  },
+  "required": [
+    "plan_id",
+    "candidate_id",
+    "objective",
+    "expected_secure_behavior",
+    "potential_security_impact",
+    "safety_constraints",
+    "priority",
+    "confidence",
+    "status"
+  ],
+  "title": "IntentValidationPlan",
+  "type": "object"
+}

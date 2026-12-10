@@ -9,8 +9,10 @@ from ..core.device_manager import DeviceManager
 from ..core.runtime_inspector import RuntimeInspector
 from ..core.session_manager import SessionManager
 from ..errors import RuntimeEngineError, conflict
+from ..intents.candidate_analysis import ObservationInput, SurfaceInput, analyze_intent_candidates
+from ..intents.candidate_models import IntentCandidateAnalysisParameters
 from ..intents.discovery import parse_package_dump
-from ..intents.models import IntentSurfaceDiscoveryParameters
+from ..intents.models import IntentDiscoveryResult, IntentSurfaceCorrelation, IntentSurfaceDiscoveryParameters
 from ..scripts.executor import ScriptExecutor
 from .models import TaskObservation, TaskType
 from .validator import ValidatedTask
@@ -63,6 +65,8 @@ class TaskHandlers:
             return self.detach(validated)
         if task_type == TaskType.INTENT_SURFACE_DISCOVERY:
             return self.intent_surface_discovery(validated)
+        if task_type == TaskType.INTENT_CANDIDATE_ANALYSIS:
+            return self.intent_candidate_analysis(validated)
         if task_type == TaskType.FRIDA_SCRIPT_STOP:
             return self.stop_script(validated)
         raise RuntimeEngineError(
@@ -224,6 +228,77 @@ class TaskHandlers:
             result=data,
             observations=[observation],
             evidence_refs=[f"task://{validated.task.task_id}/result"],
+        )
+
+    def intent_candidate_analysis(self, validated: ValidatedTask) -> HandlerOutcome:
+        parameters = validated.parameters
+        if not isinstance(parameters, IntentCandidateAnalysisParameters):
+            raise RuntimeEngineError(
+                "INTENT_ANALYSIS_PARAMETERS_INVALID",
+                "Candidate analysis parameters are not the expected strict model",
+                context={"task_id": validated.task.task_id},
+                http_status=422,
+            )
+        surfaces: list[SurfaceInput] = []
+        observations: list[ObservationInput] = []
+        try:
+            for reference_id in parameters.surface_task_ids:
+                source = validated.referenced_results[reference_id]
+                canonical = any(
+                    item.evidence_ref == f"task://{reference_id}/result"
+                    and item.data.get("type") == "intent_surface_discovery"
+                    and item.data.get("task_id") == reference_id
+                    and item.data.get("result") == source.result
+                    for item in source.observations
+                )
+                if not canonical:
+                    raise ValueError("Surface canonical Observation and persisted result do not match")
+                surfaces.append(SurfaceInput(
+                    task_id=reference_id,
+                    result=IntentDiscoveryResult.model_validate(source.result),
+                    evidence_refs=tuple(source.evidence_refs),
+                ))
+            for reference_id in parameters.observation_task_ids:
+                source = validated.referenced_results[reference_id]
+                observations.append(ObservationInput(
+                    task_id=reference_id,
+                    observations=tuple(source.observations),
+                    correlations=tuple(
+                        IntentSurfaceCorrelation.model_validate(item)
+                        for item in source.result.get("correlations", [])
+                    ),
+                    evidence_refs=tuple(source.evidence_refs),
+                    surface_task_id=source.result.get("surface_task_id"),
+                    message_count=source.result.get("message_count"),
+                    dropped_message_count=source.result.get("dropped_message_count", 0),
+                ))
+            analysis = analyze_intent_candidates(
+                analysis_task_id=validated.task.task_id,
+                session_id=validated.task.session_id,
+                target=validated.task.target,
+                surfaces=surfaces,
+                observations=observations,
+                narrative=parameters.narrative,
+                max_candidates=parameters.max_candidates,
+            )
+        except (KeyError, TypeError, ValueError) as exc:
+            raise RuntimeEngineError(
+                "INTENT_ANALYSIS_INPUT_INVALID",
+                "Persisted Surface/Observation Evidence failed strict offline analysis validation",
+                context={"task_id": validated.task.task_id, "reason": str(exc)},
+                http_status=500,
+            ) from exc
+        data = analysis.model_dump(mode="json")
+        observation = self._observation(
+            validated,
+            "INTENT_CANDIDATE_ANALYSIS",
+            {"type": "intent_candidate_analysis", "result": data},
+            "DETERMINISTIC_OFFLINE_ANALYSIS",
+        )
+        return HandlerOutcome(
+            result=data,
+            observations=[observation],
+            evidence_refs=analysis.evidence_refs,
         )
 
     def stop_script(self, validated: ValidatedTask) -> HandlerOutcome:

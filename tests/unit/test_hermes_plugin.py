@@ -259,6 +259,25 @@ def test_plugin_submit_intent_runtime_observation_task(monkeypatch):
     assert body["parameters"]["max_extras"] == 4
 
 
+def test_plugin_submit_intent_candidate_analysis_task(monkeypatch):
+    client = Mock()
+    client.request.return_value = {"task_id": "TASK_" + "f" * 32, "status": "PENDING"}
+    monkeypatch.setattr(tools, "_get_client", lambda: client)
+    args = task_args()
+    args["task_type"] = "INTENT_CANDIDATE_ANALYSIS"
+    args["parameters"] = {
+        "surface_task_ids": ["TASK_" + "b" * 32],
+        "observation_task_ids": ["TASK_" + "c" * 32],
+        "max_candidates": 16,
+    }
+    result = parse(tools.android_submit_runtime_task(args))
+    assert result["status"] == "PENDING"
+    body = client.request.call_args.args[2]
+    assert body["task_type"] == "INTENT_CANDIDATE_ANALYSIS"
+    assert body["parameters"]["max_candidates"] == 16
+    assert "script_hash" not in body
+
+
 def test_plugin_rejects_unknown_runtime_task_type(monkeypatch):
     client = Mock()
     monkeypatch.setattr(tools, "_get_client", lambda: client)
@@ -273,6 +292,7 @@ def test_intent_task_schema_and_skill_describe_discovery_workflow():
     schema = TOOL_SCHEMAS["android_submit_runtime_task"]["parameters"]
     assert "INTENT_SURFACE_DISCOVERY" in schema["properties"]["task_type"]["enum"]
     assert "INTENT_RUNTIME_OBSERVATION" in schema["properties"]["task_type"]["enum"]
+    assert "INTENT_CANDIDATE_ANALYSIS" in schema["properties"]["task_type"]["enum"]
     project = Path(__file__).resolve().parents[2]
     for relative in (
         "hermes/skills/android-runtime-testing/SKILL.md",
@@ -281,6 +301,8 @@ def test_intent_task_schema_and_skill_describe_discovery_workflow():
         text = (project / relative).read_text()
         assert "INTENT_SURFACE_DISCOVERY" in text
         assert "INTENT_RUNTIME_OBSERVATION" in text
+        assert "INTENT_CANDIDATE_ANALYSIS" in text
+        assert "non-executable" in text
         assert "android_get_task_observations" in text
         assert "runtime_unverified" in text
         assert "declaration evidence" in text
