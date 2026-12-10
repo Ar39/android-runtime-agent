@@ -117,6 +117,7 @@ def observation_result(task_id=OBSERVATION_TASK, *, sent=False):
     )
     payload = IntentObservationPayload.model_validate(observation.data["payload"])
     observation.evidence_ref = f"script://{EXECUTION_ID}/message/1"
+    observation.source = f"frida://{EXECUTION_ID}"
     correlation = correlate_observation(
         make_surface(exported=True, required_permission="com.example.permission.OPEN"),
         payload,
@@ -382,6 +383,29 @@ def test_missing_canonical_analysis_evidence_fails_prepare():
     with pytest.raises(RuntimeEngineError) as error:
         orchestrator.prepare(request("PREPARE", analysis))
     assert error.value.error_code == "INTENT_ANALYSIS_EVIDENCE_INVALID"
+
+
+def test_llm_conflict_is_consistent_across_prepare_submit_evaluate_and_repeat():
+    orchestrator, tasks, analysis, _ = bundle()
+    prepare_request = request("PREPARE", analysis)
+    prepare_request.suggestion = {"decision": "REJECT", "reasoning": ["LLM disagrees"]
+    }
+    prepared = orchestrator.prepare(prepare_request)
+    assert prepared.decision.decision == IntentDecisionAction.ACCEPT_FOR_VALIDATION
+    assert prepared.decision.llm_status.value == "REJECTED"
+    assert prepared.proposal.status == IntentProposalStatus.READY
+    proposal_id = prepared.proposal.proposal_id
+    submitted = orchestrator.submit(request("SUBMIT", analysis, proposal_id=proposal_id))
+    assert submitted.decision.decision == prepared.decision.decision
+    assert submitted.proposal.runtime_task_id == prepared.proposal.runtime_task_id
+    complete_analysis_task(tasks, prepared.proposal.runtime_task_id, analysis)
+    evaluated = orchestrator.evaluate(request("EVALUATE", analysis, proposal_id=proposal_id))
+    assert evaluated.decision.decision == prepared.decision.decision
+    assert evaluated.proposal.status == IntentProposalStatus.COMPLETED
+    repeated = orchestrator.submit(request("SUBMIT", analysis, proposal_id=proposal_id))
+    assert repeated.submission_created is False
+    assert repeated.decision.decision == prepared.decision.decision
+    assert len(tasks.submit_calls) == 1
 
 
 PROJECT = Path(__file__).resolve().parents[2]

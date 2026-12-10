@@ -77,7 +77,7 @@ READY Plan 仍不是主动执行授权。当前 Runtime 没有对应主动能力
 `IntentDecisionSuggestion` 只允许 `decision` 和 `reasoning`，不允许 target、Evidence、confidence、risk、status 或执行参数。
 
 - 非法 Schema 直接拒绝；
-- 与 Python Decision 冲突时标记 REJECTED 并 BLOCKED；
+- 与 Python Decision 冲突时标记 `llm_status=REJECTED`，保留分歧原因，但不改变 Python Decision、Proposal 状态、Target 或 TaskType；建议在 PREPARE/SUBMIT/EVALUATE 中始终只是解释性输入；
 - 注入的 suggester 超时/异常时标记 UNAVAILABLE，原本可接受的情况降级为 NEED_MORE_EVIDENCE；
 - 匹配的建议只补充叙述，不改变 ID、target、TaskType、Evidence 或安全结论；
 - 默认不调用 LLM，不增加 provider、SDK、凭据或网络调用。
@@ -186,7 +186,7 @@ Offline Analysis 还验证新的 `IntentCandidateAnalysisResult` 的 analysis_ta
 | SECURITY_BEHAVIOR_OBSERVED | 仅用于独立安全行为证据，不能由普通 Task 成功推断 |
 | BUSINESS_OUTCOME_VERIFIED | 需要独立业务影响证据，本阶段不自动产生 |
 
-Observation payload 必须匹配 source Task ID、Session、package 和 TaskTarget。只有有效 matched correlation 的 RECEIVED/PROCESSING 才能设置 `delivery_verified=true`。SENT、CREATED、CURRENT_STATE、缺 message Evidence 或无匹配 correlation 都不能验证 delivery。
+Observation payload 必须匹配 source Task ID、Session、package 和 TaskTarget。message Evidence 必须属于该 source Task 的 Evidence 集合，且 Observation source、message execution 与 `TaskResult.script_execution_id` 完全一致。只有同一 `observation_id + evidence_ref` 组合具有有效 matched correlation 时，RECEIVED/PROCESSING 才能设置 `delivery_verified=true`。SENT、CREATED、CURRENT_STATE、缺失/跨 Task/跨 Script Execution 的 message Evidence 或无精确匹配 correlation 都不能验证 delivery；无效 provenance 只保留带 limitation 的原始事件和 canonical refs。
 
 `business_outcome_verified` 永远为 `false`，`security_outcome` 只能为 NOT_EVALUATED 或 INCONCLUSIVE；当前没有独立敏感影响证据时不生成 CONFIRMED。
 

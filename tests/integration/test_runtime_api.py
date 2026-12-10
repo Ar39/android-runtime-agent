@@ -1144,6 +1144,82 @@ def test_intent_orchestration_default_unknown_candidate_is_not_accepted(client, 
     assert unknown.json()["error_code"] == "INTENT_CANDIDATE_NOT_FOUND"
 
 
+def test_intent_orchestration_llm_reject_cannot_bypass_python_decision(client, runtime):
+    service, _, _, frida = runtime
+    configure_intent_observation_script_mock(frida)
+    created = client.post("/api/v1/sessions", json={"device_serial": SERIAL, "package_name": PACKAGE, "pid": PID})
+    session = created.json()
+    discovery = submit_surface_for_candidate(client, session)
+    make_candidate_plan_ready(service, discovery["task_id"])
+    client.post(f"/api/v1/sessions/{session['session_id']}/attach")
+    observation, _ = submit_observation_for_candidate(client, session, discovery["task_id"])
+    analysis_response = submit_task(client, session, "INTENT_CANDIDATE_ANALYSIS", {
+        "surface_task_ids": [discovery["task_id"]],
+        "observation_task_ids": [observation["task_id"]],
+    })
+    analysis = wait_for_task(client, analysis_response.json()["task_id"])
+    body = {
+        "operation": "PREPARE",
+        **orchestration_selectors(analysis),
+        "suggestion": {"decision": "REJECT", "reasoning": ["LLM recommends rejecting"]},
+    }
+    prepared_response = client.post("/api/v1/intents/validation/orchestration", json=body)
+    assert prepared_response.status_code == 200, prepared_response.text
+    prepared = prepared_response.json()
+    assert prepared["decision"]["decision"] == "ACCEPT_FOR_VALIDATION"
+    assert prepared["decision"]["llm_status"] == "REJECTED"
+    assert prepared["proposal"]["status"] == "READY"
+    proposal = prepared["proposal"]
+    submitted = submit_orchestration(client, analysis, proposal["proposal_id"])
+    assert submitted["submission_created"] is True
+    assert submitted["proposal"]["proposal_id"] == proposal["proposal_id"]
+    assert submitted["proposal"]["runtime_task_id"] == proposal["runtime_task_id"]
+    evaluated = wait_for_orchestration(client, analysis, proposal["proposal_id"])
+    assert evaluated["proposal"]["status"] == "COMPLETED"
+    repeated = submit_orchestration(client, analysis, proposal["proposal_id"])
+    assert repeated["submission_created"] is False
+    assert repeated["proposal"]["runtime_task_id"] == proposal["runtime_task_id"]
+
+
+def test_intent_orchestration_rejects_mismatched_observation_provenance(client, runtime):
+    service, _, _, frida = runtime
+    configure_intent_observation_script_mock(frida)
+    created = client.post("/api/v1/sessions", json={"device_serial": SERIAL, "package_name": PACKAGE, "pid": PID})
+    session = created.json()
+    discovery = submit_surface_for_candidate(client, session)
+    make_candidate_plan_ready(service, discovery["task_id"])
+    client.post(f"/api/v1/sessions/{session['session_id']}/attach")
+    observation, _ = submit_observation_for_candidate(client, session, discovery["task_id"])
+    analysis_response = submit_task(client, session, "INTENT_CANDIDATE_ANALYSIS", {
+        "surface_task_ids": [discovery["task_id"]],
+        "observation_task_ids": [observation["task_id"]],
+    })
+    analysis = wait_for_task(client, analysis_response.json()["task_id"])
+    prepared = prepare_orchestration(client, analysis)
+    proposal = prepared["proposal"]
+    submit_orchestration(client, analysis, proposal["proposal_id"])
+    baseline = wait_for_orchestration(client, analysis, proposal["proposal_id"])
+    assert baseline["evaluation"]["delivery_verified"] is True
+
+    execution = service.scripts._records[observation["script_execution_id"]]
+    target = next(
+        item for item in execution.observations
+        if item.data.get("payload", {}).get("type") == "intent_observation"
+    )
+    other_execution = "EXE_" + "b" * 32
+    other_message_ref = f"script://{other_execution}/message/999"
+    target.source = f"frida://{other_execution}"
+    target.evidence_ref = other_message_ref
+    evaluated = submit_orchestration(client, analysis, proposal["proposal_id"], operation="EVALUATE")
+    assert evaluated["proposal"]["status"] == "COMPLETED"
+    assert evaluated["evaluation"]["delivery_verified"] is False
+    assert other_message_ref not in evaluated["evaluation"]["evidence_refs"]
+    assert all(
+        other_message_ref not in event["evidence_refs"]
+        for event in evaluated["evaluation"]["events"]
+    )
+
+
 def test_intent_candidate_analysis_observation_only_is_conservative(client, runtime):
     _, _, _, frida = runtime
     configure_intent_observation_script_mock(frida)
