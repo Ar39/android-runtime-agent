@@ -34,6 +34,7 @@ from android_runtime.intents.models import (
 from android_runtime.tasks.models import TaskObservation
 from android_runtime.webview.models import FindingConfidence
 from tests.fakes.frida import make_session, make_target
+from tests.unit.test_intent_models import route
 from tests.unit.test_intent_observation_models import payload, surface, surface_with_categories
 
 PROJECT = Path(__file__).resolve().parents[2]
@@ -55,6 +56,13 @@ def make_surface(**updates) -> IntentDiscoveryResult:
     component = value.components[0]
     for key, item in updates.items():
         setattr(component, key, item)
+    return value
+
+
+def surface_with_route_count(count: int) -> IntentDiscoveryResult:
+    value = surface()
+    value.deep_links = [route(host=f"host{index}.example.test") for index in range(count)]
+    value.discovered_route_count = count
     return value
 
 
@@ -493,3 +501,211 @@ def test_models_reject_unknown_fields_and_invalid_cross_references():
     plan = analyze(surface_value=make_surface()).validation_plans[0]
     with pytest.raises(ValidationError):
         IntentValidationPlan.model_validate({**plan.model_dump(), "status": "READY"})
+
+
+def many_observations(count: int, **updates):
+    return [make_observation(**updates) for _ in range(count)]
+
+
+def surface_with_route_count(count: int):
+    value = make_surface()
+    value.deep_links = [route(path_prefix=f"/open/{index}") for index in range(count)]
+    return value
+
+
+def matched_candidate_with_observations(count: int):
+    observations = many_observations(count)
+    result = analyze(surface_value=make_surface(), observation_values=observations)
+    candidate = next(item for item in result.candidates if item.observation_ids)
+    return result, candidate, observations
+
+
+@pytest.mark.parametrize("count", [32, 33])
+def test_observation_reference_capacity_at_32_and_33(count):
+    result, candidate, observations = matched_candidate_with_observations(count)
+    assert len(candidate.observation_ids) == count
+    assert candidate.observation_ids_truncated == 0
+    assert candidate.evidence_refs_truncated == 0
+    assert candidate.observation_evidence_refs_truncated == 0
+    assert candidate.observed_source.evidence_refs_truncated == count + 2 - 32
+    assert candidate.observed_destination.evidence_refs_truncated == count + 2 - 32
+    assert all(
+        reason.supporting_evidence_refs_truncated == count + 3 - 32
+        for reason in candidate.risk_reasons
+    )
+    assert candidate.observation_task_ids == [OBSERVATION_TASK]
+    assert result.evidence_refs_truncated == 0
+    assert result.validation_plans[0].evidence_refs_truncated == 0
+    assert len(observations) == count
+    assert result.analysis_status == IntentAnalysisStatus.ANALYZED
+
+
+def test_observation_capacity_over_64_preserves_recovery_and_succeeds():
+    result, candidate, observations = matched_candidate_with_observations(80)
+    assert len(candidate.observation_ids) == 64
+    assert candidate.observation_ids_truncated == 16
+    assert candidate.evidence_refs_truncated == 80 + 3 - 64
+    assert candidate.observation_evidence_refs_truncated == 80 + 2 - 64
+    assert candidate.observed_source.evidence_refs_truncated == 80 + 2 - 32
+    assert candidate.observed_destination.evidence_refs_truncated == 80 + 2 - 32
+    assert all(reason.supporting_evidence_refs_truncated == 80 + 3 - 32 for reason in candidate.risk_reasons)
+    assert result.evidence_refs_truncated == 80 + 4 - 64
+    assert result.validation_plans[0].evidence_refs_truncated == 80 + 4 - 64
+    assert candidate.observation_task_ids == [OBSERVATION_TASK]
+    assert f"task://{OBSERVATION_TASK}/result" in candidate.evidence_refs
+    assert result.analysis_status == IntentAnalysisStatus.ANALYZED
+    assert result.source_observation_count == 80
+    assert result.analyzed_observation_count == 80
+    original_ids = {item.observation_id for item in observations}
+    assert original_ids - set(candidate.observation_ids)
+    assert all(item.evidence_ref for item in observations)
+    assert any("observation_ids" in item for item in result.limitations)
+    assert any("evidence_refs" in item for item in result.limitations)
+
+
+def test_observation_batch_near_task_observation_limit_is_bounded():
+    result, candidate, observations = matched_candidate_with_observations(128)
+    assert len(candidate.observation_ids) == 64
+    assert candidate.observation_ids_truncated == 64
+    assert len(candidate.evidence_refs) == 64
+    assert candidate.evidence_refs_truncated == 128 + 3 - 64
+    assert candidate.observation_evidence_refs_truncated == 128 + 2 - 64
+    assert candidate.observed_source.evidence_refs_truncated == 128 + 2 - 32
+    assert candidate.observed_destination.evidence_refs_truncated == 128 + 2 - 32
+    assert all(reason.supporting_evidence_refs_truncated == 128 + 3 - 32 for reason in candidate.risk_reasons)
+    assert result.evidence_refs_truncated == 128 + 4 - 64
+    assert result.validation_plans[0].evidence_refs_truncated == 128 + 4 - 64
+    assert result.validation_plans[0].test_inputs_truncated == 128 + 1 - 16
+    assert result.analysis_status == IntentAnalysisStatus.ANALYZED
+    assert result.source_observation_count == len(observations) == 128
+    assert result.analyzed_observation_count == 128
+
+
+def partial_surface(*, task_id=OTHER_SURFACE_TASK):
+    value = make_surface()
+    value.deep_links = [route(path_prefix=None, path_pattern="/open/.*")]
+    return SurfaceInput(task_id, value)
+
+
+def test_matched_plus_partial_surface_is_ambiguous_not_unique():
+    matched = SurfaceInput(SURFACE_TASK, make_surface())
+    result = analyze(
+        surface_value=make_surface(),
+        observation_values=[make_observation()],
+        surfaces=[matched, partial_surface()],
+    )
+    candidate = next(item for item in result.candidates if item.observation_ids)
+    assert candidate.correlation_status == CandidateCorrelationStatus.AMBIGUOUS
+    assert candidate.intent_surface_id is None
+    assert candidate.delivery_verified is False
+    assert set(candidate.surface_task_ids) == {SURFACE_TASK, OTHER_SURFACE_TASK}
+    assert any("PatternMatcher" in reason for reason in candidate.mismatch_reasons)
+
+
+def test_matched_plus_unmatched_surface_allows_unique_match():
+    other = make_surface()
+    other.deep_links = [route(scheme="http")]
+    result = analyze(
+        surface_value=make_surface(),
+        observation_values=[make_observation()],
+        surfaces=[SurfaceInput(SURFACE_TASK, make_surface()), SurfaceInput(OTHER_SURFACE_TASK, other)],
+    )
+    candidate = next(item for item in result.candidates if item.observation_ids)
+    assert candidate.correlation_status == CandidateCorrelationStatus.MATCHED
+    assert candidate.intent_surface_id == SURFACE_TASK
+    assert candidate.delivery_verified is True
+
+
+def test_multiple_matched_surfaces_are_ambiguous():
+    result = analyze(
+        surface_value=make_surface(),
+        observation_values=[make_observation()],
+        surfaces=[SurfaceInput(SURFACE_TASK, make_surface()), SurfaceInput(OTHER_SURFACE_TASK, make_surface())],
+    )
+    candidate = next(item for item in result.candidates if item.correlation_status == CandidateCorrelationStatus.AMBIGUOUS)
+    assert candidate.intent_surface_id is None
+    assert candidate.delivery_verified is False
+
+
+def test_multiple_partial_surfaces_are_ambiguous():
+    result = analyze(
+        surface_value=make_surface(),
+        observation_values=[make_observation()],
+        surfaces=[partial_surface(task_id=SURFACE_TASK), partial_surface()],
+    )
+    candidate = next(item for item in result.candidates if item.correlation_status == CandidateCorrelationStatus.AMBIGUOUS)
+    assert candidate.intent_surface_id is None
+    assert candidate.delivery_verified is False
+
+
+def test_plan_inputs_exactly_16_have_no_truncation():
+    result = analyze(surface_value=surface_with_route_count(16))
+    plan = result.validation_plans[0]
+    assert len(plan.test_inputs) == 16
+    assert plan.test_inputs_truncated == 0
+    assert plan.test_inputs_unavailable_reasons == []
+
+
+def test_plan_inputs_17_record_one_omission():
+    result = analyze(surface_value=surface_with_route_count(17))
+    plan = result.validation_plans[0]
+    assert len(plan.test_inputs) == 16
+    assert plan.test_inputs_truncated == 1
+    assert plan.status != IntentValidationPlanStatus.READY
+    assert any("capacity" in reason for reason in plan.blocked_reasons)
+    assert any("test_inputs" in item for item in result.limitations)
+
+
+def test_plan_inputs_more_than_16_routes_preserve_first_routes_deterministically():
+    first = analyze(surface_value=surface_with_route_count(20))
+    second = analyze(surface_value=surface_with_route_count(20))
+    plan = first.validation_plans[0]
+    assert len(plan.test_inputs) == 16
+    assert plan.test_inputs_truncated == 4
+    assert all(item.source == "SURFACE" for item in plan.test_inputs)
+    assert [item.route_id for item in plan.test_inputs] == [item.route_id for item in second.validation_plans[0].test_inputs]
+    assert plan.plan_id == second.validation_plans[0].plan_id
+
+
+def test_plan_inputs_mixed_routes_precede_observations_and_keep_candidate_links():
+    observations = many_observations(16)
+    result = analyze(surface_value=make_surface(), observation_values=observations)
+    plan = result.validation_plans[0]
+    assert len(plan.test_inputs) == 16
+    assert plan.test_inputs_truncated == 1
+    assert plan.test_inputs[0].source == "SURFACE"
+    assert sum(item.source == "OBSERVATION" for item in plan.test_inputs) == 15
+    assert plan.test_inputs[-1].observation_id == observations[14].observation_id
+    assert plan.candidate_id in {item.candidate_id for item in result.candidates}
+
+
+def test_plan_input_availability_distinguishes_no_inputs_incomplete_and_capacity():
+    no_routes = make_surface()
+    no_routes.deep_links = []
+    no_routes.components[0].intent_filters = []
+    no_inputs_plan = analyze(surface_value=no_routes).validation_plans[0]
+    assert no_inputs_plan.test_inputs == []
+    assert any("No Surface Route or Observation inputs" in reason for reason in no_inputs_plan.test_inputs_unavailable_reasons)
+
+    incomplete = analyze(surface_value=make_surface(), observation_values=[make_observation(data_uri=None)])
+    incomplete_plan = next(
+        plan for plan in incomplete.validation_plans
+        if any(item.source == "OBSERVATION" for item in plan.test_inputs)
+    )
+    assert incomplete_plan.test_inputs_truncated == 0
+    assert incomplete_plan.test_inputs_unavailable_reasons
+
+    capacity_plan = analyze(surface_value=surface_with_route_count(17)).validation_plans[0]
+    assert capacity_plan.test_inputs_truncated == 1
+    assert capacity_plan.test_inputs_unavailable_reasons == []
+
+
+def test_ready_plan_cannot_hide_truncated_inputs():
+    result = analyze(
+        surface_value=make_surface(exported=True, required_permission="com.example.permission.OPEN"),
+        observation_values=[make_observation()],
+    )
+    plan = result.validation_plans[0]
+    assert plan.status == IntentValidationPlanStatus.READY
+    with pytest.raises(ValidationError):
+        IntentValidationPlan.model_validate({**plan.model_dump(), "test_inputs_truncated": 1})

@@ -180,7 +180,7 @@ uv run pytest tests/unit/test_intent_candidate_analysis.py \
   tests/integration/test_runtime_api.py -q
 ```
 
-The analysis Task accepts only successful, same-Session/target Surface and Observation Task IDs. It uses persisted results with `refresh=False`, does not require Attach, and produces `task://<analysis-task>/result` plus upstream Task/Script Evidence refs. No plan is an execution script, and no active Intent dispatch is introduced. This stage has no new Live requirement; offline or previous Live evidence must not be reported as a new Live PASS. See `docs/phase3b_intent_candidate_analysis.md` for the implementation report and examples.
+The analysis Task accepts only successful, same-Session/target Surface and Observation Task IDs. It uses persisted results with `refresh=False`, does not require Attach, and produces `task://<analysis-task>/result` plus upstream Task/Script Evidence refs. No plan is an execution script, and no active Intent dispatch is introduced. This stage has no new Live requirement; offline or previous Live evidence must not be reported as a new Live PASS. See `docs/phase3b_intent_candidate_analysis.md` for the implementation report and examples, and `docs/phase3b_intent_candidate_analysis_review_fix.md` for the capacity, ambiguity and Plan truncation review fixes.
 
 ## Full verification
 
