@@ -261,6 +261,39 @@ class TaskManager:
             self._executor.submit(self._run_task, task.task_id)
             return result.model_copy(deep=True)
 
+    def get_task_definition(self, task_id: str) -> RuntimeTask:
+        """Return an immutable snapshot of a persisted RuntimeTask definition."""
+        with self._lock:
+            task = self._tasks.get(task_id)
+            if task is None:
+                raise not_found("TASK_NOT_FOUND", "The Runtime Task does not exist", {"task_id": task_id})
+            return task.model_copy(deep=True)
+
+    @staticmethod
+    def _same_task_definition(left: RuntimeTask, right: RuntimeTask) -> bool:
+        return (
+            left.task_type == right.task_type
+            and left.session_id == right.session_id
+            and left.target == right.target
+            and left.parameters == right.parameters
+            and left.timeout == right.timeout
+            and left.metadata == right.metadata
+        )
+
+    def submit_task_idempotent(self, task: RuntimeTask) -> tuple[TaskResult, bool]:
+        """Atomically create one Task or reuse an identical persisted definition."""
+        with self._lock:
+            existing = self._tasks.get(task.task_id)
+            if existing is not None:
+                if not self._same_task_definition(existing, task):
+                    raise conflict(
+                        "TASK_ID_PAYLOAD_MISMATCH",
+                        "The deterministic Runtime task_id is already bound to different content",
+                        {"task_id": task.task_id},
+                    )
+                return self.get_task(task.task_id), False
+            return self.submit_task(task), True
+
     def _set_running(self, task_id: str, status: TaskStatus) -> None:
         with self._lock:
             result = self._results[task_id]

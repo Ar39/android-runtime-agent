@@ -295,6 +295,31 @@ ANDROID_WEBVIEW_SECURITY_TEST = _schema(
         "additionalProperties": False,
     },
 )
+ANDROID_ORCHESTRATE_INTENT_VALIDATION = _schema(
+    "android_orchestrate_intent_validation",
+    "Prepare, submit, or evaluate an existing Runtime Task from a persisted Intent Candidate Analysis. Only Python-selected passive Observation or offline Candidate Analysis can be proposed; no active Intent dispatch is available.",
+    {
+        "type": "object",
+        "properties": {
+            "operation": {"type": "string", "enum": ["PREPARE", "SUBMIT", "EVALUATE"]},
+            "analysis_task_id": _TASK_ID,
+            "candidate_id": {"type": "string", "pattern": "^CAND_[a-f0-9]{24}$"},
+            "validation_plan_id": {"type": "string", "pattern": "^IVP_[a-f0-9]{24}$"},
+            "proposal_id": {"type": "string", "pattern": "^PRP_[a-f0-9]{24}$"},
+            "suggestion": {
+                "type": "object",
+                "properties": {
+                    "decision": {"type": "string", "enum": ["ACCEPT_FOR_VALIDATION", "NEED_MORE_EVIDENCE", "DEFER", "REJECT", "BLOCKED"]},
+                    "reasoning": {"type": "array", "maxItems": 16, "items": {"type": "string", "minLength": 1, "maxLength": 500}},
+                },
+                "required": ["decision", "reasoning"],
+                "additionalProperties": False,
+            },
+        },
+        "required": ["operation", "analysis_task_id", "candidate_id"],
+        "additionalProperties": False,
+    },
+)
 ANDROID_GET_WEBVIEW_TEST_REPORT = _schema(
     "android_get_webview_test_report",
     "Get a persisted WebView test plan, execution summary, Observations, Findings, Evidence refs, skipped tests, and limitations by test_run_id.",
@@ -325,6 +350,7 @@ TOOL_SCHEMAS = {
         ANDROID_GET_SCRIPT_EXECUTION,
         ANDROID_STOP_SCRIPT_EXECUTION,
         ANDROID_GET_SCRIPT_EVIDENCE,
+        ANDROID_ORCHESTRATE_INTENT_VALIDATION,
         ANDROID_WEBVIEW_SECURITY_TEST,
         ANDROID_GET_WEBVIEW_TEST_REPORT,
     )

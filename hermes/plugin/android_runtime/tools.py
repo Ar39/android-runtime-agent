@@ -620,6 +620,50 @@ def _webview_input(args: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def android_orchestrate_intent_validation(args: dict, **kwargs: Any) -> str:
+    def action() -> dict[str, Any]:
+        allowed = {"operation", "analysis_task_id", "candidate_id", "validation_plan_id", "proposal_id", "suggestion"}
+        _validate_keys(args, allowed, {"operation"})
+        operation = args.get("operation")
+        if operation not in {"PREPARE", "SUBMIT", "EVALUATE"}:
+            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "operation must be PREPARE, SUBMIT, or EVALUATE")
+        body: dict[str, Any] = {"operation": operation}
+        for key, pattern in (
+            ("analysis_task_id", _TASK_RE),
+            ("candidate_id", re.compile(r"^CAND_[a-f0-9]{24}$")),
+            ("validation_plan_id", re.compile(r"^IVP_[a-f0-9]{24}$")),
+            ("proposal_id", re.compile(r"^PRP_[a-f0-9]{24}$")),
+        ):
+            value = args.get(key)
+            if value is not None and (not isinstance(value, str) or not pattern.fullmatch(value)):
+                raise ToolFailure("INVALID_TOOL_ARGUMENTS", f"{key} has an invalid format")
+            if value is not None:
+                body[key] = value
+        if "analysis_task_id" not in body or "candidate_id" not in body:
+            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "analysis_task_id and candidate_id are required")
+        if operation == "PREPARE" and "proposal_id" in args:
+            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "proposal_id is forbidden during PREPARE")
+        if operation != "PREPARE" and "suggestion" in args:
+            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "suggestion is accepted only during PREPARE")
+        if operation != "PREPARE" and "proposal_id" not in args:
+            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "proposal_id is required during SUBMIT/EVALUATE")
+        suggestion = args.get("suggestion")
+        if suggestion is not None:
+            if not isinstance(suggestion, dict) or set(suggestion) != {"decision", "reasoning"}:
+                raise ToolFailure("INVALID_TOOL_ARGUMENTS", "suggestion must contain only decision and reasoning")
+            if suggestion["decision"] not in {"ACCEPT_FOR_VALIDATION", "NEED_MORE_EVIDENCE", "DEFER", "REJECT", "BLOCKED"}:
+                raise ToolFailure("INVALID_TOOL_ARGUMENTS", "suggestion.decision is invalid")
+            reasoning = suggestion["reasoning"]
+            if not isinstance(reasoning, list) or len(reasoning) > 16 or any(
+                not isinstance(item, str) or not item.strip() or len(item) > 500 for item in reasoning
+            ):
+                raise ToolFailure("INVALID_TOOL_ARGUMENTS", "suggestion.reasoning is invalid")
+            body["suggestion"] = suggestion
+        return _get_client().request("POST", "/api/v1/intents/validation/orchestration", body)
+
+    return _json_result(action)
+
+
 def android_webview_security_test(args: dict, **kwargs: Any) -> str:
     def action() -> dict[str, Any]:
         body = _webview_input(args)
@@ -656,6 +700,7 @@ HANDLERS = {
     "android_get_script_execution": android_get_script_execution,
     "android_stop_script_execution": android_stop_script_execution,
     "android_get_script_evidence": android_get_script_evidence,
+    "android_orchestrate_intent_validation": android_orchestrate_intent_validation,
     "android_webview_security_test": android_webview_security_test,
     "android_get_webview_test_report": android_get_webview_test_report,
 }

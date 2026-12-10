@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import re
 import socket
 import threading
@@ -672,7 +673,7 @@ def configure_webview_script_mock(frida):
     return executions
 
 
-def configure_intent_observation_script_mock(frida, *, complete: bool = True, observation_count: int = 1):
+def configure_intent_observation_script_mock(frida, *, complete: bool = True, observation_count: int = 1, delivery_stage: str = "RECEIVED", event_type: str = "ACTIVITY_NEW_INTENT_RECEIVED"):
     executions = {}
 
     def create(attachment_id, execution_id, source, message_handler):
@@ -704,8 +705,8 @@ def configure_intent_observation_script_mock(frida, *, complete: bool = True, ob
             for _ in range(observation_count):
                 state["handler"]({"type": "send", "payload": {
                     "type": "intent_observation",
-                    "event_type": "ACTIVITY_NEW_INTENT_RECEIVED",
-                    "delivery_stage": "RECEIVED",
+                    "event_type": event_type,
+                    "delivery_stage": delivery_stage,
                     "task_id": state["task_id"],
                     "session_id": state["session_id"],
                     "package_name": PACKAGE,
@@ -869,6 +870,57 @@ def submit_observation_for_candidate(client, session, surface_task_id=None):
     return response.json(), result
 
 
+def make_candidate_plan_ready(service, task_id):
+    source = service.tasks._results[task_id]
+    for component in source.result["components"]:
+        component["exported"] = True
+        component["required_permission"] = "com.example.permission.OPEN"
+    for route in source.result["deep_links"]:
+        route["parameter_names"] = ["id"]
+    source.observations[0].data["result"] = copy.deepcopy(source.result)
+
+
+def orchestration_selectors(analysis_result, proposal_id=None):
+    candidate = analysis_result["result"]["candidates"][0]
+    plan = analysis_result["result"]["validation_plans"][0]
+    body = {
+        "analysis_task_id": analysis_result["task_id"],
+        "candidate_id": candidate["candidate_id"],
+        "validation_plan_id": plan["plan_id"],
+    }
+    if proposal_id:
+        body["proposal_id"] = proposal_id
+    return body
+
+
+def prepare_orchestration(client, analysis_result):
+    response = client.post("/api/v1/intents/validation/orchestration", json={
+        "operation": "PREPARE",
+        **orchestration_selectors(analysis_result),
+    })
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def submit_orchestration(client, analysis_result, proposal_id, operation="SUBMIT"):
+    response = client.post("/api/v1/intents/validation/orchestration", json={
+        "operation": operation,
+        **orchestration_selectors(analysis_result, proposal_id),
+    })
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def wait_for_orchestration(client, analysis_result, proposal_id, timeout=8):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        result = submit_orchestration(client, analysis_result, proposal_id, operation="EVALUATE")
+        if result["proposal"]["status"] in {"COMPLETED", "FAILED", "CANCELLED"}:
+            return result
+        time.sleep(0.03)
+    raise AssertionError(f"Orchestration did not reach a terminal state: {result}")
+
+
 def test_intent_candidate_analysis_surface_only_uses_ordinary_task_evidence(client, runtime):
     _, _, _, frida = runtime
     created = client.post("/api/v1/sessions", json={"device_serial": SERIAL, "package_name": PACKAGE, "pid": PID})
@@ -993,6 +1045,103 @@ def test_intent_candidate_analysis_surface_dimension_overflow_succeeds(client, r
     assert any("paths" in item for item in result["result"]["limitations"])
     assert result["result"]["validation_plans"][0]["status"] != "READY"
     frida.create_script.assert_not_called()
+
+
+def test_intent_orchestration_offline_prepare_submit_evaluate_and_idempotency(client, runtime):
+    service, _, _, frida = runtime
+    configure_intent_observation_script_mock(frida)
+    created = client.post("/api/v1/sessions", json={"device_serial": SERIAL, "package_name": PACKAGE, "pid": PID})
+    session = created.json()
+    discovery = submit_surface_for_candidate(client, session)
+    make_candidate_plan_ready(service, discovery["task_id"])
+    client.post(f"/api/v1/sessions/{session['session_id']}/attach")
+    observation, _ = submit_observation_for_candidate(client, session, discovery["task_id"])
+    analysis_response = submit_task(client, session, "INTENT_CANDIDATE_ANALYSIS", {
+        "surface_task_ids": [discovery["task_id"]],
+        "observation_task_ids": [observation["task_id"]],
+    })
+    analysis = wait_for_task(client, analysis_response.json()["task_id"])
+    assert analysis["result"]["validation_plans"][0]["status"] == "READY"
+    client.post(f"/api/v1/sessions/{session['session_id']}/detach")
+    script_calls = frida.create_script.call_count
+    prepared = prepare_orchestration(client, analysis)
+    assert prepared["decision"]["decision"] == "ACCEPT_FOR_VALIDATION"
+    proposal = prepared["proposal"]
+    assert proposal["status"] == "READY"
+    assert proposal["task_type"] == "INTENT_CANDIDATE_ANALYSIS"
+    submitted = submit_orchestration(client, analysis, proposal["proposal_id"])
+    assert submitted["submission_created"] is True
+    evaluated = wait_for_orchestration(client, analysis, proposal["proposal_id"])
+    assert evaluated["proposal"]["status"] == "COMPLETED"
+    assert evaluated["evaluation"]["security_outcome"] == "INCONCLUSIVE"
+    assert evaluated["evaluation"]["delivery_verified"] is True
+    assert evaluated["evaluation"]["business_outcome_verified"] is False
+    assert any(event["event_type"] == "DESTINATION_RECEIVED" for event in evaluated["evaluation"]["events"])
+    assert f"task://{observation['task_id']}/result" in evaluated["proposal"]["result_evidence_refs"]
+    task_count = len(service.tasks._results)
+    duplicate = submit_orchestration(client, analysis, proposal["proposal_id"])
+    assert duplicate["submission_created"] is False
+    assert duplicate["proposal"]["runtime_task_id"] == proposal["runtime_task_id"]
+    assert len(service.tasks._results) == task_count
+    assert frida.create_script.call_count == script_calls
+
+
+def test_intent_orchestration_attached_observation_and_duplicate_after_detach(client, runtime):
+    _, _, _, frida = runtime
+    configure_intent_observation_script_mock(frida, delivery_stage="SENT", event_type="ACTIVITY_INTENT_SENT")
+    created = client.post("/api/v1/sessions", json={"device_serial": SERIAL, "package_name": PACKAGE, "pid": PID})
+    session = created.json()
+    discovery = submit_surface_for_candidate(client, session)
+    make_candidate_plan_ready(runtime[0], discovery["task_id"])
+    client.post(f"/api/v1/sessions/{session['session_id']}/attach")
+    observation, _ = submit_observation_for_candidate(client, session, discovery["task_id"])
+    analysis_response = submit_task(client, session, "INTENT_CANDIDATE_ANALYSIS", {
+        "surface_task_ids": [discovery["task_id"]],
+        "observation_task_ids": [observation["task_id"]],
+    })
+    analysis = wait_for_task(client, analysis_response.json()["task_id"])
+    prepared = prepare_orchestration(client, analysis)
+    proposal = prepared["proposal"]
+    assert proposal["status"] == "READY"
+    assert proposal["task_type"] == "INTENT_RUNTIME_OBSERVATION"
+    submitted = submit_orchestration(client, analysis, proposal["proposal_id"])
+    assert submitted["submission_created"] is True
+    evaluated = wait_for_orchestration(client, analysis, proposal["proposal_id"])
+    assert evaluated["proposal"]["status"] == "COMPLETED"
+    assert evaluated["evaluation"]["delivery_verified"] is False
+    assert evaluated["evaluation"]["business_outcome_verified"] is False
+    assert any(event["event_type"] == "INVOCATION_SENT" for event in evaluated["evaluation"]["events"])
+    assert not any(event["event_type"] == "DESTINATION_RECEIVED" for event in evaluated["evaluation"]["events"])
+    client.post(f"/api/v1/sessions/{session['session_id']}/detach")
+    create_calls = frida.create_script.call_count
+    duplicate = submit_orchestration(client, analysis, proposal["proposal_id"])
+    assert duplicate["submission_created"] is False
+    assert duplicate["proposal"]["status"] == "COMPLETED"
+    assert frida.create_script.call_count == create_calls
+
+
+def test_intent_orchestration_default_unknown_candidate_is_not_accepted(client, runtime):
+    _, _, _, frida = runtime
+    created = client.post("/api/v1/sessions", json={"device_serial": SERIAL, "package_name": PACKAGE, "pid": PID})
+    session = created.json()
+    discovery = submit_surface_for_candidate(client, session)
+    analysis_response = submit_task(client, session, "INTENT_CANDIDATE_ANALYSIS", {
+        "surface_task_ids": [discovery["task_id"]],
+    })
+    analysis = wait_for_task(client, analysis_response.json()["task_id"])
+    prepared = prepare_orchestration(client, analysis)
+    assert prepared["decision"]["decision"] == "NEED_MORE_EVIDENCE"
+    assert prepared["proposal"]["status"] == "BLOCKED"
+    submitted = submit_orchestration(client, analysis, prepared["proposal"]["proposal_id"])
+    assert submitted["proposal"]["status"] == "BLOCKED"
+    frida.create_script.assert_not_called()
+    unknown = client.post("/api/v1/intents/validation/orchestration", json={
+        "operation": "PREPARE",
+        "analysis_task_id": analysis["task_id"],
+        "candidate_id": "CAND_" + "0" * 24,
+    })
+    assert unknown.status_code == 404
+    assert unknown.json()["error_code"] == "INTENT_CANDIDATE_NOT_FOUND"
 
 
 def test_intent_candidate_analysis_observation_only_is_conservative(client, runtime):

@@ -1,0 +1,147 @@
+{
+  "$defs": {
+    "FindingConfidence": {
+      "enum": [
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+        "UNKNOWN"
+      ],
+      "title": "FindingConfidence",
+      "type": "string"
+    },
+    "IntentDecisionAction": {
+      "enum": [
+        "ACCEPT_FOR_VALIDATION",
+        "NEED_MORE_EVIDENCE",
+        "DEFER",
+        "REJECT",
+        "BLOCKED"
+      ],
+      "title": "IntentDecisionAction",
+      "type": "string"
+    },
+    "IntentLLMStatus": {
+      "enum": [
+        "NOT_USED",
+        "ACCEPTED",
+        "REJECTED",
+        "UNAVAILABLE"
+      ],
+      "title": "IntentLLMStatus",
+      "type": "string"
+    },
+    "IntentRiskLevel": {
+      "enum": [
+        "INFO",
+        "LOW",
+        "MEDIUM",
+        "HIGH"
+      ],
+      "title": "IntentRiskLevel",
+      "type": "string"
+    }
+  },
+  "$id": "https://local.android-runtime/contracts/intent_agent_decision.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "analysis_task_id": {
+      "pattern": "^TASK_[a-f0-9]{32}$",
+      "title": "Analysis Task Id",
+      "type": "string"
+    },
+    "blocked_reasons": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 32,
+      "title": "Blocked Reasons",
+      "type": "array"
+    },
+    "candidate_id": {
+      "pattern": "^CAND_[a-f0-9]{24}$",
+      "title": "Candidate Id",
+      "type": "string"
+    },
+    "confidence": {
+      "$ref": "#/$defs/FindingConfidence"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "decision": {
+      "$ref": "#/$defs/IntentDecisionAction"
+    },
+    "decision_id": {
+      "pattern": "^DEC_[a-f0-9]{24}$",
+      "title": "Decision Id",
+      "type": "string"
+    },
+    "llm_status": {
+      "$ref": "#/$defs/IntentLLMStatus",
+      "default": "NOT_USED"
+    },
+    "missing_evidence": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 32,
+      "title": "Missing Evidence",
+      "type": "array"
+    },
+    "priority": {
+      "$ref": "#/$defs/IntentRiskLevel"
+    },
+    "reasoning": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 32,
+      "title": "Reasoning",
+      "type": "array"
+    },
+    "required_capabilities": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 16,
+      "title": "Required Capabilities",
+      "type": "array"
+    },
+    "required_preconditions": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 32,
+      "title": "Required Preconditions",
+      "type": "array"
+    },
+    "supporting_evidence_refs": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 64,
+      "title": "Supporting Evidence Refs",
+      "type": "array"
+    },
+    "supporting_evidence_refs_truncated": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Supporting Evidence Refs Truncated",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "decision_id",
+    "candidate_id",
+    "analysis_task_id",
+    "decision",
+    "priority",
+    "confidence"
+  ],
+  "title": "IntentAgentDecision",
+  "type": "object"
+}
