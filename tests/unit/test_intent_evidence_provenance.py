@@ -3,7 +3,6 @@ from __future__ import annotations
 from android_runtime.intents.decision_models import IntentProposalStatus
 from android_runtime.intents.result_evaluation import _event_from_observation, evaluate_task_result
 from android_runtime.tasks.models import TaskResult
-from tests.unit.test_intent_candidate_analysis import make_observation
 from tests.unit.test_intent_orchestration import EXECUTION_ID, observation_result
 
 
@@ -25,20 +24,20 @@ def test_canonical_ref_does_not_authorize_other_task_observation():
 
 def test_observation_ref_must_be_in_source_evidence_set():
     source = observation_case()
-    source.observations = []
-    observation = make_observation()
-    observation.evidence_ref = f"script://{EXECUTION_ID}/message/999"
-    observation.source = f"frida://{EXECUTION_ID}"
+    observation = source.observations[0]
+    source.evidence_refs.remove(observation.evidence_ref)
+    limitations = []
     event, verified = _event_from_observation(
         observation,
         source,
         _proposal(source),
-        set(),
-        [],
+        {(observation.observation_id, observation.evidence_ref)},
+        limitations,
     )
     assert verified is False
-    assert observation.evidence_ref not in event.evidence_refs
     assert observation.evidence_ref not in source.evidence_refs
+    assert observation.evidence_ref not in event.evidence_refs
+    assert any("incomplete Evidence provenance" in item for item in limitations)
 
 
 def test_observation_from_other_script_execution_is_rejected():

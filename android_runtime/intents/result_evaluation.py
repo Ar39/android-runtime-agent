@@ -52,13 +52,6 @@ def _script_completed(result: TaskResult) -> bool:
     )
 
 
-def _source_evidence_refs(result: TaskResult) -> set[str]:
-    return {
-        *result.evidence_refs,
-        *(item.evidence_ref for item in result.observations if item.evidence_ref),
-    }
-
-
 def _message_execution_id(evidence_ref: str | None) -> str | None:
     if not evidence_ref:
         return None
@@ -76,7 +69,7 @@ def _canonical_observation(result: TaskResult) -> bool:
             return False
         return any(
             item.source == f"frida://{execution}"
-            and item.evidence_ref in _source_evidence_refs(result)
+            and item.evidence_ref in result.evidence_refs
             and _message_execution_id(item.evidence_ref) == execution
             for item in result.observations
         )
@@ -176,7 +169,7 @@ def _event_from_observation(
     message_execution = _message_execution_id(observation.evidence_ref)
     provenance_valid = bool(
         observation.evidence_ref
-        and observation.evidence_ref in _source_evidence_refs(source)
+        and observation.evidence_ref in source.evidence_refs
         and execution
         and message_execution == execution
         and observation.source == f"frida://{execution}"

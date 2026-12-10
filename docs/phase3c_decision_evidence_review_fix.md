@@ -12,7 +12,7 @@
 1. PREPARE 中的 LLM 分歧可能导致一次性 BLOCKED，而 SUBMIT 丢弃 suggestion 后得到不同授权结果。
 2. Observation 的 message Evidence、所属 Task、Script Execution 和 correlation 没有被严格绑定，可能错误验证 delivery 或信任无关 Evidence ref。
 
-SessionManager、TaskManager 原子幂等机制、TaskValidator、ScriptExecutor、现有 Runtime Task 参数契约以及 Phase 3A/3B 行为均保持不变。
+SessionManager、TaskManager 原子幂等机制、TaskValidator、ScriptExecutor 和现有 Runtime Task 参数契约保持不变。Phase 3A/3B 的 Hooks、correlation 和 Task 生命周期不变；仅为本修复补齐 Runtime Observation TaskResult 的 message Evidence 集合，并保持 Candidate Analysis 的逐 Observation 输入语义不变。
 
 ## 2. Finding 1：Decision 在 PREPARE/SUBMIT/EVALUATE 中不一致
 
@@ -30,7 +30,8 @@ SessionManager、TaskManager 原子幂等机制、TaskValidator、ScriptExecutor
 - 当 suggestion 与 Python Decision 不同时，仅设置 `llm_status=REJECTED`，并把双方分歧及 LLM reasoning 写入解释性 `reasoning`。
 - 不再因分歧修改 Python `decision`、Proposal `status`、Target、package/component、TaskType 或 deterministic IDs。
 - PREPARE、SUBMIT、EVALUATE 因而对同一持久化 Candidate/Plan 得到相同的确定性授权结果；SUBMIT 是否携带 suggestion 不再改变授权。
-- SUBMIT 仍通过原 Orchestrator 重新构建并核对 Proposal，再经过现有 TaskValidator/TaskManager；不接受客户端任意 Proposal JSON，也不绕过 preflight。
+- SUBMIT 仍通过原 Orchestrator 重新构建并核对 Proposal；只有会创建新 Runtime Task 的 SUBMIT 才进入提交路径，并且必须再次通过现有 TaskValidator preflight 和 TaskManager。已存在 deterministic Task 的重复 SUBMIT 只做 Python Decision、完整 Task definition 一致性检查和原子幂等复用，不创建新执行，也不要求为了读取历史结果重新 Attach。
+- 不接受客户端任意 Proposal JSON；新执行不能绕过 preflight，重复查询也不能借 Detach 后的状态变化创建另一个 Task。
 - deterministic `proposal_id/runtime_task_id` 和 TaskManager 原子 compare-and-reuse 保持不变，重复 SUBMIT 不创建第二个 Task。
 
 行为矩阵：
@@ -69,9 +70,11 @@ SessionManager、TaskManager 原子幂等机制、TaskValidator、ScriptExecutor
    - 至少一个当前 TaskObservation 的 source 和 message execution 必须指向该 execution。
    - Candidate Analysis 继续验证其 canonical Task Observation、持久化结果和选中 Candidate，不套用 Frida message 规则。
 
-2. **source Evidence 集合**
-   - 集合定义为 `TaskResult.evidence_refs ∪ 当前 TaskResult.observations[*].evidence_ref`。
-   - 使用并集是因为 TaskResult 顶层列表不一定重复保存每条 Script message ref；Observation 自身持有的 canonical message ref 仍是该 Task 的 Evidence。
+2. **source TaskResult 顶层 Evidence 集合**
+   - `observation.evidence_ref in source.evidence_refs` 是必须直接满足的条件；Evaluation 不再用 Observation 自身持有的 ref 构造并集来绕过该检查。
+   - Runtime Observation 在 TaskManager 完成写入时，把当前持久化 inline TaskObservations 的 message refs 加入 `TaskResult.evidence_refs`。
+   - `TaskManager.get_task()` 刷新或恢复 Script Execution Observations 时执行同样的服务器端归一化，因此 Detach、重启恢复和重复 EVALUATE 仍使用一致的 source Evidence 集合。
+   - Candidate Analysis 输入适配层排除当前 execution 的 Task 级 `/message/` refs，再由既有逻辑逐条加入当前 Observation 自己的 message ref，避免把一个 Task 的全部 message refs 重复并入每条 Candidate correlation，保持既有容量和分析行为。
    - correlation 中单独出现的 ref 不会被反向加入 source Evidence 集合。
 
 3. **Task / Script Execution / message 绑定**
@@ -113,7 +116,7 @@ SessionManager、TaskManager 原子幂等机制、TaskValidator、ScriptExecutor
 `tests/unit/test_intent_evidence_provenance.py` 覆盖：
 
 1. canonical Task ref 不能授权另一个 Task/execution 的 Observation ref。
-2. message ref 不在 source Evidence 集合时不能验证或进入事件可信 refs。
+2. message ref 不在 `source.evidence_refs` 时不能验证或进入事件可信 refs；测试保留该 Observation 及其合法 correlation pair，仅删除顶层 ref，确保不能用 Observation 自身构造并集绕过。
 3. 来自另一个合法格式 Script Execution 的 source/message 被拒绝。
 4. correlation observation_id 相同但 message ref 不同，不验证 delivery。
 5. correlation 缺少 message Evidence，不验证 delivery。
@@ -121,7 +124,7 @@ SessionManager、TaskManager 原子幂等机制、TaskValidator、ScriptExecutor
 7. 缺失 message Evidence 不能验证 delivery。
 8. 无关 Result/Event Evidence refs 被排除。
 
-跨 execution 回归使用合法格式的另一个 `EXE_<32hex>`，确保测试验证的是执行绑定，而不是仅依赖 malformed ID 被拒绝。Runtime API Integration 还修改实际 ScriptExecutionRecord 中的 Observation source/ref，验证 TaskManager 刷新 Observation 后仍无法伪造 delivery。
+跨 execution 回归使用合法格式的另一个 `EXE_<32hex>`，确保测试验证的是执行绑定，而不是仅依赖 malformed ID 被拒绝。Runtime API Integration 还先断言正常 TaskResult 的顶层 `evidence_refs` 确实包含当前 message ref，再修改实际 ScriptExecutionRecord 中的 Observation source/ref，验证 TaskManager 刷新 Observation 后仍无法伪造 delivery。既有 80/128 Observation 大容量 Candidate Analysis 回归同时保持通过。
 
 ## 5. 最终验证命令与结果
 
@@ -176,6 +179,8 @@ hermes plugins doctor hermes/plugin/android_runtime --ci
 
 - `android_runtime/intents/decision_engine.py`
 - `android_runtime/intents/result_evaluation.py`
+- `android_runtime/tasks/manager.py`（仅补充 Runtime Observation 的 message Evidence 集合，不改变原子幂等）
+- `android_runtime/tasks/handlers.py`（保持 Candidate Analysis 逐 Observation Evidence 输入语义）
 
 测试：
 
@@ -189,7 +194,7 @@ hermes plugins doctor hermes/plugin/android_runtime --ci
 - `docs/phase3c_intent_orchestration.md`
 - `docs/phase3c_decision_evidence_review_fix.md`（新增）
 
-没有修改 ADB、Frida hooks、SessionManager、TaskManager、TaskValidator、Task Registry、ScriptExecutor、Hermes 工具注册或现有 JSON Schema。
+没有修改 ADB、Frida hooks、SessionManager、TaskValidator、Task Registry、ScriptExecutor、Hermes 工具注册或现有 JSON Schema。TaskManager 的原子 compare-and-reuse、锁和幂等提交路径没有改动。
 
 ## 7. Live 状态与限制
 

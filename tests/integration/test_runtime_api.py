@@ -1200,6 +1200,12 @@ def test_intent_orchestration_rejects_mismatched_observation_provenance(client, 
     submit_orchestration(client, analysis, proposal["proposal_id"])
     baseline = wait_for_orchestration(client, analysis, proposal["proposal_id"])
     assert baseline["evaluation"]["delivery_verified"] is True
+    source_result = service.tasks.get_task(observation["task_id"])
+    source_observation = next(
+        item for item in source_result.observations
+        if item.data.get("payload", {}).get("type") == "intent_observation"
+    )
+    assert source_observation.evidence_ref in source_result.evidence_refs
 
     execution = service.scripts._records[observation["script_execution_id"]]
     target = next(

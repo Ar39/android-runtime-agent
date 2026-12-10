@@ -186,7 +186,7 @@ Offline Analysis 还验证新的 `IntentCandidateAnalysisResult` 的 analysis_ta
 | SECURITY_BEHAVIOR_OBSERVED | 仅用于独立安全行为证据，不能由普通 Task 成功推断 |
 | BUSINESS_OUTCOME_VERIFIED | 需要独立业务影响证据，本阶段不自动产生 |
 
-Observation payload 必须匹配 source Task ID、Session、package 和 TaskTarget。message Evidence 必须属于该 source Task 的 Evidence 集合，且 Observation source、message execution 与 `TaskResult.script_execution_id` 完全一致。只有同一 `observation_id + evidence_ref` 组合具有有效 matched correlation 时，RECEIVED/PROCESSING 才能设置 `delivery_verified=true`。SENT、CREATED、CURRENT_STATE、缺失/跨 Task/跨 Script Execution 的 message Evidence 或无精确匹配 correlation 都不能验证 delivery；无效 provenance 只保留带 limitation 的原始事件和 canonical refs。
+Observation payload 必须匹配 source Task ID、Session、package 和 TaskTarget。message Evidence 必须直接存在于 `source.evidence_refs`，且 Observation source、message execution 与 `TaskResult.script_execution_id` 完全一致。Runtime Observation Task 在写入/恢复时把 inline Observation message refs 纳入该顶层集合；Evaluation 不用 Observation 自身构造并集绕过检查。只有同一 `observation_id + evidence_ref` 组合具有有效 matched correlation 时，RECEIVED/PROCESSING 才能设置 `delivery_verified=true`。SENT、CREATED、CURRENT_STATE、缺失/跨 Task/跨 Script Execution 的 message Evidence 或无精确匹配 correlation 都不能验证 delivery；无效 provenance 只保留带 limitation 的原始事件和 canonical refs。
 
 `business_outcome_verified` 永远为 `false`，`security_outcome` 只能为 NOT_EVALUATED 或 INCONCLUSIVE；当前没有独立敏感影响证据时不生成 CONFIRMED。
 
