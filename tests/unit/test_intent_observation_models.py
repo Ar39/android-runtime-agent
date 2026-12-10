@@ -51,6 +51,16 @@ def surface(*, with_route: bool = True) -> IntentDiscoveryResult:
     )
 
 
+def surface_with_categories(kind: str, categories: list[str]) -> IntentDiscoveryResult:
+    if kind == "route":
+        value = surface()
+        value.deep_links = [route(categories=categories)]
+        return value
+    value = surface(with_route=False)
+    value.components[0].intent_filters[0].categories = categories
+    return value
+
+
 def payload(**updates):
     values = {
         "type": "intent_observation",
@@ -115,6 +125,46 @@ def test_observation_payload_rejects_unknown_fields_and_bad_scope_parameters():
         IntentObservationTaskParameters(surface_task_id="not-a-task")
 
 
+@pytest.mark.parametrize("kind", ["route", "component"])
+@pytest.mark.parametrize(
+    ("filter_categories", "observed_categories", "expected"),
+    [
+        (
+            ["android.intent.category.DEFAULT", "android.intent.category.BROWSABLE"],
+            ["android.intent.category.BROWSABLE"],
+            IntentCorrelationStatus.MATCHED,
+        ),
+        (
+            ["android.intent.category.DEFAULT", "android.intent.category.BROWSABLE"],
+            ["android.intent.category.DEFAULT", "android.intent.category.BROWSABLE"],
+            IntentCorrelationStatus.MATCHED,
+        ),
+        (
+            ["android.intent.category.DEFAULT"],
+            ["android.intent.category.BROWSABLE"],
+            IntentCorrelationStatus.UNMATCHED,
+        ),
+        (["android.intent.category.DEFAULT"], None, IntentCorrelationStatus.PARTIAL_MATCH),
+        ([], [], IntentCorrelationStatus.MATCHED),
+        ([], ["android.intent.category.DEFAULT"], IntentCorrelationStatus.UNMATCHED),
+    ],
+)
+def test_categories_use_android_incoming_subset_semantics(
+    kind, filter_categories, observed_categories, expected
+):
+    result = correlate_observation(
+        surface_with_categories(kind, filter_categories),
+        IntentObservationPayload.model_validate(payload(categories=observed_categories)),
+        observation_id="OBS_" + "a" * 32,
+        evidence_refs=["script://EXE_test/categories"],
+    )
+    assert result.status == expected
+    if expected == IntentCorrelationStatus.MATCHED:
+        assert result.delivery_verified is True
+    else:
+        assert result.delivery_verified is False
+
+
 def test_full_route_match_has_verified_delivery_not_business_verification():
     result = correlate_observation(
         surface(),
@@ -126,6 +176,10 @@ def test_full_route_match_has_verified_delivery_not_business_verification():
     assert result.verification_status == RouteVerificationStatus.RUNTIME_VERIFIED
     assert result.delivery_verified is True
     assert result.business_outcome_verified is False
+    assert result.component_id == surface().components[0].component_id
+    assert result.route_id == surface().deep_links[0].route_id
+    assert result.candidate_component_ids == [surface().components[0].component_id]
+    assert result.candidate_route_ids == [surface().deep_links[0].route_id]
     assert result.evidence_refs == ["script://EXE_test/message/1"]
     jsonschema.Draft202012Validator(CORRELATION_SCHEMA).validate(result.model_dump(mode="json"))
 
@@ -169,6 +223,58 @@ def test_missing_target_and_missing_surface_are_insufficient_evidence():
     assert missing_surface.status == IntentCorrelationStatus.INSUFFICIENT_EVIDENCE
 
 
+@pytest.mark.parametrize("kind", ["route", "component"])
+def test_mismatched_destination_package_cannot_use_identical_class_name(kind):
+    evidence = ["script://EXE_test/package-mismatch"]
+    result = correlate_observation(
+        surface_with_categories(kind, ["android.intent.category.DEFAULT", "android.intent.category.BROWSABLE"]),
+        IntentObservationPayload.model_validate(payload(intent_target_package="com.other.app")),
+        observation_id="OBS_" + "b" * 32,
+        evidence_refs=evidence,
+    )
+    assert result.status == IntentCorrelationStatus.UNMATCHED
+    assert result.component_id is None
+    assert result.route_id is None
+    assert result.candidate_component_ids == []
+    assert result.candidate_route_ids == []
+    assert result.evidence_refs == evidence
+    assert result.delivery_verified is False
+
+
+@pytest.mark.parametrize("kind", ["route", "component"])
+def test_missing_destination_package_is_insufficient_not_a_unique_match(kind):
+    evidence = ["script://EXE_test/package-missing"]
+    result = correlate_observation(
+        surface_with_categories(kind, ["android.intent.category.DEFAULT", "android.intent.category.BROWSABLE"]),
+        IntentObservationPayload.model_validate(payload(intent_target_package=None)),
+        observation_id="OBS_" + "c" * 32,
+        evidence_refs=evidence,
+    )
+    assert result.status == IntentCorrelationStatus.INSUFFICIENT_EVIDENCE
+    assert result.component_id is None
+    assert result.route_id is None
+    assert result.candidate_component_ids == []
+    assert result.candidate_route_ids == []
+    assert result.evidence_refs == evidence
+    assert result.delivery_verified is False
+
+
+def test_known_package_with_unmatched_component_preserves_empty_candidates():
+    evidence = ["script://EXE_test/component-missing"]
+    result = correlate_observation(
+        surface(),
+        IntentObservationPayload.model_validate(payload(target_component="com.example.app.OtherActivity")),
+        observation_id="OBS_" + "d" * 32,
+        evidence_refs=evidence,
+    )
+    assert result.status == IntentCorrelationStatus.UNMATCHED
+    assert result.component_id is None
+    assert result.route_id is None
+    assert result.candidate_component_ids == []
+    assert result.candidate_route_ids == []
+    assert result.evidence_refs == evidence
+
+
 def test_multiple_matching_routes_remain_partial_without_arbitrary_selection():
     first = route()
     second = route(auto_verify=False)
@@ -204,12 +310,12 @@ def test_component_filter_checks_host_path_and_mime_before_matching():
     component_surface = surface(with_route=False)
     matched = correlate_observation(
         component_surface,
-        IntentObservationPayload.model_validate(payload()),
+        IntentObservationPayload.model_validate(payload(categories=["android.intent.category.DEFAULT"])),
         observation_id="OBS_" + "9" * 32,
         evidence_refs=["script://EXE_test/message/9"],
     )
     assert matched.status == IntentCorrelationStatus.MATCHED
-    wrong_host = payload()
+    wrong_host = payload(categories=["android.intent.category.DEFAULT"])
     wrong_host["data_uri"] = dict(wrong_host["data_uri"], host="other.test")
     unmatched = correlate_observation(
         component_surface,

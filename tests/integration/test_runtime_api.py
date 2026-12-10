@@ -722,7 +722,7 @@ def configure_intent_observation_script_mock(frida, *, complete: bool = True):
                     "truncated": False,
                     "reason": None,
                 },
-                "categories": ["android.intent.category.DEFAULT", "android.intent.category.BROWSABLE"],
+                "categories": ["android.intent.category.DEFAULT"],
                 "mime_type": "text/html",
                 "extras": {"status": "COMPLETE", "total_count": 0, "items": [], "truncated": False, "filtered": False, "reason": None},
                 "flags": 0,

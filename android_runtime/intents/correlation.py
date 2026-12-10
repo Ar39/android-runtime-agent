@@ -98,11 +98,11 @@ def _route_match(route: DeepLinkRoute, observation: IntentObservationPayload) ->
                 return IntentCorrelationStatus.UNMATCHED, "URI path prefix differs from the discovered Route", []
         if route.path_pattern:
             partial_reasons.append("Android PatternMatcher semantics require a separate runtime verification")
-    if route.categories:
-        if observation.categories is None:
+    if observation.categories is None:
+        if route.categories:
             partial_reasons.append("Intent categories are unavailable")
-        elif not set(route.categories).issubset(set(observation.categories)):
-            return IntentCorrelationStatus.UNMATCHED, "Required categories are absent from the runtime Intent", []
+    elif not set(observation.categories).issubset(set(route.categories)):
+        return IntentCorrelationStatus.UNMATCHED, "The runtime Intent contains a category not declared by the Route", []
     if route.mime_types:
         if observation.mime_type is None:
             partial_reasons.append("Intent MIME type is unavailable")
@@ -120,11 +120,11 @@ def _filter_match(intent_filter: IntentFilter, observation: IntentObservationPay
         partial_reasons.append("Intent action is unavailable")
     elif intent_filter.actions and observation.action not in intent_filter.actions:
         return IntentCorrelationStatus.UNMATCHED, "Intent action differs from the discovered component filter", []
-    if intent_filter.categories:
-        if observation.categories is None:
+    if observation.categories is None:
+        if intent_filter.categories:
             partial_reasons.append("Intent categories are unavailable")
-        elif not set(intent_filter.categories).issubset(set(observation.categories)):
-            return IntentCorrelationStatus.UNMATCHED, "Required categories are absent from the runtime Intent", []
+    elif not set(observation.categories).issubset(set(intent_filter.categories)):
+        return IntentCorrelationStatus.UNMATCHED, "The runtime Intent contains a category not declared by the component filter", []
 
     uri = observation.data_uri
     uri_fields = (
@@ -190,6 +190,27 @@ def correlate_observation(
             "No Phase 3B-1 Surface result was supplied for correlation",
             limitations=limitations,
         )
+    target_package = observation.intent_target_package
+    if target_package is None:
+        return _result(
+            IntentCorrelationStatus.INSUFFICIENT_EVIDENCE,
+            observation,
+            observation_id,
+            evidence_refs,
+            "The Intent destination package is unknown; a class name alone cannot establish a package-scoped Surface match",
+            limitations=limitations + ["Intent destination package evidence is unavailable"],
+        )
+    if target_package != surface.package_name:
+        return _result(
+            IntentCorrelationStatus.UNMATCHED,
+            observation,
+            observation_id,
+            evidence_refs,
+            "The Intent destination package differs from the discovered Surface package",
+            candidate_component_ids=[],
+            candidate_route_ids=[],
+            limitations=limitations + ["No component or Route from another package was correlated"],
+        )
     target = observation.target_component
     if target is None:
         return _result(
@@ -200,7 +221,10 @@ def correlate_observation(
             "The runtime target component is unknown; no unique Surface attribution is possible",
             limitations=limitations,
         )
-    components = [item for item in surface.components if item.component_name == target]
+    components = [
+        item for item in surface.components
+        if item.package_name == target_package and item.component_name == target
+    ]
     if not components:
         return _result(
             IntentCorrelationStatus.UNMATCHED,
