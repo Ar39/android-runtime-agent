@@ -11,6 +11,8 @@ from ..core.device_manager import DeviceManager
 from ..core.session_manager import SessionManager
 from ..errors import RuntimeEngineError, conflict
 from ..models import FridaSessionState, RuntimeSession, SessionState
+from ..intents.models import IntentObservationTaskParameters
+from ..intents.script_generator import IntentScriptGenerator
 from ..scripts.models import FridaScriptContract, FridaScriptInput, compute_script_hash
 from .models import RuntimeTask, TaskTarget, TaskType
 from .registry import TaskTypeRegistry, get_task_registry
@@ -30,10 +32,15 @@ class TaskValidator:
         sessions: SessionManager,
         devices: DeviceManager,
         registry: TaskTypeRegistry | None = None,
+        *,
+        surface_tasks: dict[str, RuntimeTask] | None = None,
+        surface_results: dict[str, Any] | None = None,
     ) -> None:
         self.sessions = sessions
         self.devices = devices
         self.registry = registry or get_task_registry()
+        self.surface_tasks = surface_tasks if surface_tasks is not None else {}
+        self.surface_results = surface_results if surface_results is not None else {}
 
     @staticmethod
     def _mismatch(code: str, message: str, **context: Any) -> RuntimeEngineError:
@@ -107,6 +114,53 @@ class TaskValidator:
             created_at=task.created_at,
         )
 
+    def build_observation_contract(
+        self,
+        task: RuntimeTask,
+        parameters: IntentObservationTaskParameters,
+    ) -> FridaScriptContract:
+        generated = IntentScriptGenerator().build(
+            parameters,
+            task_id=task.task_id,
+            session_id=task.session_id,
+            package_name=task.target.package_name,
+        )
+        # ContractModel strips surrounding whitespace during validation. Hash
+        # the same normalized source that is stored in the Contract.
+        source = generated.source.strip()
+        return FridaScriptContract(
+            script_id=f"SCR_{uuid.uuid4().hex}",
+            script_version=1,
+            source=source,
+            purpose=generated.purpose,
+            capabilities=generated.capabilities,
+            expected_observations=generated.expected_observations,
+            metadata={"intent_runtime_observation": True, "surface_task_id": parameters.surface_task_id},
+            task_id=task.task_id,
+            session_id=task.session_id,
+            target=task.target,
+            script_hash=compute_script_hash(source),
+            timeout=task.timeout,
+            created_at=task.created_at,
+        )
+
+    def _validate_surface_reference(self, task: RuntimeTask, parameters: IntentObservationTaskParameters) -> None:
+        surface_id = parameters.surface_task_id
+        if surface_id is None:
+            return
+        surface_task = self.surface_tasks.get(surface_id)
+        surface_result = self.surface_results.get(surface_id)
+        if surface_task is None or surface_result is None:
+            raise self._mismatch("INTENT_SURFACE_NOT_FOUND", "The referenced Phase 3B-1 discovery Task is unavailable", surface_task_id=surface_id)
+        if surface_task.task_type != TaskType.INTENT_SURFACE_DISCOVERY or surface_result.status.value != "SUCCEEDED":
+            raise self._mismatch("INTENT_SURFACE_TASK_MISMATCH", "The referenced Task is not a successful Intent Surface Discovery", surface_task_id=surface_id)
+        if surface_task.session_id != task.session_id or surface_task.target != task.target:
+            raise self._mismatch(
+                "INTENT_SURFACE_TARGET_MISMATCH",
+                "The discovery Task and observation Task must have the same Session and process identity",
+                surface_task_id=surface_id,
+            )
+
     def validate(self, task: RuntimeTask) -> ValidatedTask:
         self._validate_metadata_size(task)
         parameters = self.registry.validate_parameters(task.task_type, task.parameters)
@@ -145,6 +199,10 @@ class TaskValidator:
         if task.task_type == TaskType.FRIDA_SCRIPT_EXECUTE:
             assert isinstance(parameters, FridaScriptInput)
             script_contract = self.build_script_contract(task, parameters)
+        elif task.task_type == TaskType.INTENT_RUNTIME_OBSERVATION:
+            assert isinstance(parameters, IntentObservationTaskParameters)
+            self._validate_surface_reference(task, parameters)
+            script_contract = self.build_observation_contract(task, parameters)
         return ValidatedTask(
             task=task,
             parameters=parameters,

@@ -243,6 +243,22 @@ def test_plugin_submit_intent_surface_discovery_task(monkeypatch):
     assert "script_hash" not in body
 
 
+def test_plugin_submit_intent_runtime_observation_task(monkeypatch):
+    client = Mock()
+    client.request.return_value = {"task_id": "TASK_" + "d" * 32, "status": "PENDING", "script_execution_id": "EXE_" + "e" * 32}
+    monkeypatch.setattr(tools, "_get_client", lambda: client)
+    args = task_args()
+    args["task_type"] = "INTENT_RUNTIME_OBSERVATION"
+    args["parameters"] = {"observation_window_seconds": 2, "capture_values": False, "max_extras": 4}
+    result = parse(tools.android_submit_runtime_task(args))
+    assert result["script_execution_id"] == "EXE_" + "e" * 32
+    body = client.request.call_args.args[2]
+    assert body["task_type"] == "INTENT_RUNTIME_OBSERVATION"
+    assert body["parameters"]["observation_window_seconds"] == 2
+    assert body["parameters"]["capture_values"] is False
+    assert body["parameters"]["max_extras"] == 4
+
+
 def test_plugin_rejects_unknown_runtime_task_type(monkeypatch):
     client = Mock()
     monkeypatch.setattr(tools, "_get_client", lambda: client)
@@ -256,6 +272,7 @@ def test_plugin_rejects_unknown_runtime_task_type(monkeypatch):
 def test_intent_task_schema_and_skill_describe_discovery_workflow():
     schema = TOOL_SCHEMAS["android_submit_runtime_task"]["parameters"]
     assert "INTENT_SURFACE_DISCOVERY" in schema["properties"]["task_type"]["enum"]
+    assert "INTENT_RUNTIME_OBSERVATION" in schema["properties"]["task_type"]["enum"]
     project = Path(__file__).resolve().parents[2]
     for relative in (
         "hermes/skills/android-runtime-testing/SKILL.md",
@@ -263,6 +280,7 @@ def test_intent_task_schema_and_skill_describe_discovery_workflow():
     ):
         text = (project / relative).read_text()
         assert "INTENT_SURFACE_DISCOVERY" in text
+        assert "INTENT_RUNTIME_OBSERVATION" in text
         assert "android_get_task_observations" in text
         assert "runtime_unverified" in text
         assert "declaration evidence" in text

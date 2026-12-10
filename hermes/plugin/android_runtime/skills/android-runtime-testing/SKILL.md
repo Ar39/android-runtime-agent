@@ -33,6 +33,7 @@ Use `android_submit_runtime_task` only for these ordinary Task types:
 - `APP_RUNTIME_ATTACH`
 - `APP_RUNTIME_DETACH`
 - `INTENT_SURFACE_DISCOVERY`
+- `INTENT_RUNTIME_OBSERVATION`
 
 Pass the exact Session target and only parameters defined for that Task type. Query `android_get_runtime_task` until the Task reaches an actual result state. Use `android_get_task_observations` for normalized runtime evidence.
 
@@ -41,6 +42,12 @@ Pass the exact Session target and only parameters defined for that Task type. Qu
 For an explicitly selected Session target, submit `INTENT_SURFACE_DISCOVERY` with only its documented parameters. This is a read-only Package Manager operation and does not require Frida Attach; do not Attach solely for this Task. Poll `android_get_runtime_task` until `SUCCEEDED`, `FAILED`, `TIMED_OUT`, `CANCELLED`, or `STOP_UNCONFIRMED`, then call `android_get_task_observations` and preserve every Observation/Evidence reference.
 
 The result is declaration evidence, not runtime-verified reachability. `exported`, runtime delivery, caller identity, and sensitive impact remain unverified when their fields are `null` or the Route is `runtime_unverified`. A missing permission value is not proof of missing protection. Do not replace this Task with arbitrary ADB commands or treat an exported/filter declaration as a vulnerability.
+
+### Passive runtime Intent observation
+
+Use an ATTACHED Session and submit `INTENT_RUNTIME_OBSERVATION` with a bounded `observation_window_seconds`. Optionally set `surface_task_id` to a successful `INTENT_SURFACE_DISCOVERY` Task from the same Session/target. Poll `android_get_runtime_task` to a terminal state, then use `android_get_task_observations` and `android_get_script_evidence` for the actual events and Evidence references.
+
+This Task is passive: it never dispatches an Intent, starts a component, performs Deep Link fuzzing, or invokes a business method for side effects. `intent_monitor_ready` records Hook coverage and unavailable capabilities. `intent_observation` distinguishes Intent creation, send API calls, component delivery/callbacks and current-state snapshots; none alone proves business success or a vulnerability. Missing fields, redacted extras, unknown callers, partial Hook coverage and `runtime_unverified` Surface correlation must remain explicit limitations.
 
 Use `APP_RUNTIME_ATTACH` and `APP_RUNTIME_DETACH` when the Task lifecycle should own Attach/Detach; use the Phase 1 tools when managing the Session directly. Do not issue conflicting lifecycle operations concurrently on one Session.
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import socket
 import threading
 import time
@@ -463,7 +464,7 @@ def test_runtime_task_registry_and_ordinary_task_lifecycle(client, runtime):
     session = created.json()
     descriptors = client.get("/api/v1/task-types")
     assert descriptors.status_code == 200
-    assert len(descriptors.json()) == 9
+    assert len(descriptors.json()) == 10
 
     device_task = submit_task(client, session, "DEVICE_INFO").json()
     device_result = wait_for_task(client, device_task["task_id"])
@@ -669,6 +670,182 @@ def configure_webview_script_mock(frida):
     frida.unload_script.side_effect = unload
     frida.get_script_runtime_status.side_effect = status
     return executions
+
+
+def configure_intent_observation_script_mock(frida, *, complete: bool = True):
+    executions = {}
+
+    def create(attachment_id, execution_id, source, message_handler):
+        task_id = re.search(r"TASK_[a-f0-9]{32}", source).group(0)
+        session_id = re.search(r"SES_[a-f0-9]{32}", source).group(0)
+        executions[execution_id] = {
+            "handler": message_handler,
+            "loaded": False,
+            "destroyed": False,
+            "task_id": task_id,
+            "session_id": session_id,
+        }
+        return FridaScriptRuntimeStatus(
+            execution_id=execution_id, attachment_id=attachment_id, loaded=False, destroyed=False
+        )
+
+    def load(execution_id):
+        state = executions[execution_id]
+        state["loaded"] = True
+        state["handler"]({"type": "send", "payload": {
+            "type": "intent_monitor_ready",
+            "ready": True,
+            "hooks": ["Activity.onNewIntent"],
+            "errors": [],
+            "task_id": state["task_id"],
+            "session_id": state["session_id"],
+        }})
+        if complete:
+            state["handler"]({"type": "send", "payload": {
+                "type": "intent_observation",
+                "event_type": "ACTIVITY_NEW_INTENT_RECEIVED",
+                "delivery_stage": "RECEIVED",
+                "task_id": state["task_id"],
+                "session_id": state["session_id"],
+                "package_name": PACKAGE,
+                "source_component": None,
+                "target_component": "com.example.app.DeepActivity",
+                "intent_target_package": PACKAGE,
+                "action": "android.intent.action.VIEW",
+                "data_uri": {
+                    "uri": "https://example.test/open?id=7",
+                    "scheme": "https",
+                    "host": "example.test",
+                    "port": 443,
+                    "path": "/open",
+                    "redacted": False,
+                    "truncated": False,
+                    "reason": None,
+                },
+                "categories": ["android.intent.category.DEFAULT", "android.intent.category.BROWSABLE"],
+                "mime_type": "text/html",
+                "extras": {"status": "COMPLETE", "total_count": 0, "items": [], "truncated": False, "filtered": False, "reason": None},
+                "flags": 0,
+                "observation_source": "frida_java_hook",
+                "hook_name": "Activity.onNewIntent",
+                "caller_identity": None,
+                "runtime_behavior": "CALLBACK_RETURNED",
+                "callback_completed": True,
+                "exception": None,
+                "timestamp": "2026-01-01T00:00:00Z",
+                "confidence": "MEDIUM",
+                "limitations": [],
+                "evidence_refs": [],
+            }})
+            state["handler"]({"type": "send", "payload": {"type": "runtime_task_complete"}})
+        return FridaScriptRuntimeStatus(
+            execution_id=execution_id, attachment_id=ATTACHMENT_ID, loaded=True, destroyed=False
+        )
+
+    def unload(execution_id):
+        state = executions[execution_id]
+        state["loaded"] = False
+        state["destroyed"] = True
+        return FridaScriptRuntimeStatus(
+            execution_id=execution_id, attachment_id=ATTACHMENT_ID, loaded=False, destroyed=True
+        )
+
+    def status(execution_id):
+        state = executions[execution_id]
+        return FridaScriptRuntimeStatus(
+            execution_id=execution_id,
+            attachment_id=ATTACHMENT_ID,
+            loaded=state["loaded"],
+            destroyed=state["destroyed"],
+        )
+
+    frida.create_script.side_effect = create
+    frida.load_script.side_effect = load
+    frida.unload_script.side_effect = unload
+    frida.get_script_runtime_status.side_effect = status
+    return executions
+
+
+def test_intent_observation_task_lifecycle_and_surface_correlation(client, runtime):
+    _, _, _, frida = runtime
+    configure_intent_observation_script_mock(frida)
+    created = client.post("/api/v1/sessions", json={"device_serial": SERIAL, "package_name": PACKAGE, "pid": PID})
+    session = created.json()
+    discovery = submit_task(client, session, "INTENT_SURFACE_DISCOVERY").json()
+    discovery_result = wait_for_task(client, discovery["task_id"])
+    assert discovery_result["status"] == "SUCCEEDED"
+    client.post(f"/api/v1/sessions/{session['session_id']}/attach")
+    submitted = submit_task(client, session, "INTENT_RUNTIME_OBSERVATION", {
+        "surface_task_id": discovery["task_id"],
+        "observation_window_seconds": 0.5,
+        "capture_values": True,
+    })
+    result = wait_for_task(client, submitted.json()["task_id"])
+    assert result["status"] == "SUCCEEDED"
+    assert result["result"]["observation_count"] == 1
+    assert result["result"]["correlations"][0]["status"] == "matched"
+    assert result["result"]["correlations"][0]["verification_status"] == "runtime_verified"
+    assert result["result"]["correlations"][0]["delivery_verified"] is True
+    assert result["result"]["correlations"][0]["business_outcome_verified"] is False
+    observed = next(
+        item for item in result["observations"]
+        if item["data"].get("payload", item["data"]).get("type") == "intent_observation"
+    )
+    assert result["result"]["correlations"][0]["observation_id"] == observed["observation_id"]
+    assert result["result"]["correlations"][0]["evidence_refs"]
+    assert observed["data"]["payload"]["task_id"] == submitted.json()["task_id"]
+    assert observed["data"]["payload"]["target_component"] == "com.example.app.DeepActivity"
+    assert result["result"]["surface_task_id"] == discovery["task_id"]
+    assert result["result"]["script_status"] == "SCRIPT_COMPLETED"
+    evidence = client.get(f"/api/v1/script-executions/{result['script_execution_id']}/evidence")
+    assert evidence.status_code == 200
+    assert evidence.json()["execution_status"] == "SCRIPT_COMPLETED"
+    client.post(f"/api/v1/sessions/{session['session_id']}/detach")
+
+
+def test_intent_observation_requires_attached_session(client, runtime):
+    _, _, _, frida = runtime
+    created = client.post("/api/v1/sessions", json={"device_serial": SERIAL, "package_name": PACKAGE, "pid": PID})
+    session = created.json()
+    submitted = submit_task(client, session, "INTENT_RUNTIME_OBSERVATION", {"observation_window_seconds": 0.5})
+    result = wait_for_task(client, submitted.json()["task_id"])
+    assert result["status"] == "FAILED"
+    assert result["errors"][-1]["error_code"] == "SESSION_NOT_ATTACHED"
+    frida.create_script.assert_not_called()
+    execution = client.get(f"/api/v1/script-executions/{submitted.json()['script_execution_id']}")
+    assert execution.status_code == 200
+    assert execution.json()["status"] == "SCRIPT_FAILED"
+
+
+def test_intent_observation_rejects_unknown_surface(client, runtime):
+    _, _, _, frida = runtime
+    created = client.post("/api/v1/sessions", json={"device_serial": SERIAL, "package_name": PACKAGE, "pid": PID})
+    session = created.json()
+    client.post(f"/api/v1/sessions/{session['session_id']}/attach")
+    submitted = submit_task(client, session, "INTENT_RUNTIME_OBSERVATION", {
+        "surface_task_id": "TASK_" + "0" * 32,
+        "observation_window_seconds": 0.5,
+    })
+    result = wait_for_task(client, submitted.json()["task_id"])
+    assert result["status"] == "FAILED"
+    assert result["errors"][-1]["error_code"] == "INTENT_SURFACE_NOT_FOUND"
+    frida.create_script.assert_not_called()
+
+
+def test_intent_observation_timeout_unloads_script(client, runtime):
+    _, _, _, frida = runtime
+    executions = configure_intent_observation_script_mock(frida, complete=False)
+    created = client.post("/api/v1/sessions", json={"device_serial": SERIAL, "package_name": PACKAGE, "pid": PID})
+    session = created.json()
+    client.post(f"/api/v1/sessions/{session['session_id']}/attach")
+    submitted = submit_task(client, session, "INTENT_RUNTIME_OBSERVATION", {"observation_window_seconds": 5}, timeout=0.2)
+    result = wait_for_task(client, submitted.json()["task_id"], timeout=5)
+    assert result["status"] == "TIMED_OUT"
+    execution_id = submitted.json()["script_execution_id"]
+    execution = client.get(f"/api/v1/script-executions/{execution_id}")
+    assert execution.json()["status"] == "SCRIPT_TIMED_OUT"
+    assert executions[execution_id]["destroyed"] is True
+    client.post(f"/api/v1/sessions/{session['session_id']}/detach")
 
 
 def test_webview_api_end_to_end_report_and_evidence(client, runtime):

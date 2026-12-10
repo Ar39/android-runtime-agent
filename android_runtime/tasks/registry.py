@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from ..intents.models import IntentSurfaceDiscoveryParameters
+from ..intents.models import IntentObservationTaskParameters, IntentSurfaceDiscoveryParameters
 from ..scripts.models import FridaScriptInput
 from .models import (
     AppProcessInfoParameters,
@@ -58,6 +58,12 @@ class TaskTypeRegistry:
             TaskType.INTENT_SURFACE_DISCOVERY: TaskTypeRegistration(
                 "Read and normalize the selected package's component and Deep Link declaration surface without dispatching Intents",
                 IntentSurfaceDiscoveryParameters,
+            ),
+            TaskType.INTENT_RUNTIME_OBSERVATION: TaskTypeRegistration(
+                "Passively observe actual Intent activity in the bound process without dispatching Intents",
+                IntentObservationTaskParameters,
+                requires_attached=True,
+                dynamic_script=True,
             ),
             TaskType.FRIDA_SCRIPT_EXECUTE: TaskTypeRegistration(
                 "Validate, execute, monitor, and collect evidence for a dynamic Frida Script",
