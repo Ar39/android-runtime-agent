@@ -25,6 +25,11 @@ from ..models import (
     RuntimeSession,
     SessionCreateRequest,
 )
+from ..active.models import (
+    ActiveAuthorizationRequest,
+    ActiveValidationPrepareRequest,
+    ActiveValidationResponse,
+)
 from ..intents.decision_models import IntentOrchestrationRequest, IntentOrchestrationResponse
 from ..scripts.models import ScriptEvidence, ScriptExecutionRecord
 from ..tasks.models import (
@@ -35,7 +40,7 @@ from ..tasks.models import (
 )
 from ..webview.models import WebViewTestInput, WebViewTestReport
 from ..service import RuntimeService
-from ..validation import EXECUTION_PATTERN, SERIAL_PATTERN, SESSION_PATTERN, TASK_PATTERN, WEBVIEW_TEST_RUN_PATTERN
+from ..validation import ACTIVE_VALIDATION_PATTERN, EXECUTION_PATTERN, SERIAL_PATTERN, SESSION_PATTERN, TASK_PATTERN, WEBVIEW_TEST_RUN_PATTERN
 
 logger = logging.getLogger(__name__)
 
@@ -253,6 +258,52 @@ def create_app(config: RuntimeConfig | None = None, service: RuntimeService | No
         if request.operation == "SUBMIT":
             return orchestrator.submit(request)
         return orchestrator.evaluate(request)
+
+    @app.post(
+        "/api/v1/active-validations/prepare",
+        response_model=ActiveValidationResponse,
+        status_code=status.HTTP_201_CREATED,
+    )
+    def prepare_active_validation(request: ActiveValidationPrepareRequest) -> ActiveValidationResponse:
+        return get_service().active_validation.prepare(request)
+
+    @app.post(
+        "/api/v1/active-validations/{validation_id}/authorize",
+        response_model=ActiveValidationResponse,
+    )
+    def authorize_active_validation(
+        request: ActiveAuthorizationRequest,
+        validation_id: str = Path(pattern=ACTIVE_VALIDATION_PATTERN, max_length=36),
+    ) -> ActiveValidationResponse:
+        return get_service().active_validation.authorize(validation_id, request)
+
+    @app.post(
+        "/api/v1/active-validations/{validation_id}/submit",
+        response_model=ActiveValidationResponse,
+        status_code=status.HTTP_202_ACCEPTED,
+    )
+    def submit_active_validation(
+        validation_id: str = Path(pattern=ACTIVE_VALIDATION_PATTERN, max_length=36),
+    ) -> ActiveValidationResponse:
+        return get_service().active_validation.submit(validation_id)
+
+    @app.get(
+        "/api/v1/active-validations/{validation_id}",
+        response_model=ActiveValidationResponse,
+    )
+    def get_active_validation(
+        validation_id: str = Path(pattern=ACTIVE_VALIDATION_PATTERN, max_length=36),
+    ) -> ActiveValidationResponse:
+        return get_service().active_validation.get_status(validation_id)
+
+    @app.post(
+        "/api/v1/active-validations/{validation_id}/cancel",
+        response_model=ActiveValidationResponse,
+    )
+    def cancel_active_validation(
+        validation_id: str = Path(pattern=ACTIVE_VALIDATION_PATTERN, max_length=36),
+    ) -> ActiveValidationResponse:
+        return get_service().active_validation.cancel(validation_id)
 
     @app.post("/api/v1/webview/tests", response_model=WebViewTestReport)
     def run_webview_test(test_input: WebViewTestInput) -> WebViewTestReport:

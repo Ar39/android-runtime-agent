@@ -1,0 +1,63 @@
+{
+  "$defs": {
+    "ActiveCapability": {
+      "description": "Capabilities registered by the Phase 3D-1 executor, not free-form labels.",
+      "enum": [
+        "RUNTIME_PROBE"
+      ],
+      "title": "ActiveCapability",
+      "type": "string"
+    },
+    "AuthorizationLevel": {
+      "enum": [
+        "READ_ONLY",
+        "PASSIVE_OBSERVATION",
+        "ACTIVE_VALIDATION",
+        "DESTRUCTIVE_ACTION"
+      ],
+      "title": "AuthorizationLevel",
+      "type": "string"
+    }
+  },
+  "$id": "https://local.android-runtime/contracts/active_validation_authorization_request.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "allowed_capabilities": {
+      "items": {
+        "$ref": "#/$defs/ActiveCapability"
+      },
+      "maxItems": 4,
+      "minItems": 1,
+      "title": "Allowed Capabilities",
+      "type": "array"
+    },
+    "approval_reference": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Approval Reference",
+      "type": "string"
+    },
+    "confirmation": {
+      "const": "EXPLICIT_HUMAN_APPROVAL",
+      "title": "Confirmation",
+      "type": "string"
+    },
+    "expires_at": {
+      "format": "date-time",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "level": {
+      "$ref": "#/$defs/AuthorizationLevel"
+    }
+  },
+  "required": [
+    "level",
+    "expires_at",
+    "approval_reference",
+    "confirmation"
+  ],
+  "title": "ActiveAuthorizationRequest",
+  "type": "object"
+}

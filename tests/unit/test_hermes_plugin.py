@@ -33,7 +33,7 @@ def parse(result: str) -> dict:
 def test_plugin_registers_exact_fixed_purpose_tools_and_skill():
     context = Mock()
     register(context)
-    assert context.register_tool.call_count == 19
+    assert context.register_tool.call_count == 24
     names = {call.kwargs["name"] for call in context.register_tool.call_args_list}
     assert names == set(TOOL_SCHEMAS)
     assert not any("shell" in name or "raw_frida" in name for name in names)

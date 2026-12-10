@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import re
 import socket
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime
 from typing import Any, Callable
 
 logger = logging.getLogger(__name__)
@@ -20,6 +22,7 @@ _SESSION_RE = re.compile(r"^SES_[a-f0-9]{32}$")
 _TASK_RE = re.compile(r"^TASK_[a-f0-9]{32}$")
 _EXECUTION_RE = re.compile(r"^EXE_[a-f0-9]{32}$")
 _WEBVIEW_RUN_RE = re.compile(r"^WVR_[a-f0-9]{32}$")
+_VALIDATION_RE = re.compile(r"^VAL_[a-f0-9]{32}$")
 _SECRET_RE = re.compile(r"(?i)(token|password|secret|api[_-]?key|authorization)(\s*[:=]\s*)([^\s,;]+)")
 
 
@@ -442,7 +445,7 @@ def android_execute_frida_script(args: dict, **kwargs: Any) -> str:
         capabilities = args.get("capabilities")
         metadata = args.get("metadata", {})
         expected = args.get("expected_observations", [])
-        known = {"JAVA_HOOK", "NATIVE_HOOK", "METHOD_TRACE", "ARGUMENT_INSPECTION", "RETURN_VALUE_INSPECTION", "STACK_TRACE", "MEMORY_INSPECTION"}
+        known = {"JAVA_HOOK", "NATIVE_HOOK", "METHOD_TRACE", "ARGUMENT_INSPECTION", "RETURN_VALUE_INSPECTION", "STACK_TRACE", "MEMORY_INSPECTION", "RUNTIME_PROBE"}
         if not isinstance(source, str) or not source.strip() or len(source) > 131_072:
             raise ToolFailure("INVALID_TOOL_ARGUMENTS", "source must be non-empty Frida JavaScript within 128 KiB")
         if not isinstance(purpose, str) or not purpose.strip() or len(purpose) > 500:
@@ -536,7 +539,7 @@ def _webview_custom_script(value: Any) -> dict[str, Any]:
     version = value.get("script_version")
     expected = value.get("expected_observations", [])
     metadata = value.get("metadata", {})
-    known = {"JAVA_HOOK", "NATIVE_HOOK", "METHOD_TRACE", "ARGUMENT_INSPECTION", "RETURN_VALUE_INSPECTION", "STACK_TRACE", "MEMORY_INSPECTION"}
+    known = {"JAVA_HOOK", "NATIVE_HOOK", "METHOD_TRACE", "ARGUMENT_INSPECTION", "RETURN_VALUE_INSPECTION", "STACK_TRACE", "MEMORY_INSPECTION", "RUNTIME_PROBE"}
     if not isinstance(source, str) or not source.strip() or len(source) > 131_072:
         raise ToolFailure("INVALID_TOOL_ARGUMENTS", "custom script source must be non-empty and at most 128 KiB")
     if not isinstance(purpose, str) or not purpose.strip() or len(purpose) > 500:
@@ -683,6 +686,169 @@ def android_get_webview_test_report(args: dict, **kwargs: Any) -> str:
     return _json_result(action)
 
 
+def _active_validation_id(args: dict[str, Any]) -> str:
+    value = args.get("validation_id")
+    if not isinstance(value, str) or not _VALIDATION_RE.fullmatch(value):
+        raise ToolFailure("INVALID_TOOL_ARGUMENTS", "validation_id has an invalid format")
+    return value
+
+
+def _active_capabilities(value: Any) -> list[str]:
+    if (
+        not isinstance(value, list)
+        or not 1 <= len(value) <= 4
+        or len(set(value)) != len(value)
+        or any(item != "RUNTIME_PROBE" for item in value)
+    ):
+        raise ToolFailure("INVALID_TOOL_ARGUMENTS", "Only unique RUNTIME_PROBE Capabilities are available")
+    return value
+
+
+def _active_policy(value: Any) -> dict[str, Any]:
+    allowed = {
+        "max_execution_time", "max_script_size", "max_payload_size", "max_actions", "max_retries",
+        "allowed_capabilities", "network_access", "file_access", "process_access", "requires_user_approval",
+    }
+    _validate_keys(value, allowed)
+    result = dict(value)
+    numeric = {
+        "max_execution_time": (0.1, 30.0, False),
+        "max_script_size": (1, 131_072, True),
+        "max_payload_size": (1, 16_384, True),
+        "max_actions": (0, 8, True),
+        "max_retries": (0, 3, True),
+    }
+    for key, (minimum, maximum, integer_only) in numeric.items():
+        if key not in result:
+            continue
+        item = result[key]
+        in_range = minimum < item <= maximum if key == "max_execution_time" else minimum <= item <= maximum
+        if (
+            isinstance(item, bool)
+            or not isinstance(item, int if integer_only else (int, float))
+            or isinstance(item, float) and not math.isfinite(item)
+            or not in_range
+        ):
+            raise ToolFailure("INVALID_TOOL_ARGUMENTS", f"execution_policy.{key} is outside its allowed range")
+    for key in ("network_access", "file_access", "process_access", "requires_user_approval"):
+        if key in result and not isinstance(result[key], bool):
+            raise ToolFailure("INVALID_TOOL_ARGUMENTS", f"execution_policy.{key} must be boolean")
+    if "allowed_capabilities" in result:
+        result["allowed_capabilities"] = _active_capabilities(result["allowed_capabilities"])
+    return result
+
+
+def _active_actions(value: Any) -> list[dict[str, Any]]:
+    if not isinstance(value, list) or not 1 <= len(value) <= 8:
+        raise ToolFailure("INVALID_TOOL_ARGUMENTS", "requested_actions must be a bounded non-empty array")
+    result = []
+    for item in value:
+        _validate_keys(item, {"action", "payload"}, {"action"})
+        if item["action"] != "RUNTIME_PROBE":
+            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "Only the RUNTIME_PROBE action is registered")
+        payload = item.get("payload", {})
+        if not isinstance(payload, dict) or len(payload) > 8:
+            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "Action payload must be an object with at most 8 fields")
+        for key, entry in payload.items():
+            if not isinstance(key, str) or not 1 <= len(key) <= 64:
+                raise ToolFailure("INVALID_TOOL_ARGUMENTS", "Action payload keys are invalid")
+            if isinstance(entry, (dict, list)) or not isinstance(entry, (str, int, float, bool, type(None))):
+                raise ToolFailure("INVALID_TOOL_ARGUMENTS", "Action payload values must be JSON scalars")
+            if isinstance(entry, float) and not math.isfinite(entry):
+                raise ToolFailure("INVALID_TOOL_ARGUMENTS", "Action payload numbers must be finite")
+        result.append({"action": "RUNTIME_PROBE", "payload": payload})
+    return result
+
+
+def android_prepare_active_validation(args: dict, **kwargs: Any) -> str:
+    def action() -> dict[str, Any]:
+        allowed = {
+            "analysis_task_id", "candidate_id", "validation_plan_id", "validation_type",
+            "execution_policy", "requested_actions",
+        }
+        _validate_keys(args, allowed, {"analysis_task_id", "candidate_id", "validation_plan_id", "validation_type"})
+        identifiers = {}
+        for key, pattern in (
+            ("analysis_task_id", _TASK_RE),
+            ("candidate_id", re.compile(r"^CAND_[a-f0-9]{24}$")),
+            ("validation_plan_id", re.compile(r"^IVP_[a-f0-9]{24}$")),
+        ):
+            value = args.get(key)
+            if not isinstance(value, str) or not pattern.fullmatch(value):
+                raise ToolFailure("INVALID_TOOL_ARGUMENTS", f"{key} has an invalid format")
+            identifiers[key] = value
+        if args.get("validation_type") != "RUNTIME_PROBE":
+            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "Only RUNTIME_PROBE validation is available")
+        body: dict[str, Any] = {**identifiers, "validation_type": "RUNTIME_PROBE"}
+        if "execution_policy" in args:
+            body["execution_policy"] = _active_policy(args["execution_policy"])
+        if "requested_actions" in args:
+            body["requested_actions"] = _active_actions(args["requested_actions"])
+        return _get_client().request("POST", "/api/v1/active-validations/prepare", body)
+
+    return _json_result(action)
+
+
+def android_authorize_active_validation(args: dict, **kwargs: Any) -> str:
+    def action() -> dict[str, Any]:
+        allowed = {
+            "validation_id", "level", "allowed_capabilities", "expires_at", "approval_reference", "confirmation",
+        }
+        _validate_keys(args, allowed, allowed)
+        validation_id = _active_validation_id(args)
+        if args.get("level") not in {"READ_ONLY", "PASSIVE_OBSERVATION", "ACTIVE_VALIDATION", "DESTRUCTIVE_ACTION"}:
+            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "Authorization level is invalid")
+        expires_at = args.get("expires_at")
+        try:
+            parsed = datetime.fromisoformat(expires_at.replace("Z", "+00:00")) if isinstance(expires_at, str) else None
+        except ValueError:
+            parsed = None
+        if parsed is None or parsed.tzinfo is None or parsed.utcoffset() is None:
+            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "expires_at must be an ISO 8601 timestamp with a timezone")
+        reference = args.get("approval_reference")
+        if not isinstance(reference, str) or not reference.strip() or len(reference) > 200:
+            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "approval_reference must be non-empty and bounded")
+        if args.get("confirmation") != "EXPLICIT_HUMAN_APPROVAL":
+            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "Explicit human approval confirmation is required")
+        body = {
+            "level": args["level"],
+            "allowed_capabilities": _active_capabilities(args["allowed_capabilities"]),
+            "expires_at": expires_at,
+            "approval_reference": reference,
+            "confirmation": "EXPLICIT_HUMAN_APPROVAL",
+        }
+        return _get_client().request("POST", f"/api/v1/active-validations/{_quoted(validation_id)}/authorize", body)
+
+    return _json_result(action)
+
+
+def android_submit_active_validation(args: dict, **kwargs: Any) -> str:
+    def action() -> dict[str, Any]:
+        _validate_keys(args, {"validation_id"}, {"validation_id"})
+        validation_id = _active_validation_id(args)
+        return _get_client().request("POST", f"/api/v1/active-validations/{_quoted(validation_id)}/submit")
+
+    return _json_result(action)
+
+
+def android_get_active_validation_status(args: dict, **kwargs: Any) -> str:
+    def action() -> dict[str, Any]:
+        _validate_keys(args, {"validation_id"}, {"validation_id"})
+        validation_id = _active_validation_id(args)
+        return _get_client().request("GET", f"/api/v1/active-validations/{_quoted(validation_id)}")
+
+    return _json_result(action)
+
+
+def android_cancel_active_validation(args: dict, **kwargs: Any) -> str:
+    def action() -> dict[str, Any]:
+        _validate_keys(args, {"validation_id"}, {"validation_id"})
+        validation_id = _active_validation_id(args)
+        return _get_client().request("POST", f"/api/v1/active-validations/{_quoted(validation_id)}/cancel")
+
+    return _json_result(action)
+
+
 HANDLERS = {
     "android_runtime_status": android_runtime_status,
     "android_list_devices": android_list_devices,
@@ -701,6 +867,11 @@ HANDLERS = {
     "android_stop_script_execution": android_stop_script_execution,
     "android_get_script_evidence": android_get_script_evidence,
     "android_orchestrate_intent_validation": android_orchestrate_intent_validation,
+    "android_prepare_active_validation": android_prepare_active_validation,
+    "android_authorize_active_validation": android_authorize_active_validation,
+    "android_submit_active_validation": android_submit_active_validation,
+    "android_get_active_validation_status": android_get_active_validation_status,
+    "android_cancel_active_validation": android_cancel_active_validation,
     "android_webview_security_test": android_webview_security_test,
     "android_get_webview_test_report": android_get_webview_test_report,
 }

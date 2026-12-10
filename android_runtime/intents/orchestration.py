@@ -117,6 +117,13 @@ class IntentTaskOrchestrator:
             raise _error("INTENT_VALIDATION_PLAN_AMBIGUOUS", "Multiple Validation Plans require an explicit validation_plan_id")
         return plans[0] if plans else None
 
+    def load_candidate_plan(self, task_id: str, candidate_id: str, plan_id: str | None):
+        """Load canonical persisted Candidate/Plan binding for governed consumers."""
+        context = self._load_analysis(task_id)
+        candidate = self._candidate(context, candidate_id)
+        plan = self._plan(context, candidate_id, plan_id)
+        return context, candidate, plan
+
     def _decide(
         self,
         context: _AnalysisContext,

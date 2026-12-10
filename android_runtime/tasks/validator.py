@@ -43,6 +43,9 @@ class TaskValidator:
         self.registry = registry or get_task_registry()
         self.surface_tasks = surface_tasks if surface_tasks is not None else {}
         self.surface_results = surface_results if surface_results is not None else {}
+        # Composed by RuntimeService after TaskManager construction. The marker
+        # fails closed when no Active Validation engine is registered.
+        self.active_validation: Any | None = None
 
     @staticmethod
     def _mismatch(code: str, message: str, **context: Any) -> RuntimeEngineError:
@@ -292,6 +295,14 @@ class TaskValidator:
         if task.task_type == TaskType.FRIDA_SCRIPT_EXECUTE:
             assert isinstance(parameters, FridaScriptInput)
             script_contract = self.build_script_contract(task, parameters)
+            if task.metadata.get("active_validation_id") is not None:
+                if self.active_validation is None:
+                    raise conflict(
+                        "ACTIVE_VALIDATION_UNAVAILABLE",
+                        "An Active Validation Task cannot execute without its Python authorization engine",
+                        {"task_id": task.task_id},
+                    )
+                self.active_validation.validate_execution_task(task, parameters, session)
         elif task.task_type == TaskType.INTENT_RUNTIME_OBSERVATION:
             assert isinstance(parameters, IntentObservationTaskParameters)
             self._validate_surface_reference(task, parameters)

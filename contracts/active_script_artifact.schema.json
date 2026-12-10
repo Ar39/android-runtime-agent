@@ -1,0 +1,193 @@
+{
+  "$defs": {
+    "ActiveCapability": {
+      "description": "Capabilities registered by the Phase 3D-1 executor, not free-form labels.",
+      "enum": [
+        "RUNTIME_PROBE"
+      ],
+      "title": "ActiveCapability",
+      "type": "string"
+    },
+    "ScriptArtifactStatus": {
+      "enum": [
+        "REGISTERED",
+        "REVOKED"
+      ],
+      "title": "ScriptArtifactStatus",
+      "type": "string"
+    },
+    "TaskTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "device_serial": {
+          "title": "Device Serial",
+          "type": "string"
+        },
+        "package_name": {
+          "title": "Package Name",
+          "type": "string"
+        },
+        "pid": {
+          "title": "Pid",
+          "type": "integer"
+        },
+        "process_identity": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Process Identity"
+        },
+        "process_name": {
+          "title": "Process Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "device_serial",
+        "package_name",
+        "process_name",
+        "pid"
+      ],
+      "title": "TaskTarget",
+      "type": "object"
+    }
+  },
+  "$id": "https://local.android-runtime/contracts/active_script_artifact.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "artifact_id": {
+      "pattern": "^ASA_[a-f0-9]{32}$",
+      "title": "Artifact Id",
+      "type": "string"
+    },
+    "candidate_id": {
+      "pattern": "^CAND_[a-f0-9]{24}$",
+      "title": "Candidate Id",
+      "type": "string"
+    },
+    "capabilities": {
+      "items": {
+        "$ref": "#/$defs/ActiveCapability"
+      },
+      "maxItems": 4,
+      "minItems": 1,
+      "title": "Capabilities",
+      "type": "array"
+    },
+    "execution_id": {
+      "anyOf": [
+        {
+          "pattern": "^EXE_[a-f0-9]{32}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Execution Id"
+    },
+    "expected_observations": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 8,
+      "title": "Expected Observations",
+      "type": "array"
+    },
+    "metadata": {
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "integer"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "title": "Metadata",
+      "type": "object"
+    },
+    "purpose": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Purpose",
+      "type": "string"
+    },
+    "registered_at": {
+      "format": "date-time",
+      "title": "Registered At",
+      "type": "string"
+    },
+    "script_hash": {
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Script Hash",
+      "type": "string"
+    },
+    "script_id": {
+      "pattern": "^SCR_[a-f0-9]{32}$",
+      "title": "Script Id",
+      "type": "string"
+    },
+    "session_id": {
+      "title": "Session Id",
+      "type": "string"
+    },
+    "source": {
+      "maxLength": 131072,
+      "minLength": 1,
+      "title": "Source",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/ScriptArtifactStatus",
+      "default": "REGISTERED"
+    },
+    "target": {
+      "$ref": "#/$defs/TaskTarget"
+    },
+    "validation_id": {
+      "pattern": "^VAL_[a-f0-9]{32}$",
+      "title": "Validation Id",
+      "type": "string"
+    },
+    "validation_plan_id": {
+      "pattern": "^IVP_[a-f0-9]{24}$",
+      "title": "Validation Plan Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "artifact_id",
+    "script_id",
+    "validation_id",
+    "candidate_id",
+    "validation_plan_id",
+    "session_id",
+    "target",
+    "capabilities",
+    "source",
+    "script_hash",
+    "purpose"
+  ],
+  "title": "ActiveScriptArtifact",
+  "type": "object"
+}

@@ -1,0 +1,842 @@
+"""Authorization, execution governance, and Evidence binding for Active Validation."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import uuid
+from datetime import datetime, timezone
+from typing import Any
+
+from ..errors import RuntimeEngineError
+from ..intents.candidate_models import IntentValidationPlanStatus
+from ..intents.orchestration import IntentTaskOrchestrator
+from ..models import RuntimeSession, utc_now
+from ..scripts.models import (
+    FridaScriptInput,
+    ScriptCapability,
+    ScriptExecutionStatus,
+    compute_script_hash,
+)
+from ..tasks.manager import TaskManager
+from ..tasks.models import RuntimeTask, TaskResult, TaskStatus, TaskType
+from .models import (
+    ActiveAuthorization,
+    ActiveAuthorizationRequest,
+    ActiveCapability,
+    ActiveExecutionPolicy,
+    ActiveExecutionResult,
+    ActiveScriptArtifact,
+    ActiveValidation,
+    ActiveValidationAction,
+    ActiveValidationPrepareRequest,
+    ActiveValidationResponse,
+    ActiveValidationStatus,
+    ActiveValidationProbeObservation,
+    ActiveValidationType,
+    AuthorizationLevel,
+    EvidenceChainStatus,
+    ScriptArtifactStatus,
+)
+from .store import ActiveValidationStore
+
+_MESSAGE_RE = re.compile(r"^script://(EXE_[a-f0-9]{32})/message/(\d+)$")
+_TERMINAL_TASKS = {
+    TaskStatus.SUCCEEDED,
+    TaskStatus.FAILED,
+    TaskStatus.TIMED_OUT,
+    TaskStatus.CANCELLED,
+    TaskStatus.STOP_UNCONFIRMED,
+}
+
+
+def _error(
+    code: str,
+    message: str,
+    *,
+    status: int = 409,
+    context: dict[str, Any] | None = None,
+) -> RuntimeEngineError:
+    return RuntimeEngineError(code, message, context=context, http_status=status)
+
+
+def _semantic_task(task: RuntimeTask) -> dict[str, Any]:
+    value = task.model_dump(mode="json")
+    value.pop("created_at", None)
+    return value
+
+
+def _runtime_task_id(validation_id: str) -> str:
+    digest = hashlib.sha256(f"active-validation:{validation_id}".encode("utf-8")).hexdigest()
+    return f"TASK_{digest[:32]}"
+
+
+def _artifact_ids(validation_id: str, script_hash: str) -> tuple[str, str]:
+    digest = hashlib.sha256(f"{validation_id}:{script_hash}".encode("utf-8")).hexdigest()
+    return f"ASA_{digest[:32]}", f"SCR_{digest[32:64]}"
+
+
+def _message_execution(ref: str | None) -> str | None:
+    if not ref:
+        return None
+    match = _MESSAGE_RE.fullmatch(ref)
+    return match.group(1) if match else None
+
+
+class ActiveValidationEngine:
+    """Python-owned authorization and execution control over the existing TaskManager."""
+
+    def __init__(
+        self,
+        tasks: TaskManager,
+        intents: IntentTaskOrchestrator,
+        state_dir: str,
+        *,
+        store: ActiveValidationStore | None = None,
+    ) -> None:
+        self.tasks = tasks
+        self.intents = intents
+        self.store = store or ActiveValidationStore(state_dir)
+
+    @staticmethod
+    def _validate_policy_values(
+        policy: ActiveExecutionPolicy,
+        actions: list[ActiveValidationAction],
+        validation_type: ActiveValidationType,
+        allowed_capabilities: list[ActiveCapability],
+    ) -> None:
+        if set(policy.allowed_capabilities) != {ActiveCapability.RUNTIME_PROBE}:
+            raise _error(
+                "ACTIVE_CAPABILITY_UNSUPPORTED",
+                "Phase 3D-1 registers only the RUNTIME_PROBE Capability",
+                status=422,
+            )
+        if set(allowed_capabilities) != {ActiveCapability.RUNTIME_PROBE}:
+            raise _error(
+                "ACTIVE_CAPABILITY_UNSUPPORTED",
+                "Validation allowed_capabilities exceed the registered executor Capability",
+                status=422,
+            )
+        if len(actions) != 1 or actions[0].action.value != validation_type.value:
+            raise _error(
+                "ACTIVE_ACTION_UNSUPPORTED",
+                "Phase 3D-1 accepts exactly one RUNTIME_PROBE action",
+                status=422,
+            )
+        if len(actions) > policy.max_actions:
+            raise _error(
+                "ACTIVE_ACTION_LIMIT_EXCEEDED",
+                "requested_actions exceed execution_policy.max_actions",
+                status=422,
+                context={"max_actions": policy.max_actions, "requested_actions": len(actions)},
+            )
+        if policy.max_retries != 0:
+            raise _error(
+                "ACTIVE_RETRIES_UNSUPPORTED",
+                "Automatic retries are disabled in Phase 3D-1",
+                status=422,
+            )
+        if policy.network_access or policy.file_access:
+            raise _error(
+                "ACTIVE_POLICY_REJECTED",
+                "Network and file access are not available to the Phase 3D-1 probe",
+                status=422,
+            )
+        if not policy.process_access or not policy.requires_user_approval:
+            raise _error(
+                "ACTIVE_POLICY_REJECTED",
+                "RUNTIME_PROBE requires bound-process access and explicit user approval",
+                status=422,
+            )
+        for action in actions:
+            try:
+                size = len(json.dumps(action.payload, separators=(",", ":")).encode("utf-8"))
+            except (TypeError, ValueError) as exc:
+                raise _error(
+                    "ACTIVE_PAYLOAD_INVALID",
+                    "Action payload is not bounded JSON data",
+                    status=422,
+                ) from exc
+            if size > policy.max_payload_size:
+                raise _error(
+                    "ACTIVE_PAYLOAD_LIMIT_EXCEEDED",
+                    "Action payload exceeds execution_policy.max_payload_size",
+                    status=422,
+                    context={"payload_bytes": size, "max_payload_size": policy.max_payload_size},
+                )
+
+    @staticmethod
+    def _validate_script_size(record: ActiveValidation) -> None:
+        size = len(record.script_artifact.source.encode("utf-8"))
+        if size > record.execution_policy.max_script_size:
+            raise _error(
+                "ACTIVE_SCRIPT_SIZE_EXCEEDED",
+                "Registered Script exceeds execution_policy.max_script_size",
+                status=422,
+                context={"script_bytes": size, "max_script_size": record.execution_policy.max_script_size},
+            )
+
+    def _candidate_binding(self, record: ActiveValidation) -> None:
+        context, candidate, plan = self.intents.load_candidate_plan(
+            record.analysis_task_id,
+            record.candidate_id,
+            record.validation_plan_id,
+        )
+        if (
+            plan is None
+            or plan.status != IntentValidationPlanStatus.READY
+            or candidate.package_name != record.target_package
+            or context.definition.session_id != record.session_id
+            or context.definition.target != record.target
+            or context.analysis.target != record.target
+            or context.analysis.session_id != record.session_id
+        ):
+            raise _error(
+                "ACTIVE_PLAN_BINDING_MISMATCH",
+                "Candidate or Validation Plan is not READY and bound to the Active Validation Target",
+            )
+
+    def _require_authorization(self, record: ActiveValidation) -> ActiveAuthorization:
+        authorization = record.authorization
+        if authorization is None:
+            raise _error(
+                "ACTIVE_AUTHORIZATION_REQUIRED",
+                "Active Validation cannot execute without an explicit authorization record",
+                status=403,
+            )
+        if authorization.level == AuthorizationLevel.DESTRUCTIVE_ACTION:
+            raise _error(
+                "ACTIVE_DESTRUCTIVE_FORBIDDEN",
+                "Destructive actions are permanently outside the Phase 3D-1 executor",
+                status=403,
+            )
+        if authorization.level != AuthorizationLevel.ACTIVE_VALIDATION:
+            raise _error(
+                "ACTIVE_AUTHORIZATION_LEVEL_INSUFFICIENT",
+                "RUNTIME_PROBE requires ACTIVE_VALIDATION authorization",
+                status=403,
+            )
+        if authorization.confirmation != "EXPLICIT_HUMAN_APPROVAL" or not authorization.approval_reference.strip():
+            raise _error(
+                "ACTIVE_AUTHORIZATION_CONFIRMATION_INVALID",
+                "Authorization does not contain an explicit, bounded human approval record",
+                status=403,
+            )
+        expected = (
+            authorization.validation_id == record.validation_id,
+            authorization.target_package == record.target_package,
+            authorization.target_process == record.target_process,
+            authorization.device_id == record.device_id,
+            authorization.session_id == record.session_id,
+            authorization.process_identity == record.target.process_identity,
+            authorization.candidate_id == record.candidate_id,
+            authorization.validation_plan_id == record.validation_plan_id,
+        )
+        if not all(expected):
+            raise _error(
+                "ACTIVE_AUTHORIZATION_BINDING_MISMATCH",
+                "Authorization is bound to a different Target, Session, Candidate, or Validation Plan",
+                status=403,
+            )
+        if set(authorization.allowed_capabilities) != set(record.allowed_capabilities):
+            raise _error(
+                "ACTIVE_CAPABILITY_NOT_AUTHORIZED",
+                "Authorization Capabilities differ from the Validation execution policy",
+                status=403,
+            )
+        if authorization.expires_at.tzinfo is None or authorization.expires_at.utcoffset() is None:
+            raise _error(
+                "ACTIVE_AUTHORIZATION_EXPIRY_INVALID",
+                "Authorization expiry must include an explicit timezone",
+                status=422,
+            )
+        now = utc_now()
+        remaining = (authorization.expires_at - now).total_seconds()
+        if record.status == ActiveValidationStatus.EXPIRED or remaining <= 0:
+            record.status = ActiveValidationStatus.EXPIRED
+            record.failure_reason = "Active Validation authorization expired"
+            record.finished_at = record.finished_at or now
+            record.updated_at = now
+            self.store.save(record)
+            raise _error(
+                "ACTIVE_AUTHORIZATION_EXPIRED",
+                "Active Validation authorization has expired",
+                status=403,
+                context={"validation_id": record.validation_id},
+            )
+        if remaining <= 0.1:
+            raise _error(
+                "ACTIVE_AUTHORIZATION_WINDOW_TOO_SHORT",
+                "The remaining authorization window is too short for a governed Runtime Task",
+                status=403,
+            )
+        return authorization
+
+    @staticmethod
+    def _probe_source(record_id: str, task_id: str, session_id: str, action: ActiveValidationAction) -> str:
+        probe = {
+            "type": "active_validation_probe",
+            "validation_id": record_id,
+            "task_id": task_id,
+            "session_id": session_id,
+            "action": action.action.value,
+            "parameters": action.payload,
+            "active_dispatch": False,
+            "app_state_mutation": False,
+        }
+        complete = {"type": "runtime_task_complete", "validation_id": record_id}
+        return (
+            "'use strict';\n"
+            f"send({json.dumps(probe, separators=(',', ':'))});\n"
+            f"send({json.dumps(complete, separators=(',', ':'))});"
+        )
+
+    def prepare(self, request: ActiveValidationPrepareRequest) -> ActiveValidationResponse:
+        context, candidate, plan = self.intents.load_candidate_plan(
+            request.analysis_task_id,
+            request.candidate_id,
+            request.validation_plan_id,
+        )
+        target = context.definition.target
+        if (
+            plan is None
+            or plan.status != IntentValidationPlanStatus.READY
+            or candidate.package_name != target.package_name
+        ):
+            raise _error(
+                "ACTIVE_PLAN_BINDING_MISMATCH",
+                "Active Validation requires a READY Plan and Candidate bound to the persisted analysis Target",
+            )
+        if not target.process_identity:
+            raise _error(
+                "ACTIVE_TARGET_IDENTITY_UNAVAILABLE",
+                "Active Validation requires a persisted start-time process identity",
+            )
+        self._validate_policy_values(
+            request.execution_policy,
+            request.requested_actions,
+            request.validation_type,
+            list(request.execution_policy.allowed_capabilities),
+        )
+        validation_id = f"VAL_{uuid.uuid4().hex}"
+        task_id = _runtime_task_id(validation_id)
+        source = self._probe_source(
+            validation_id,
+            task_id,
+            context.definition.session_id,
+            request.requested_actions[0],
+        ).strip()
+        script_hash = compute_script_hash(source)
+        artifact_id, script_id = _artifact_ids(validation_id, script_hash)
+        artifact = ActiveScriptArtifact(
+            artifact_id=artifact_id,
+            script_id=script_id,
+            validation_id=validation_id,
+            candidate_id=request.candidate_id,
+            validation_plan_id=request.validation_plan_id,
+            session_id=context.definition.session_id,
+            target=target,
+            capabilities=[ActiveCapability.RUNTIME_PROBE],
+            source=source,
+            script_hash=script_hash,
+            purpose="Emit one governed runtime probe without Intent dispatch or app state mutation",
+            expected_observations=["active_validation_probe"],
+            metadata={
+                "active_validation_id": validation_id,
+                "analysis_task_id": request.analysis_task_id,
+                "candidate_id": request.candidate_id,
+                "validation_plan_id": request.validation_plan_id,
+                "active_dispatch": False,
+            },
+        )
+        record = ActiveValidation(
+            validation_id=validation_id,
+            analysis_task_id=request.analysis_task_id,
+            candidate_id=request.candidate_id,
+            validation_plan_id=request.validation_plan_id,
+            target_package=target.package_name,
+            target_process=target.process_name,
+            device_id=target.device_serial,
+            session_id=context.definition.session_id,
+            target=target,
+            validation_type=request.validation_type,
+            execution_policy=request.execution_policy,
+            requested_actions=request.requested_actions,
+            allowed_capabilities=list(request.execution_policy.allowed_capabilities),
+            script_artifact=artifact,
+            runtime_task_id=task_id,
+        )
+        self._validate_script_size(record)
+        self.store.add(record)
+        return self._response(record, None)
+
+    def authorize(
+        self,
+        validation_id: str,
+        request: ActiveAuthorizationRequest,
+    ) -> ActiveValidationResponse:
+        record = self.store.get(validation_id)
+        if record.status != ActiveValidationStatus.PENDING_AUTHORIZATION:
+            raise _error(
+                "ACTIVE_AUTHORIZATION_STATE_INVALID",
+                "Only a PENDING_AUTHORIZATION Validation can accept its single authorization record",
+            )
+        if request.level == AuthorizationLevel.DESTRUCTIVE_ACTION:
+            record.status = ActiveValidationStatus.REJECTED
+            record.failure_reason = "Destructive actions are forbidden"
+            self.store.save(record)
+            raise _error(
+                "ACTIVE_DESTRUCTIVE_FORBIDDEN",
+                "Destructive actions are permanently outside Phase 3D-1",
+                status=403,
+            )
+        if request.level != AuthorizationLevel.ACTIVE_VALIDATION:
+            record.status = ActiveValidationStatus.REJECTED
+            record.failure_reason = "RUNTIME_PROBE requires ACTIVE_VALIDATION authorization"
+            self.store.save(record)
+            raise _error(
+                "ACTIVE_AUTHORIZATION_LEVEL_INSUFFICIENT",
+                "READ_ONLY or PASSIVE_OBSERVATION cannot authorize RUNTIME_PROBE",
+                status=403,
+            )
+        if set(request.allowed_capabilities) != set(record.allowed_capabilities):
+            raise _error(
+                "ACTIVE_CAPABILITY_NOT_AUTHORIZED",
+                "Authorization must exactly match the Validation Capability set",
+                status=403,
+            )
+        now = utc_now()
+        remaining = (request.expires_at - now).total_seconds()
+        if remaining <= 0:
+            record.status = ActiveValidationStatus.EXPIRED
+            record.failure_reason = "Authorization expired before it was recorded"
+            record.finished_at = now
+            self.store.save(record)
+            raise _error("ACTIVE_AUTHORIZATION_EXPIRED", "Authorization expiry must be in the future", status=403)
+        if remaining <= 0.1:
+            raise _error(
+                "ACTIVE_AUTHORIZATION_WINDOW_TOO_SHORT",
+                "Authorization must leave more than 0.1 seconds for governed execution",
+                status=403,
+            )
+        authorization = ActiveAuthorization(
+            authorization_id=f"AUT_{uuid.uuid4().hex}",
+            validation_id=record.validation_id,
+            level=request.level,
+            target_package=record.target_package,
+            target_process=record.target_process,
+            device_id=record.device_id,
+            session_id=record.session_id,
+            process_identity=record.target.process_identity,
+            candidate_id=record.candidate_id,
+            validation_plan_id=record.validation_plan_id,
+            allowed_capabilities=list(request.allowed_capabilities),
+            expires_at=request.expires_at,
+            approval_reference=request.approval_reference,
+            confirmation=request.confirmation,
+        )
+        record.authorization = authorization
+        record.execution_timeout = min(record.execution_policy.max_execution_time, remaining)
+        record.status = ActiveValidationStatus.AUTHORIZED
+        record.failure_reason = None
+        record.updated_at = now
+        self.store.save(record)
+        return self._response(record, None)
+
+    def _build_task(self, record: ActiveValidation) -> RuntimeTask:
+        artifact = record.script_artifact
+        if artifact.status != ScriptArtifactStatus.REGISTERED:
+            raise _error("ACTIVE_SCRIPT_NOT_REGISTERED", "The Active Validation Script Artifact is not registered")
+        if compute_script_hash(artifact.source) != artifact.script_hash:
+            raise _error("ACTIVE_SCRIPT_HASH_MISMATCH", "Registered Script source does not match its Script Hash")
+        if (
+            artifact.validation_id != record.validation_id
+            or artifact.candidate_id != record.candidate_id
+            or artifact.validation_plan_id != record.validation_plan_id
+            or artifact.session_id != record.session_id
+            or artifact.target != record.target
+            or set(artifact.capabilities) != set(record.allowed_capabilities)
+        ):
+            raise _error("ACTIVE_SCRIPT_BINDING_MISMATCH", "Script Artifact is bound to another Validation or Target")
+        if artifact.execution_id != record.execution_id:
+            raise _error(
+                "ACTIVE_EXECUTION_BINDING_MISMATCH",
+                "Script Artifact Execution ID differs from the Active Validation binding",
+            )
+        self._validate_policy_values(
+            record.execution_policy,
+            record.requested_actions,
+            record.validation_type,
+            record.allowed_capabilities,
+        )
+        self._validate_script_size(record)
+        if record.execution_timeout is None:
+            raise _error("ACTIVE_AUTHORIZATION_REQUIRED", "Execution timeout requires valid authorization", status=403)
+        metadata = {
+            "active_validation_id": record.validation_id,
+            "analysis_task_id": record.analysis_task_id,
+            "candidate_id": record.candidate_id,
+            "validation_plan_id": record.validation_plan_id,
+            "script_artifact_id": artifact.artifact_id,
+            "script_hash": artifact.script_hash,
+            "capability": ActiveCapability.RUNTIME_PROBE.value,
+        }
+        parameters = FridaScriptInput(
+            script_id=artifact.script_id,
+            script_version=1,
+            source=artifact.source,
+            purpose=artifact.purpose,
+            capabilities=[ScriptCapability(item.value) for item in artifact.capabilities],
+            expected_observations=list(artifact.expected_observations),
+            metadata=metadata,
+        )
+        return RuntimeTask(
+            task_id=record.runtime_task_id,
+            task_type=TaskType.FRIDA_SCRIPT_EXECUTE,
+            session_id=record.session_id,
+            target=record.target,
+            parameters=parameters.model_dump(mode="json"),
+            timeout=record.execution_timeout,
+            metadata=metadata,
+        )
+
+    def validate_execution_task(
+        self,
+        task: RuntimeTask,
+        parameters: FridaScriptInput,
+        session: RuntimeSession,
+    ) -> None:
+        """Second authorization check inside TaskValidator immediately before execution."""
+        validation_id = task.metadata.get("active_validation_id")
+        if not isinstance(validation_id, str):
+            raise _error("ACTIVE_VALIDATION_ID_INVALID", "The Active Validation Task marker is invalid", status=422)
+        record = self.store.get(validation_id)
+        authorization = self._require_authorization(record)
+        remaining = (authorization.expires_at - utc_now()).total_seconds()
+        if task.timeout > remaining:
+            raise _error(
+                "ACTIVE_AUTHORIZATION_WINDOW_TOO_SHORT",
+                "The remaining authorization window cannot cover the complete Runtime Task timeout",
+                status=403,
+                context={"task_timeout": task.timeout, "remaining_seconds": max(0.0, remaining)},
+            )
+        if record.status not in {
+            ActiveValidationStatus.AUTHORIZED,
+            ActiveValidationStatus.READY,
+            ActiveValidationStatus.RUNNING,
+        }:
+            raise _error("ACTIVE_VALIDATION_STATE_INVALID", "The Active Validation state does not permit execution")
+        self._candidate_binding(record)
+        expected_session = (
+            session.session_id == record.session_id,
+            session.device_serial == record.device_id,
+            session.package_name == record.target_package,
+            session.process_name == record.target_process,
+            session.pid == record.target.pid,
+            session.process_identity == record.target.process_identity,
+        )
+        if not all(expected_session) or task.target != record.target:
+            raise _error(
+                "ACTIVE_TARGET_MISMATCH",
+                "Fresh Session or process identity differs from the authorized Active Validation Target",
+            )
+        expected = self._build_task(record)
+        if _semantic_task(task) != _semantic_task(expected) or parameters != FridaScriptInput.model_validate(expected.parameters):
+            raise _error(
+                "ACTIVE_TASK_BINDING_MISMATCH",
+                "Runtime Task parameters, Script, or policy differ from the registered Validation Artifact",
+            )
+
+    def _task_or_none(self, task_id: str) -> TaskResult | None:
+        try:
+            return self.tasks.get_task(task_id)
+        except RuntimeEngineError as exc:
+            if exc.error_code == "TASK_NOT_FOUND":
+                return None
+            raise
+
+    def _definition_or_none(self, task_id: str) -> RuntimeTask | None:
+        try:
+            return self.tasks.get_task_definition(task_id)
+        except RuntimeEngineError as exc:
+            if exc.error_code == "TASK_NOT_FOUND":
+                return None
+            raise
+
+    def submit(self, validation_id: str) -> ActiveValidationResponse:
+        record = self.store.get(validation_id)
+        self._require_authorization(record)
+        self._candidate_binding(record)
+        task = self._build_task(record)
+        existing_definition = self._definition_or_none(task.task_id)
+        if existing_definition is not None:
+            if _semantic_task(existing_definition) != _semantic_task(task):
+                raise _error(
+                    "TASK_ID_PAYLOAD_MISMATCH",
+                    "The deterministic Active Validation Task ID belongs to different content",
+                )
+            return self._refresh(record, self._task_or_none(task.task_id))
+        if record.status not in {ActiveValidationStatus.AUTHORIZED, ActiveValidationStatus.READY}:
+            raise _error("ACTIVE_VALIDATION_STATE_INVALID", "The Validation cannot create a new execution in its current state")
+        # Fresh preflight; the TaskManager worker repeats this same validation.
+        self.tasks.validator.validate(task)
+        record.status = ActiveValidationStatus.READY
+        record.updated_at = utc_now()
+        self.store.save(record)
+        result, _created = self.tasks.submit_task_idempotent(task)
+        if record.execution_id and record.execution_id != result.script_execution_id:
+            raise _error("ACTIVE_EXECUTION_ID_MISMATCH", "The Runtime Task returned a different Execution ID")
+        record.execution_id = result.script_execution_id
+        record.script_artifact.execution_id = result.script_execution_id
+        record.started_at = result.started_at
+        record.status = ActiveValidationStatus.RUNNING
+        record.operation_may_still_be_running = result.operation_may_still_be_running
+        record.updated_at = utc_now()
+        self.store.save(record)
+        return self._refresh(record, result)
+
+    def _base_refs(self, record: ActiveValidation) -> list[str]:
+        refs = [
+            f"task://{record.analysis_task_id}/result",
+            f"validation://{record.validation_id}/plan",
+            f"validation://{record.validation_id}/script/{record.script_artifact.script_hash}",
+        ]
+        if record.authorization:
+            refs.append(f"validation://{record.validation_id}/authorization/{record.authorization.authorization_id}")
+        return refs
+
+    def _evaluate(self, record: ActiveValidation, result: TaskResult | None) -> ActiveExecutionResult:
+        refs = self._base_refs(record)
+        observation_refs: list[str] = []
+        limitations: list[str] = []
+        if result is None:
+            return ActiveExecutionResult(
+                validation_id=record.validation_id,
+                task_id=record.runtime_task_id,
+                execution_id=record.execution_id,
+                script_hash=record.script_artifact.script_hash,
+                target_package=record.target_package,
+                device_id=record.device_id,
+                session_id=record.session_id,
+                started_at=record.started_at,
+                finished_at=record.finished_at,
+                execution_status=record.status,
+                evidence_chain_status=EvidenceChainStatus.INSUFFICIENT_EVIDENCE,
+                evidence_refs=refs,
+                observation_refs=[],
+                failure_reason=record.failure_reason,
+                limitations=limitations,
+                operation_may_still_be_running=record.operation_may_still_be_running,
+            )
+        execution_id = result.script_execution_id
+        task_status = result.status
+        script_status: ScriptExecutionStatus | None = None
+        raw_script_status = result.result.get("script_status") or result.result.get("status")
+        try:
+            script_status = ScriptExecutionStatus(raw_script_status) if raw_script_status else None
+        except ValueError:
+            limitations.append("Runtime Task returned an unknown Script status")
+        evidence_valid = True
+        task_identity_valid = (
+            result.task_id == record.runtime_task_id
+            and result.task_type == TaskType.FRIDA_SCRIPT_EXECUTE
+        )
+        evidence_valid = evidence_valid and task_identity_valid
+        if not task_identity_valid:
+            limitations.append("Runtime Task identity differs from the Active Validation binding")
+        if record.execution_id and record.execution_id != execution_id:
+            evidence_valid = False
+            limitations.append("Runtime Task Execution ID differs from the Active Validation binding")
+        if record.script_artifact.execution_id and record.script_artifact.execution_id != execution_id:
+            evidence_valid = False
+            limitations.append("Script Artifact Execution ID differs from the Active Validation binding")
+        if not execution_id:
+            evidence_valid = False
+            limitations.append("Runtime Task has no Script Execution ID")
+        canonical_task_ref = f"task://{record.runtime_task_id}/result"
+        if task_identity_valid and canonical_task_ref in result.evidence_refs:
+            refs.append(canonical_task_ref)
+        else:
+            evidence_valid = False
+            limitations.append("Canonical Runtime Task Evidence is missing")
+        script_identity_valid = False
+        evidence = None
+        if execution_id:
+            try:
+                evidence = self.tasks.get_script_evidence(execution_id)
+            except RuntimeEngineError:
+                evidence_valid = False
+                limitations.append("Governed Script Evidence is unavailable")
+            else:
+                script_status = evidence.execution_status
+                script_identity_valid = (
+                    evidence.execution_id == execution_id
+                    and evidence.task_id == record.runtime_task_id
+                    and evidence.session_id == record.session_id
+                    and evidence.device_serial == record.device_id
+                    and evidence.package_name == record.target_package
+                    and evidence.process_name == record.target_process
+                    and evidence.pid == record.target.pid
+                    and evidence.process_identity == record.target.process_identity
+                    and evidence.script_hash == record.script_artifact.script_hash
+                    and evidence.validation_result.accepted
+                )
+                if not script_identity_valid:
+                    evidence_valid = False
+                    limitations.append("Script Evidence identity or Script Hash does not match the Validation")
+        script_ref = f"script://{execution_id}/evidence" if execution_id else None
+        if script_identity_valid and script_ref in result.evidence_refs:
+            refs.append(script_ref)
+        elif task_status == TaskStatus.SUCCEEDED:
+            evidence_valid = False
+            limitations.append("Canonical Script Evidence ref is missing or belongs to another execution")
+        matching_observations = 0
+        if evidence is not None and script_identity_valid:
+            canonical_observation_refs = set(evidence.observation_refs)
+            for observation in result.observations:
+                value = observation.data.get("payload", observation.data)
+                if not isinstance(value, dict) or value.get("type") != "active_validation_probe":
+                    continue
+                try:
+                    probe = ActiveValidationProbeObservation.model_validate(value)
+                except Exception:
+                    evidence_valid = False
+                    limitations.append("An Active Validation probe Observation failed strict validation")
+                    continue
+                message_ref = observation.evidence_ref
+                valid_observation = (
+                    probe.validation_id == record.validation_id
+                    and probe.task_id == record.runtime_task_id
+                    and probe.session_id == record.session_id
+                    and probe.action == ActiveCapability.RUNTIME_PROBE
+                    and probe.parameters == record.requested_actions[0].payload
+                    and observation.target == record.target
+                    and observation.source == f"frida://{execution_id}"
+                    and _message_execution(message_ref) == execution_id
+                    and message_ref in canonical_observation_refs
+                )
+                if not valid_observation:
+                    evidence_valid = False
+                    limitations.append("An Active Validation Observation has incomplete Task/Execution Evidence provenance")
+                    continue
+                matching_observations += 1
+                if message_ref and message_ref not in observation_refs:
+                    observation_refs.append(message_ref)
+                    refs.append(message_ref)
+        if task_status == TaskStatus.SUCCEEDED and matching_observations != 1:
+            evidence_valid = False
+            limitations.append("Exactly one bound Active Validation probe Observation is required")
+        if task_status == TaskStatus.SUCCEEDED and script_status != ScriptExecutionStatus.SCRIPT_COMPLETED:
+            evidence_valid = False
+            limitations.append("The governed Script did not complete")
+        if task_status == TaskStatus.SUCCEEDED:
+            status = ActiveValidationStatus.COMPLETED if evidence_valid else ActiveValidationStatus.FAILED
+            evidence_status = EvidenceChainStatus.COMPLETE if evidence_valid else EvidenceChainStatus.INSUFFICIENT_EVIDENCE
+            failure_reason = None if evidence_valid else "Active Validation Evidence chain is incomplete"
+        elif task_status == TaskStatus.CANCELLED:
+            status = ActiveValidationStatus.CANCELLED
+            evidence_status = (
+                EvidenceChainStatus.NEEDS_REVIEW
+                if observation_refs or script_identity_valid
+                else EvidenceChainStatus.INSUFFICIENT_EVIDENCE
+            )
+            failure_reason = "Active Validation was cancelled; partial Evidence is not a successful validation"
+        elif task_status in {TaskStatus.FAILED, TaskStatus.TIMED_OUT, TaskStatus.STOP_UNCONFIRMED}:
+            status = ActiveValidationStatus.FAILED
+            evidence_status = (
+                EvidenceChainStatus.NEEDS_REVIEW
+                if observation_refs or script_identity_valid
+                else EvidenceChainStatus.INSUFFICIENT_EVIDENCE
+            )
+            failure_reason = result.errors[-1].error_message if result.errors else f"Runtime Task ended in {task_status.value}"
+        elif task_status in {TaskStatus.PENDING, TaskStatus.VALIDATING}:
+            status = ActiveValidationStatus.READY
+            evidence_status = EvidenceChainStatus.INSUFFICIENT_EVIDENCE
+            failure_reason = None
+        else:
+            status = ActiveValidationStatus.RUNNING
+            evidence_status = EvidenceChainStatus.INSUFFICIENT_EVIDENCE
+            failure_reason = None
+        if record.cancellation_requested and status == ActiveValidationStatus.RUNNING:
+            limitations.append("Cancellation was requested; final Runtime Task state is still pending")
+        return ActiveExecutionResult(
+            validation_id=record.validation_id,
+            task_id=result.task_id,
+            execution_id=execution_id,
+            script_hash=record.script_artifact.script_hash,
+            target_package=record.target_package,
+            device_id=record.device_id,
+            session_id=record.session_id,
+            started_at=result.started_at,
+            finished_at=result.completed_at,
+            execution_status=status,
+            task_status=task_status,
+            script_status=script_status,
+            evidence_chain_status=evidence_status,
+            evidence_refs=list(dict.fromkeys(refs)),
+            observation_refs=observation_refs,
+            failure_reason=failure_reason,
+            limitations=list(dict.fromkeys(limitations)),
+            operation_may_still_be_running=result.operation_may_still_be_running,
+        )
+
+    def _response(self, record: ActiveValidation, result: TaskResult | None) -> ActiveValidationResponse:
+        execution = self._evaluate(record, result)
+        return ActiveValidationResponse(validation=record, execution=execution, runtime_result=result)
+
+    def _refresh(self, record: ActiveValidation, result: TaskResult | None) -> ActiveValidationResponse:
+        if result is None:
+            if (
+                record.status in {ActiveValidationStatus.PENDING_AUTHORIZATION, ActiveValidationStatus.AUTHORIZED}
+                and record.authorization
+                and record.authorization.expires_at <= utc_now()
+            ):
+                record.status = ActiveValidationStatus.EXPIRED
+                record.failure_reason = "Active Validation authorization expired before execution"
+                record.finished_at = record.finished_at or utc_now()
+            elif record.status in {ActiveValidationStatus.READY, ActiveValidationStatus.RUNNING, ActiveValidationStatus.COMPLETED}:
+                record.status = ActiveValidationStatus.FAILED
+                record.failure_reason = "The bound Runtime Task is unavailable; execution cannot be claimed"
+        execution = self._evaluate(record, result)
+        record.status = execution.execution_status
+        record.execution_id = record.execution_id or execution.execution_id
+        if execution.execution_id and record.script_artifact.execution_id is None:
+            record.script_artifact.execution_id = execution.execution_id
+        record.started_at = execution.started_at
+        record.finished_at = execution.finished_at
+        record.evidence_refs = execution.evidence_refs
+        record.observation_refs = execution.observation_refs
+        record.failure_reason = execution.failure_reason
+        record.limitations = execution.limitations
+        record.operation_may_still_be_running = execution.operation_may_still_be_running
+        record.updated_at = utc_now()
+        self.store.save(record)
+        return ActiveValidationResponse(validation=record, execution=execution, runtime_result=result)
+
+    def get_status(self, validation_id: str) -> ActiveValidationResponse:
+        record = self.store.get(validation_id)
+        return self._refresh(record, self._task_or_none(record.runtime_task_id))
+
+    def cancel(self, validation_id: str) -> ActiveValidationResponse:
+        record = self.store.get(validation_id)
+        result = self._task_or_none(record.runtime_task_id)
+        if result is not None and result.status not in _TERMINAL_TASKS:
+            result = self.tasks.cancel_task(result.task_id)
+            record.cancellation_requested = True
+            record.updated_at = utc_now()
+            self.store.save(record)
+        elif result is None and record.status not in {
+            ActiveValidationStatus.COMPLETED,
+            ActiveValidationStatus.FAILED,
+            ActiveValidationStatus.CANCELLED,
+            ActiveValidationStatus.REJECTED,
+            ActiveValidationStatus.EXPIRED,
+        }:
+            record.status = ActiveValidationStatus.CANCELLED
+            record.cancellation_requested = True
+            record.finished_at = utc_now()
+            record.failure_reason = "Active Validation was cancelled before Runtime Task submission"
+            record.updated_at = utc_now()
+            self.store.save(record)
+        return self._refresh(record, result)

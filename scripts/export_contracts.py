@@ -7,6 +7,16 @@ import copy
 import json
 from pathlib import Path
 
+from android_runtime.active.models import (
+    ActiveAuthorization,
+    ActiveAuthorizationRequest,
+    ActiveExecutionPolicy,
+    ActiveExecutionResult,
+    ActiveScriptArtifact,
+    ActiveValidation,
+    ActiveValidationPrepareRequest,
+    ActiveValidationResponse,
+)
 from android_runtime.intents.candidate_models import (
     IntentCandidateAnalysisResult,
     IntentRiskAssessment,
@@ -74,6 +84,14 @@ def main() -> None:
         "webview_test_input.schema.json": WebViewTestInput.model_json_schema(),
         "webview_finding.schema.json": WebViewFinding.model_json_schema(),
         "webview_test_report.schema.json": WebViewTestReport.model_json_schema(),
+        "active_validation.schema.json": ActiveValidation.model_json_schema(),
+        "active_validation_prepare.schema.json": ActiveValidationPrepareRequest.model_json_schema(),
+        "active_validation_authorization_request.schema.json": ActiveAuthorizationRequest.model_json_schema(),
+        "active_authorization.schema.json": ActiveAuthorization.model_json_schema(),
+        "active_execution_policy.schema.json": ActiveExecutionPolicy.model_json_schema(),
+        "active_script_artifact.schema.json": ActiveScriptArtifact.model_json_schema(),
+        "active_validation_result.schema.json": ActiveExecutionResult.model_json_schema(),
+        "active_validation_response.schema.json": ActiveValidationResponse.model_json_schema(),
     }
     for filename, model_schema in documents.items():
         schema = {
