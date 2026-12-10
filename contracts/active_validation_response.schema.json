@@ -1,0 +1,1115 @@
+{
+  "$defs": {
+    "ActiveAuthorization": {
+      "additionalProperties": false,
+      "properties": {
+        "allowed_capabilities": {
+          "items": {
+            "$ref": "#/$defs/ActiveCapability"
+          },
+          "maxItems": 4,
+          "minItems": 1,
+          "title": "Allowed Capabilities",
+          "type": "array"
+        },
+        "approval_reference": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Approval Reference",
+          "type": "string"
+        },
+        "authorization_id": {
+          "pattern": "^AUT_[a-f0-9]{32}$",
+          "title": "Authorization Id",
+          "type": "string"
+        },
+        "candidate_id": {
+          "pattern": "^CAND_[a-f0-9]{24}$",
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "confirmation": {
+          "const": "EXPLICIT_HUMAN_APPROVAL",
+          "title": "Confirmation",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "device_id": {
+          "title": "Device Id",
+          "type": "string"
+        },
+        "expires_at": {
+          "format": "date-time",
+          "title": "Expires At",
+          "type": "string"
+        },
+        "level": {
+          "$ref": "#/$defs/AuthorizationLevel"
+        },
+        "process_identity": {
+          "title": "Process Identity",
+          "type": "string"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "target_package": {
+          "title": "Target Package",
+          "type": "string"
+        },
+        "target_process": {
+          "title": "Target Process",
+          "type": "string"
+        },
+        "validation_id": {
+          "pattern": "^VAL_[a-f0-9]{32}$",
+          "title": "Validation Id",
+          "type": "string"
+        },
+        "validation_plan_id": {
+          "pattern": "^IVP_[a-f0-9]{24}$",
+          "title": "Validation Plan Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "authorization_id",
+        "validation_id",
+        "level",
+        "target_package",
+        "target_process",
+        "device_id",
+        "session_id",
+        "process_identity",
+        "candidate_id",
+        "validation_plan_id",
+        "allowed_capabilities",
+        "expires_at",
+        "approval_reference",
+        "confirmation"
+      ],
+      "title": "ActiveAuthorization",
+      "type": "object"
+    },
+    "ActiveCapability": {
+      "description": "Capabilities registered by the Phase 3D-1 executor, not free-form labels.",
+      "enum": [
+        "RUNTIME_PROBE"
+      ],
+      "title": "ActiveCapability",
+      "type": "string"
+    },
+    "ActiveExecutionPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "allowed_capabilities": {
+          "items": {
+            "$ref": "#/$defs/ActiveCapability"
+          },
+          "maxItems": 4,
+          "minItems": 1,
+          "title": "Allowed Capabilities",
+          "type": "array"
+        },
+        "file_access": {
+          "default": false,
+          "title": "File Access",
+          "type": "boolean"
+        },
+        "max_actions": {
+          "default": 1,
+          "maximum": 8,
+          "minimum": 0,
+          "title": "Max Actions",
+          "type": "integer"
+        },
+        "max_execution_time": {
+          "default": 5.0,
+          "exclusiveMinimum": 0.1,
+          "maximum": 30.0,
+          "title": "Max Execution Time",
+          "type": "number"
+        },
+        "max_payload_size": {
+          "default": 1024,
+          "maximum": 16384,
+          "minimum": 1,
+          "title": "Max Payload Size",
+          "type": "integer"
+        },
+        "max_retries": {
+          "default": 0,
+          "maximum": 3,
+          "minimum": 0,
+          "title": "Max Retries",
+          "type": "integer"
+        },
+        "max_script_size": {
+          "default": 4096,
+          "maximum": 131072,
+          "minimum": 1,
+          "title": "Max Script Size",
+          "type": "integer"
+        },
+        "network_access": {
+          "default": false,
+          "title": "Network Access",
+          "type": "boolean"
+        },
+        "process_access": {
+          "default": true,
+          "title": "Process Access",
+          "type": "boolean"
+        },
+        "requires_user_approval": {
+          "default": true,
+          "title": "Requires User Approval",
+          "type": "boolean"
+        }
+      },
+      "title": "ActiveExecutionPolicy",
+      "type": "object"
+    },
+    "ActiveExecutionResult": {
+      "additionalProperties": false,
+      "properties": {
+        "business_outcome_verified": {
+          "const": false,
+          "default": false,
+          "title": "Business Outcome Verified",
+          "type": "boolean"
+        },
+        "device_id": {
+          "title": "Device Id",
+          "type": "string"
+        },
+        "evidence_chain_status": {
+          "$ref": "#/$defs/EvidenceChainStatus"
+        },
+        "evidence_refs": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "execution_id": {
+          "anyOf": [
+            {
+              "pattern": "^EXE_[a-f0-9]{32}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Execution Id"
+        },
+        "execution_status": {
+          "$ref": "#/$defs/ActiveValidationStatus"
+        },
+        "failure_reason": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Failure Reason"
+        },
+        "finished_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Finished At"
+        },
+        "limitations": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Limitations",
+          "type": "array"
+        },
+        "observation_refs": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Observation Refs",
+          "type": "array"
+        },
+        "operation_may_still_be_running": {
+          "default": false,
+          "title": "Operation May Still Be Running",
+          "type": "boolean"
+        },
+        "script_hash": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Script Hash"
+        },
+        "script_status": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScriptExecutionStatus"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "security_outcome": {
+          "const": "NOT_EVALUATED",
+          "default": "NOT_EVALUATED",
+          "title": "Security Outcome",
+          "type": "string"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Started At"
+        },
+        "target_package": {
+          "title": "Target Package",
+          "type": "string"
+        },
+        "task_id": {
+          "anyOf": [
+            {
+              "pattern": "^TASK_[a-f0-9]{32}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Task Id"
+        },
+        "task_status": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TaskStatus"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "validation_id": {
+          "pattern": "^VAL_[a-f0-9]{32}$",
+          "title": "Validation Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "validation_id",
+        "target_package",
+        "device_id",
+        "session_id",
+        "execution_status",
+        "evidence_chain_status"
+      ],
+      "title": "ActiveExecutionResult",
+      "type": "object"
+    },
+    "ActiveScriptArtifact": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_id": {
+          "pattern": "^ASA_[a-f0-9]{32}$",
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "candidate_id": {
+          "pattern": "^CAND_[a-f0-9]{24}$",
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "capabilities": {
+          "items": {
+            "$ref": "#/$defs/ActiveCapability"
+          },
+          "maxItems": 4,
+          "minItems": 1,
+          "title": "Capabilities",
+          "type": "array"
+        },
+        "execution_id": {
+          "anyOf": [
+            {
+              "pattern": "^EXE_[a-f0-9]{32}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Execution Id"
+        },
+        "expected_observations": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 8,
+          "title": "Expected Observations",
+          "type": "array"
+        },
+        "metadata": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Metadata",
+          "type": "object"
+        },
+        "purpose": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Purpose",
+          "type": "string"
+        },
+        "registered_at": {
+          "format": "date-time",
+          "title": "Registered At",
+          "type": "string"
+        },
+        "script_hash": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Script Hash",
+          "type": "string"
+        },
+        "script_id": {
+          "pattern": "^SCR_[a-f0-9]{32}$",
+          "title": "Script Id",
+          "type": "string"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "source": {
+          "maxLength": 131072,
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/ScriptArtifactStatus",
+          "default": "REGISTERED"
+        },
+        "target": {
+          "$ref": "#/$defs/TaskTarget"
+        },
+        "validation_id": {
+          "pattern": "^VAL_[a-f0-9]{32}$",
+          "title": "Validation Id",
+          "type": "string"
+        },
+        "validation_plan_id": {
+          "pattern": "^IVP_[a-f0-9]{24}$",
+          "title": "Validation Plan Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "script_id",
+        "validation_id",
+        "candidate_id",
+        "validation_plan_id",
+        "session_id",
+        "target",
+        "capabilities",
+        "source",
+        "script_hash",
+        "purpose"
+      ],
+      "title": "ActiveScriptArtifact",
+      "type": "object"
+    },
+    "ActiveValidation": {
+      "additionalProperties": false,
+      "properties": {
+        "allowed_capabilities": {
+          "items": {
+            "$ref": "#/$defs/ActiveCapability"
+          },
+          "maxItems": 4,
+          "minItems": 1,
+          "title": "Allowed Capabilities",
+          "type": "array"
+        },
+        "analysis_task_id": {
+          "pattern": "^TASK_[a-f0-9]{32}$",
+          "title": "Analysis Task Id",
+          "type": "string"
+        },
+        "authorization": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActiveAuthorization"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "cancellation_requested": {
+          "default": false,
+          "title": "Cancellation Requested",
+          "type": "boolean"
+        },
+        "candidate_id": {
+          "pattern": "^CAND_[a-f0-9]{24}$",
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "device_id": {
+          "title": "Device Id",
+          "type": "string"
+        },
+        "evidence_refs": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "execution_id": {
+          "anyOf": [
+            {
+              "pattern": "^EXE_[a-f0-9]{32}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Execution Id"
+        },
+        "execution_policy": {
+          "$ref": "#/$defs/ActiveExecutionPolicy"
+        },
+        "execution_timeout": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.1,
+              "maximum": 30.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Execution Timeout"
+        },
+        "failure_reason": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Failure Reason"
+        },
+        "finished_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Finished At"
+        },
+        "limitations": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Limitations",
+          "type": "array"
+        },
+        "observation_refs": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Observation Refs",
+          "type": "array"
+        },
+        "operation_may_still_be_running": {
+          "default": false,
+          "title": "Operation May Still Be Running",
+          "type": "boolean"
+        },
+        "requested_actions": {
+          "items": {
+            "$ref": "#/$defs/ActiveValidationAction"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "title": "Requested Actions",
+          "type": "array"
+        },
+        "runtime_task_id": {
+          "pattern": "^TASK_[a-f0-9]{32}$",
+          "title": "Runtime Task Id",
+          "type": "string"
+        },
+        "script_artifact": {
+          "$ref": "#/$defs/ActiveScriptArtifact"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Started At"
+        },
+        "status": {
+          "$ref": "#/$defs/ActiveValidationStatus",
+          "default": "PENDING_AUTHORIZATION"
+        },
+        "target": {
+          "$ref": "#/$defs/TaskTarget"
+        },
+        "target_package": {
+          "title": "Target Package",
+          "type": "string"
+        },
+        "target_process": {
+          "title": "Target Process",
+          "type": "string"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "validation_id": {
+          "pattern": "^VAL_[a-f0-9]{32}$",
+          "title": "Validation Id",
+          "type": "string"
+        },
+        "validation_plan_id": {
+          "pattern": "^IVP_[a-f0-9]{24}$",
+          "title": "Validation Plan Id",
+          "type": "string"
+        },
+        "validation_type": {
+          "$ref": "#/$defs/ActiveValidationType"
+        }
+      },
+      "required": [
+        "validation_id",
+        "analysis_task_id",
+        "candidate_id",
+        "validation_plan_id",
+        "target_package",
+        "target_process",
+        "device_id",
+        "session_id",
+        "target",
+        "validation_type",
+        "execution_policy",
+        "requested_actions",
+        "allowed_capabilities",
+        "script_artifact",
+        "runtime_task_id"
+      ],
+      "title": "ActiveValidation",
+      "type": "object"
+    },
+    "ActiveValidationAction": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/ActiveCapability"
+        },
+        "payload": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Payload",
+          "type": "object"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "title": "ActiveValidationAction",
+      "type": "object"
+    },
+    "ActiveValidationStatus": {
+      "enum": [
+        "PENDING_AUTHORIZATION",
+        "AUTHORIZED",
+        "REJECTED",
+        "READY",
+        "RUNNING",
+        "COMPLETED",
+        "FAILED",
+        "CANCELLED",
+        "EXPIRED"
+      ],
+      "title": "ActiveValidationStatus",
+      "type": "string"
+    },
+    "ActiveValidationType": {
+      "enum": [
+        "RUNTIME_PROBE"
+      ],
+      "title": "ActiveValidationType",
+      "type": "string"
+    },
+    "AuthorizationLevel": {
+      "enum": [
+        "READ_ONLY",
+        "PASSIVE_OBSERVATION",
+        "ACTIVE_VALIDATION",
+        "DESTRUCTIVE_ACTION"
+      ],
+      "title": "AuthorizationLevel",
+      "type": "string"
+    },
+    "ErrorDetail": {
+      "additionalProperties": false,
+      "properties": {
+        "context": {
+          "additionalProperties": true,
+          "title": "Context",
+          "type": "object"
+        },
+        "error_code": {
+          "title": "Error Code",
+          "type": "string"
+        },
+        "error_message": {
+          "maxLength": 1000,
+          "title": "Error Message",
+          "type": "string"
+        },
+        "retryable": {
+          "title": "Retryable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "error_code",
+        "error_message",
+        "retryable"
+      ],
+      "title": "ErrorDetail",
+      "type": "object"
+    },
+    "EvidenceChainStatus": {
+      "enum": [
+        "COMPLETE",
+        "INSUFFICIENT_EVIDENCE",
+        "NEEDS_REVIEW"
+      ],
+      "title": "EvidenceChainStatus",
+      "type": "string"
+    },
+    "ScriptArtifactStatus": {
+      "enum": [
+        "REGISTERED",
+        "REVOKED"
+      ],
+      "title": "ScriptArtifactStatus",
+      "type": "string"
+    },
+    "ScriptExecutionStatus": {
+      "enum": [
+        "SCRIPT_CREATED",
+        "SCRIPT_VALIDATING",
+        "SCRIPT_READY",
+        "SCRIPT_RUNNING",
+        "SCRIPT_STOP_REQUESTED",
+        "SCRIPT_STOPPED",
+        "SCRIPT_COMPLETED",
+        "SCRIPT_FAILED",
+        "SCRIPT_TIMED_OUT",
+        "SCRIPT_STOP_UNCONFIRMED"
+      ],
+      "title": "ScriptExecutionStatus",
+      "type": "string"
+    },
+    "TaskObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confidence"
+        },
+        "data": {
+          "additionalProperties": true,
+          "title": "Data",
+          "type": "object"
+        },
+        "evidence_ref": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence Ref"
+        },
+        "observation_id": {
+          "pattern": "^OBS_[a-f0-9]{32}$",
+          "title": "Observation Id",
+          "type": "string"
+        },
+        "observation_type": {
+          "pattern": "^[A-Z][A-Z0-9_]{1,80}$",
+          "title": "Observation Type",
+          "type": "string"
+        },
+        "source": {
+          "maxLength": 300,
+          "title": "Source",
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/$defs/TaskTarget"
+        },
+        "timestamp": {
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        }
+      },
+      "required": [
+        "observation_type",
+        "source",
+        "target",
+        "data"
+      ],
+      "title": "TaskObservation",
+      "type": "object"
+    },
+    "TaskResult": {
+      "additionalProperties": false,
+      "properties": {
+        "completed_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Completed At"
+        },
+        "duration_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duration Ms"
+        },
+        "errors": {
+          "items": {
+            "$ref": "#/$defs/ErrorDetail"
+          },
+          "title": "Errors",
+          "type": "array"
+        },
+        "evidence_refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "observations": {
+          "items": {
+            "$ref": "#/$defs/TaskObservation"
+          },
+          "maxItems": 128,
+          "title": "Observations",
+          "type": "array"
+        },
+        "operation_may_still_be_running": {
+          "default": false,
+          "title": "Operation May Still Be Running",
+          "type": "boolean"
+        },
+        "result": {
+          "additionalProperties": true,
+          "title": "Result",
+          "type": "object"
+        },
+        "script_execution_id": {
+          "anyOf": [
+            {
+              "pattern": "^EXE_[a-f0-9]{32}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Script Execution Id"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Started At"
+        },
+        "status": {
+          "$ref": "#/$defs/TaskStatus"
+        },
+        "task_id": {
+          "title": "Task Id",
+          "type": "string"
+        },
+        "task_type": {
+          "$ref": "#/$defs/TaskType"
+        }
+      },
+      "required": [
+        "task_id",
+        "task_type",
+        "status"
+      ],
+      "title": "TaskResult",
+      "type": "object"
+    },
+    "TaskStatus": {
+      "enum": [
+        "PENDING",
+        "VALIDATING",
+        "RUNNING",
+        "SUCCEEDED",
+        "FAILED",
+        "TIMED_OUT",
+        "CANCEL_REQUESTED",
+        "CANCELLED",
+        "STOP_UNCONFIRMED"
+      ],
+      "title": "TaskStatus",
+      "type": "string"
+    },
+    "TaskTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "device_serial": {
+          "title": "Device Serial",
+          "type": "string"
+        },
+        "package_name": {
+          "title": "Package Name",
+          "type": "string"
+        },
+        "pid": {
+          "title": "Pid",
+          "type": "integer"
+        },
+        "process_identity": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Process Identity"
+        },
+        "process_name": {
+          "title": "Process Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "device_serial",
+        "package_name",
+        "process_name",
+        "pid"
+      ],
+      "title": "TaskTarget",
+      "type": "object"
+    },
+    "TaskType": {
+      "enum": [
+        "DEVICE_INFO",
+        "APP_PROCESS_LIST",
+        "APP_PROCESS_INFO",
+        "RUNTIME_OBSERVATION",
+        "APP_RUNTIME_ATTACH",
+        "APP_RUNTIME_DETACH",
+        "INTENT_SURFACE_DISCOVERY",
+        "INTENT_RUNTIME_OBSERVATION",
+        "INTENT_CANDIDATE_ANALYSIS",
+        "FRIDA_SCRIPT_EXECUTE",
+        "FRIDA_SCRIPT_STOP"
+      ],
+      "title": "TaskType",
+      "type": "string"
+    }
+  },
+  "$id": "https://local.android-runtime/contracts/active_validation_response.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "execution": {
+      "$ref": "#/$defs/ActiveExecutionResult"
+    },
+    "runtime_result": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TaskResult"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "validation": {
+      "$ref": "#/$defs/ActiveValidation"
+    }
+  },
+  "required": [
+    "validation",
+    "execution"
+  ],
+  "title": "ActiveValidationResponse",
+  "type": "object"
+}

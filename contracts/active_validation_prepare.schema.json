@@ -1,0 +1,169 @@
+{
+  "$defs": {
+    "ActiveCapability": {
+      "description": "Capabilities registered by the Phase 3D-1 executor, not free-form labels.",
+      "enum": [
+        "RUNTIME_PROBE"
+      ],
+      "title": "ActiveCapability",
+      "type": "string"
+    },
+    "ActiveExecutionPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "allowed_capabilities": {
+          "items": {
+            "$ref": "#/$defs/ActiveCapability"
+          },
+          "maxItems": 4,
+          "minItems": 1,
+          "title": "Allowed Capabilities",
+          "type": "array"
+        },
+        "file_access": {
+          "default": false,
+          "title": "File Access",
+          "type": "boolean"
+        },
+        "max_actions": {
+          "default": 1,
+          "maximum": 8,
+          "minimum": 0,
+          "title": "Max Actions",
+          "type": "integer"
+        },
+        "max_execution_time": {
+          "default": 5.0,
+          "exclusiveMinimum": 0.1,
+          "maximum": 30.0,
+          "title": "Max Execution Time",
+          "type": "number"
+        },
+        "max_payload_size": {
+          "default": 1024,
+          "maximum": 16384,
+          "minimum": 1,
+          "title": "Max Payload Size",
+          "type": "integer"
+        },
+        "max_retries": {
+          "default": 0,
+          "maximum": 3,
+          "minimum": 0,
+          "title": "Max Retries",
+          "type": "integer"
+        },
+        "max_script_size": {
+          "default": 4096,
+          "maximum": 131072,
+          "minimum": 1,
+          "title": "Max Script Size",
+          "type": "integer"
+        },
+        "network_access": {
+          "default": false,
+          "title": "Network Access",
+          "type": "boolean"
+        },
+        "process_access": {
+          "default": true,
+          "title": "Process Access",
+          "type": "boolean"
+        },
+        "requires_user_approval": {
+          "default": true,
+          "title": "Requires User Approval",
+          "type": "boolean"
+        }
+      },
+      "title": "ActiveExecutionPolicy",
+      "type": "object"
+    },
+    "ActiveValidationAction": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/ActiveCapability"
+        },
+        "payload": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Payload",
+          "type": "object"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "title": "ActiveValidationAction",
+      "type": "object"
+    },
+    "ActiveValidationType": {
+      "enum": [
+        "RUNTIME_PROBE"
+      ],
+      "title": "ActiveValidationType",
+      "type": "string"
+    }
+  },
+  "$id": "https://local.android-runtime/contracts/active_validation_prepare.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "analysis_task_id": {
+      "pattern": "^TASK_[a-f0-9]{32}$",
+      "title": "Analysis Task Id",
+      "type": "string"
+    },
+    "candidate_id": {
+      "pattern": "^CAND_[a-f0-9]{24}$",
+      "title": "Candidate Id",
+      "type": "string"
+    },
+    "execution_policy": {
+      "$ref": "#/$defs/ActiveExecutionPolicy"
+    },
+    "requested_actions": {
+      "items": {
+        "$ref": "#/$defs/ActiveValidationAction"
+      },
+      "maxItems": 8,
+      "minItems": 1,
+      "title": "Requested Actions",
+      "type": "array"
+    },
+    "validation_plan_id": {
+      "pattern": "^IVP_[a-f0-9]{24}$",
+      "title": "Validation Plan Id",
+      "type": "string"
+    },
+    "validation_type": {
+      "$ref": "#/$defs/ActiveValidationType",
+      "default": "RUNTIME_PROBE"
+    }
+  },
+  "required": [
+    "analysis_task_id",
+    "candidate_id",
+    "validation_plan_id"
+  ],
+  "title": "ActiveValidationPrepareRequest",
+  "type": "object"
+}

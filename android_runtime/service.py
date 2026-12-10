@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from .adapters.adb_adapter import ADBAdapter
 from .adapters.frida_adapter import FridaAdapter
+from .active.engine import ActiveValidationEngine
 from .config import RuntimeConfig
 from .core.device_manager import DeviceManager
 from .core.runtime_inspector import RuntimeInspector
@@ -47,6 +48,12 @@ class RuntimeService:
         )
         self.webview = WebViewTestRunner(self.tasks, self.sessions, config.tasks.state_dir)
         self.intent_orchestrator = IntentTaskOrchestrator(self.tasks, self.sessions)
+        self.active_validation = ActiveValidationEngine(
+            self.tasks,
+            self.intent_orchestrator,
+            f"{config.tasks.state_dir}/active-validations",
+        )
+        self.tasks.validator.active_validation = self.active_validation
 
     def shutdown(self) -> None:
         self.tasks.shutdown()

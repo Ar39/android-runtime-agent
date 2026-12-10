@@ -1,0 +1,313 @@
+"""Strict contracts for explicitly authorized, bounded Active Validation."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from enum import Enum
+import math
+from typing import Annotated, Literal
+
+from pydantic import Field, field_validator, model_validator
+
+from ..models import ContractModel, utc_now
+from ..scripts.models import ScriptExecutionStatus, compute_script_hash
+from ..tasks.models import TaskResult, TaskStatus, TaskTarget
+from ..validation import validate_package_name, validate_process_name, validate_serial, validate_session_id
+
+ValidationId = Annotated[str, Field(pattern=r"^VAL_[a-f0-9]{32}$")]
+AuthorizationId = Annotated[str, Field(pattern=r"^AUT_[a-f0-9]{32}$")]
+ArtifactId = Annotated[str, Field(pattern=r"^ASA_[a-f0-9]{32}$")]
+AnalysisTaskId = Annotated[str, Field(pattern=r"^TASK_[a-f0-9]{32}$")]
+CandidateId = Annotated[str, Field(pattern=r"^CAND_[a-f0-9]{24}$")]
+ValidationPlanId = Annotated[str, Field(pattern=r"^IVP_[a-f0-9]{24}$")]
+JsonScalar = str | int | float | bool | None
+
+
+class AuthorizationLevel(str, Enum):
+    READ_ONLY = "READ_ONLY"
+    PASSIVE_OBSERVATION = "PASSIVE_OBSERVATION"
+    ACTIVE_VALIDATION = "ACTIVE_VALIDATION"
+    DESTRUCTIVE_ACTION = "DESTRUCTIVE_ACTION"
+
+
+class ActiveCapability(str, Enum):
+    """Capabilities registered by the Phase 3D-1 executor, not free-form labels."""
+
+    RUNTIME_PROBE = "RUNTIME_PROBE"
+
+
+class ActiveValidationType(str, Enum):
+    RUNTIME_PROBE = "RUNTIME_PROBE"
+
+
+class ActiveValidationStatus(str, Enum):
+    PENDING_AUTHORIZATION = "PENDING_AUTHORIZATION"
+    AUTHORIZED = "AUTHORIZED"
+    REJECTED = "REJECTED"
+    READY = "READY"
+    RUNNING = "RUNNING"
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
+    CANCELLED = "CANCELLED"
+    EXPIRED = "EXPIRED"
+
+
+class ScriptArtifactStatus(str, Enum):
+    REGISTERED = "REGISTERED"
+    REVOKED = "REVOKED"
+
+
+class EvidenceChainStatus(str, Enum):
+    COMPLETE = "COMPLETE"
+    INSUFFICIENT_EVIDENCE = "INSUFFICIENT_EVIDENCE"
+    NEEDS_REVIEW = "NEEDS_REVIEW"
+
+
+class ActiveValidationAction(ContractModel):
+    action: ActiveCapability
+    payload: dict[str, JsonScalar] = Field(default_factory=dict)
+
+    @field_validator("payload")
+    @classmethod
+    def _bounded_payload(cls, value: dict[str, JsonScalar]) -> dict[str, JsonScalar]:
+        if len(value) > 8:
+            raise ValueError("an action payload can contain at most 8 fields")
+        for key, item in value.items():
+            if not key or len(key) > 64:
+                raise ValueError("action payload keys must contain 1 to 64 characters")
+            if isinstance(item, float) and not math.isfinite(item):
+                raise ValueError("action payload numbers must be finite")
+        return value
+
+
+class ActiveExecutionPolicy(ContractModel):
+    max_execution_time: float = Field(default=5.0, gt=0.1, le=30.0)
+    max_script_size: int = Field(default=4096, ge=1, le=131_072)
+    max_payload_size: int = Field(default=1024, ge=1, le=16_384)
+    max_actions: int = Field(default=1, ge=0, le=8)
+    max_retries: int = Field(default=0, ge=0, le=3)
+    allowed_capabilities: list[ActiveCapability] = Field(
+        default_factory=lambda: [ActiveCapability.RUNTIME_PROBE], min_length=1, max_length=4
+    )
+    network_access: bool = False
+    file_access: bool = False
+    process_access: bool = True
+    requires_user_approval: bool = True
+
+    @field_validator("allowed_capabilities")
+    @classmethod
+    def _unique_capabilities(cls, value: list[ActiveCapability]) -> list[ActiveCapability]:
+        if len(set(value)) != len(value):
+            raise ValueError("allowed_capabilities must not contain duplicates")
+        return value
+
+
+class ActiveValidationPrepareRequest(ContractModel):
+    analysis_task_id: AnalysisTaskId
+    candidate_id: CandidateId
+    validation_plan_id: ValidationPlanId
+    validation_type: ActiveValidationType = ActiveValidationType.RUNTIME_PROBE
+    execution_policy: ActiveExecutionPolicy = Field(default_factory=ActiveExecutionPolicy)
+    requested_actions: list[ActiveValidationAction] = Field(
+        default_factory=lambda: [ActiveValidationAction(action=ActiveCapability.RUNTIME_PROBE)],
+        min_length=1,
+        max_length=8,
+    )
+
+
+class ActiveAuthorizationRequest(ContractModel):
+    level: AuthorizationLevel
+    allowed_capabilities: list[ActiveCapability] = Field(
+        default_factory=lambda: [ActiveCapability.RUNTIME_PROBE], min_length=1, max_length=4
+    )
+    expires_at: datetime
+    approval_reference: str = Field(min_length=1, max_length=200)
+    confirmation: Literal["EXPLICIT_HUMAN_APPROVAL"]
+
+    @field_validator("expires_at")
+    @classmethod
+    def _timezone_aware(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("expires_at must include an explicit timezone")
+        return value
+
+    @field_validator("allowed_capabilities")
+    @classmethod
+    def _unique_capabilities(cls, value: list[ActiveCapability]) -> list[ActiveCapability]:
+        if len(set(value)) != len(value):
+            raise ValueError("allowed_capabilities must not contain duplicates")
+        return value
+
+
+class ActiveAuthorization(ContractModel):
+    authorization_id: AuthorizationId
+    validation_id: ValidationId
+    level: AuthorizationLevel
+    target_package: str
+    target_process: str
+    device_id: str
+    session_id: str
+    process_identity: str
+    candidate_id: CandidateId
+    validation_plan_id: ValidationPlanId
+    allowed_capabilities: list[ActiveCapability] = Field(min_length=1, max_length=4)
+    expires_at: datetime
+    approval_reference: str = Field(min_length=1, max_length=200)
+    confirmation: Literal["EXPLICIT_HUMAN_APPROVAL"]
+    created_at: datetime = Field(default_factory=utc_now)
+
+    @field_validator("expires_at")
+    @classmethod
+    def _timezone_aware(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("expires_at must include an explicit timezone")
+        return value
+
+    @field_validator("target_package")
+    @classmethod
+    def _package(cls, value: str) -> str:
+        return validate_package_name(value)
+
+    @field_validator("target_process")
+    @classmethod
+    def _process(cls, value: str) -> str:
+        return validate_process_name(value)
+
+    @field_validator("device_id")
+    @classmethod
+    def _device(cls, value: str) -> str:
+        return validate_serial(value)
+
+    @field_validator("session_id")
+    @classmethod
+    def _session(cls, value: str) -> str:
+        return validate_session_id(value)
+
+    @field_validator("process_identity")
+    @classmethod
+    def _identity(cls, value: str) -> str:
+        if not value or len(value) > 80:
+            raise ValueError("process_identity is required and bounded to 80 characters")
+        return value
+
+
+class ActiveValidationProbeObservation(ContractModel):
+    type: Literal["active_validation_probe"]
+    validation_id: ValidationId
+    task_id: str = Field(pattern=r"^TASK_[a-f0-9]{32}$")
+    session_id: str
+    action: ActiveCapability
+    parameters: dict[str, JsonScalar] = Field(default_factory=dict)
+    active_dispatch: Literal[False] = False
+    app_state_mutation: Literal[False] = False
+
+
+class ActiveScriptArtifact(ContractModel):
+    artifact_id: ArtifactId
+    script_id: str = Field(pattern=r"^SCR_[a-f0-9]{32}$")
+    validation_id: ValidationId
+    candidate_id: CandidateId
+    validation_plan_id: ValidationPlanId
+    session_id: str
+    target: TaskTarget
+    capabilities: list[ActiveCapability] = Field(min_length=1, max_length=4)
+    source: str = Field(min_length=1, max_length=131_072)
+    script_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
+    purpose: str = Field(min_length=1, max_length=500)
+    expected_observations: list[str] = Field(default_factory=list, max_length=8)
+    metadata: dict[str, JsonScalar] = Field(default_factory=dict)
+    status: ScriptArtifactStatus = ScriptArtifactStatus.REGISTERED
+    execution_id: str | None = Field(default=None, pattern=r"^EXE_[a-f0-9]{32}$")
+    registered_at: datetime = Field(default_factory=utc_now)
+
+    @field_validator("session_id")
+    @classmethod
+    def _session(cls, value: str) -> str:
+        return validate_session_id(value)
+
+    @model_validator(mode="after")
+    def _hash_matches_source(self):
+        if self.script_hash != compute_script_hash(self.source):
+            raise ValueError("script_hash does not match the registered source")
+        return self
+
+
+class ActiveValidation(ContractModel):
+    validation_id: ValidationId
+    analysis_task_id: AnalysisTaskId
+    candidate_id: CandidateId
+    validation_plan_id: ValidationPlanId
+    target_package: str
+    target_process: str
+    device_id: str
+    session_id: str
+    target: TaskTarget
+    authorization: ActiveAuthorization | None = None
+    validation_type: ActiveValidationType
+    execution_policy: ActiveExecutionPolicy
+    requested_actions: list[ActiveValidationAction] = Field(min_length=1, max_length=8)
+    allowed_capabilities: list[ActiveCapability] = Field(min_length=1, max_length=4)
+    script_artifact: ActiveScriptArtifact
+    runtime_task_id: str = Field(pattern=r"^TASK_[a-f0-9]{32}$")
+    execution_timeout: float | None = Field(default=None, gt=0.1, le=30.0)
+    execution_id: str | None = Field(default=None, pattern=r"^EXE_[a-f0-9]{32}$")
+    status: ActiveValidationStatus = ActiveValidationStatus.PENDING_AUTHORIZATION
+    cancellation_requested: bool = False
+    evidence_refs: list[str] = Field(default_factory=list, max_length=32)
+    observation_refs: list[str] = Field(default_factory=list, max_length=32)
+    failure_reason: str | None = Field(default=None, max_length=1000)
+    limitations: list[str] = Field(default_factory=list, max_length=32)
+    operation_may_still_be_running: bool = False
+    created_at: datetime = Field(default_factory=utc_now)
+    updated_at: datetime = Field(default_factory=utc_now)
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+
+    @field_validator("target_package")
+    @classmethod
+    def _package(cls, value: str) -> str:
+        return validate_package_name(value)
+
+    @field_validator("target_process")
+    @classmethod
+    def _process(cls, value: str) -> str:
+        return validate_process_name(value)
+
+    @field_validator("device_id")
+    @classmethod
+    def _device(cls, value: str) -> str:
+        return validate_serial(value)
+
+    @field_validator("session_id")
+    @classmethod
+    def _session(cls, value: str) -> str:
+        return validate_session_id(value)
+
+
+class ActiveExecutionResult(ContractModel):
+    validation_id: ValidationId
+    task_id: str | None = Field(default=None, pattern=r"^TASK_[a-f0-9]{32}$")
+    execution_id: str | None = Field(default=None, pattern=r"^EXE_[a-f0-9]{32}$")
+    script_hash: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+    target_package: str
+    device_id: str
+    session_id: str
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    execution_status: ActiveValidationStatus
+    task_status: TaskStatus | None = None
+    script_status: ScriptExecutionStatus | None = None
+    evidence_chain_status: EvidenceChainStatus
+    evidence_refs: list[str] = Field(default_factory=list, max_length=32)
+    observation_refs: list[str] = Field(default_factory=list, max_length=32)
+    failure_reason: str | None = Field(default=None, max_length=1000)
+    limitations: list[str] = Field(default_factory=list, max_length=32)
+    security_outcome: Literal["NOT_EVALUATED"] = "NOT_EVALUATED"
+    business_outcome_verified: Literal[False] = False
+    operation_may_still_be_running: bool = False
+
+
+class ActiveValidationResponse(ContractModel):
+    validation: ActiveValidation
+    execution: ActiveExecutionResult
+    runtime_result: TaskResult | None = None

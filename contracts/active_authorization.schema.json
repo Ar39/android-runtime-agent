@@ -1,0 +1,118 @@
+{
+  "$defs": {
+    "ActiveCapability": {
+      "description": "Capabilities registered by the Phase 3D-1 executor, not free-form labels.",
+      "enum": [
+        "RUNTIME_PROBE"
+      ],
+      "title": "ActiveCapability",
+      "type": "string"
+    },
+    "AuthorizationLevel": {
+      "enum": [
+        "READ_ONLY",
+        "PASSIVE_OBSERVATION",
+        "ACTIVE_VALIDATION",
+        "DESTRUCTIVE_ACTION"
+      ],
+      "title": "AuthorizationLevel",
+      "type": "string"
+    }
+  },
+  "$id": "https://local.android-runtime/contracts/active_authorization.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "allowed_capabilities": {
+      "items": {
+        "$ref": "#/$defs/ActiveCapability"
+      },
+      "maxItems": 4,
+      "minItems": 1,
+      "title": "Allowed Capabilities",
+      "type": "array"
+    },
+    "approval_reference": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Approval Reference",
+      "type": "string"
+    },
+    "authorization_id": {
+      "pattern": "^AUT_[a-f0-9]{32}$",
+      "title": "Authorization Id",
+      "type": "string"
+    },
+    "candidate_id": {
+      "pattern": "^CAND_[a-f0-9]{24}$",
+      "title": "Candidate Id",
+      "type": "string"
+    },
+    "confirmation": {
+      "const": "EXPLICIT_HUMAN_APPROVAL",
+      "title": "Confirmation",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "device_id": {
+      "title": "Device Id",
+      "type": "string"
+    },
+    "expires_at": {
+      "format": "date-time",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "level": {
+      "$ref": "#/$defs/AuthorizationLevel"
+    },
+    "process_identity": {
+      "title": "Process Identity",
+      "type": "string"
+    },
+    "session_id": {
+      "title": "Session Id",
+      "type": "string"
+    },
+    "target_package": {
+      "title": "Target Package",
+      "type": "string"
+    },
+    "target_process": {
+      "title": "Target Process",
+      "type": "string"
+    },
+    "validation_id": {
+      "pattern": "^VAL_[a-f0-9]{32}$",
+      "title": "Validation Id",
+      "type": "string"
+    },
+    "validation_plan_id": {
+      "pattern": "^IVP_[a-f0-9]{24}$",
+      "title": "Validation Plan Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "authorization_id",
+    "validation_id",
+    "level",
+    "target_package",
+    "target_process",
+    "device_id",
+    "session_id",
+    "process_identity",
+    "candidate_id",
+    "validation_plan_id",
+    "allowed_capabilities",
+    "expires_at",
+    "approval_reference",
+    "confirmation"
+  ],
+  "title": "ActiveAuthorization",
+  "type": "object"
+}

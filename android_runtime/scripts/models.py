@@ -27,6 +27,7 @@ class ScriptCapability(str, Enum):
     RETURN_VALUE_INSPECTION = "RETURN_VALUE_INSPECTION"
     STACK_TRACE = "STACK_TRACE"
     MEMORY_INSPECTION = "MEMORY_INSPECTION"
+    RUNTIME_PROBE = "RUNTIME_PROBE"
 
 
 class ScriptExecutionStatus(str, Enum):
@@ -47,7 +48,7 @@ class FridaScriptInput(ContractModel):
     script_version: int = Field(ge=1, le=1_000_000)
     source: str = Field(min_length=1, max_length=131_072)
     purpose: str = Field(min_length=1, max_length=500)
-    capabilities: list[ScriptCapability] = Field(min_length=1, max_length=7)
+    capabilities: list[ScriptCapability] = Field(min_length=1, max_length=8)
     expected_observations: list[str] = Field(default_factory=list, max_length=32)
     metadata: dict[str, Any] = Field(default_factory=dict)
 

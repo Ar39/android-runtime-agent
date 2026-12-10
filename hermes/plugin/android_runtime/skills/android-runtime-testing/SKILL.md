@@ -1,7 +1,7 @@
 ---
 name: android-runtime-testing
 description: Discover Android devices, explicitly select a running app, manage Runtime Sessions and Tasks, generate governed Frida Scripts, and interpret structured runtime evidence without inventing vulnerability findings.
-version: 0.2.0
+version: 0.4.0
 metadata:
   hermes:
     tags: [android, runtime, adb, frida, recon, dynamic-hook, evidence]
@@ -56,7 +56,7 @@ After one or more successful `INTENT_SURFACE_DISCOVERY` and/or `INTENT_RUNTIME_O
 
 This Task is deterministic offline analysis and does not require Attach, a live device, a new Frida Script, or any Intent dispatch. Poll the analysis Task to a terminal state, then query `android_get_task_observations`. Follow each Candidate's `surface_task_ids`, `observation_ids`, and `evidence_refs` back to the original Task and Script Evidence. `matched`, `partial_match`, `unmatched`, `insufficient_evidence`, and Candidate-level `ambiguous` are evidence states, not vulnerability verdicts. SENT and CURRENT_STATE do not prove RECEIVED/PROCESSING or business success.
 
-Validation Plans are non-executable review artifacts. Exported/Deep Link facts, unknown permissions, missing destinations, and incomplete Evidence remain explicit; no plan may start a component, mutate an Intent, or trigger payment, deletion, publication, transfer, or account changes. Optional narrative suggestions must contain only narrative text and safe review steps; Python controls correlation, facts, risk, status, and Evidence. Never use an LLM suggestion to turn UNKNOWN into CONFIRMED.
+Validation Plans are non-executable review artifacts and do not execute themselves. Exported/Deep Link facts, unknown permissions, missing destinations, and incomplete Evidence remain explicit; no plan may directly start a component, mutate an Intent, or trigger payment, deletion, publication, transfer, or account changes. Optional narrative suggestions must contain only narrative text and safe review steps; Python controls correlation, facts, risk, status, and Evidence. Never use an LLM suggestion to turn UNKNOWN into CONFIRMED. Phase 3D-1 can bind a READY Plan to an explicitly authorized framework probe, but it does not execute the Plan's Intent test steps automatically.
 
 ### Intent validation orchestration
 
@@ -67,6 +67,17 @@ Submit only when the Decision is `ACCEPT_FOR_VALIDATION` and the Proposal is `RE
 Poll with `operation=EVALUATE` using the same selectors and `proposal_id`. Repeated SUBMIT/EVALUATE uses the deterministic Proposal and Runtime Task IDs; do not create another Task on retry. A completed Task or an `INVOCATION_SENT` event does not prove `DESTINATION_RECEIVED`, and RECEIVED/PROCESSING does not prove a vulnerability or business success. `security_outcome` and `business_outcome_verified` must remain conservative unless independent impact Evidence exists. Follow the Evaluation's `source_task_ids`, Observation IDs, and Evidence refs back to the original Tasks and Script Evidence.
 
 Optional PREPARE suggestions may contain only `decision` and `reasoning`. A conflicting, malformed, or unavailable LLM suggestion cannot authorize execution or change Python's target, Decision, TaskType, or Evidence. If a Proposal is BLOCKED or FAILED, preserve its `failure_reason` and collect the missing Evidence instead of retrying blindly.
+
+### Phase 3D-1 explicitly authorized Active Validation
+
+Phase 3D-1 adds only the governed `RUNTIME_PROBE` capability. It emits one runtime message through the existing Frida Task/Script lifecycle and does not dispatch Intents, start components, mutate app business state, access files/network, or execute the Validation Plan's Intent test steps. It proves the authorization and execution chain, not a vulnerability.
+
+1. Call `android_prepare_active_validation` with the successful Candidate Analysis Task ID, Candidate ID, Validation Plan ID, `RUNTIME_PROBE`, bounded execution policy, and one bounded action. The target and registered Script Artifact are derived by Python. You cannot provide another target, arbitrary Script source, or Script Hash.
+2. Obtain explicit human approval outside the Agent. Only then call `android_authorize_active_validation` with the exact Validation ID, `ACTIVE_VALIDATION`, exactly the requested Capabilities, an unexpired timezone-aware `expires_at`, an approval reference, and `confirmation=EXPLICIT_HUMAN_APPROVAL`. READ_ONLY/PASSIVE_OBSERVATION cannot authorize this active probe, and DESTRUCTIVE_ACTION is rejected. Never fabricate approval.
+3. Call `android_submit_active_validation`. A new execution requires a fresh ATTACHED Session and matching device/package/PID/process identity. Authorization and Artifact registration are checked again inside TaskValidator. The Runtime caps Task timeout by the authorization window and generates the Execution ID.
+4. Poll `android_get_active_validation_status`. Repeating SUBMIT with the same Validation ID reuses its deterministic Runtime Task and Execution ID; it does not create another Script. Use `android_cancel_active_validation` when needed and preserve the actual Task/Script status and `operation_may_still_be_running`.
+
+Only `COMPLETED` plus `evidence_chain_status=COMPLETE` means the governed probe chain completed. Missing Execution IDs, mismatched Script hashes, cross-Task/Session Observations, cancellation, timeout, and partial Evidence produce FAILED/CANCELLED with INSUFFICIENT_EVIDENCE or NEEDS_REVIEW. `security_outcome` remains NOT_EVALUATED and `business_outcome_verified` remains false; no vulnerability or business impact is inferred.
 
 Use `APP_RUNTIME_ATTACH` and `APP_RUNTIME_DETACH` when the Task lifecycle should own Attach/Detach; use the Phase 1 tools when managing the Session directly. Do not issue conflicting lifecycle operations concurrently on one Session.
 

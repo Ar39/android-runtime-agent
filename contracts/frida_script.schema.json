@@ -8,7 +8,8 @@
         "ARGUMENT_INSPECTION",
         "RETURN_VALUE_INSPECTION",
         "STACK_TRACE",
-        "MEMORY_INSPECTION"
+        "MEMORY_INSPECTION",
+        "RUNTIME_PROBE"
       ],
       "title": "ScriptCapability",
       "type": "string"
@@ -64,7 +65,7 @@
       "items": {
         "$ref": "#/$defs/ScriptCapability"
       },
-      "maxItems": 7,
+      "maxItems": 8,
       "minItems": 1,
       "title": "Capabilities",
       "type": "array"

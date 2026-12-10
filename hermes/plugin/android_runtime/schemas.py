@@ -135,7 +135,7 @@ _CAPABILITIES = {
         "type": "string",
         "enum": [
             "JAVA_HOOK", "NATIVE_HOOK", "METHOD_TRACE", "ARGUMENT_INSPECTION",
-            "RETURN_VALUE_INSPECTION", "STACK_TRACE", "MEMORY_INSPECTION",
+            "RETURN_VALUE_INSPECTION", "STACK_TRACE", "MEMORY_INSPECTION", "RUNTIME_PROBE",
         ],
     },
 }
@@ -331,6 +331,114 @@ ANDROID_GET_WEBVIEW_TEST_REPORT = _schema(
     },
 )
 
+_ACTIVE_VALIDATION_ID = {"type": "string", "pattern": "^VAL_[a-f0-9]{32}$"}
+_ACTIVE_CAPABILITIES = {
+    "type": "array",
+    "items": {"type": "string", "enum": ["RUNTIME_PROBE"]},
+    "minItems": 1,
+    "maxItems": 4,
+    "uniqueItems": True,
+}
+_ACTIVE_POLICY = {
+    "type": "object",
+    "properties": {
+        "max_execution_time": {"type": "number", "exclusiveMinimum": 0.1, "maximum": 30.0},
+        "max_script_size": {"type": "integer", "minimum": 1, "maximum": 131072},
+        "max_payload_size": {"type": "integer", "minimum": 1, "maximum": 16384},
+        "max_actions": {"type": "integer", "minimum": 0, "maximum": 8},
+        "max_retries": {"type": "integer", "minimum": 0, "maximum": 3},
+        "allowed_capabilities": _ACTIVE_CAPABILITIES,
+        "network_access": {"type": "boolean"},
+        "file_access": {"type": "boolean"},
+        "process_access": {"type": "boolean"},
+        "requires_user_approval": {"type": "boolean"},
+    },
+    "additionalProperties": False,
+}
+_ACTIVE_ACTIONS = {
+    "type": "array",
+    "minItems": 1,
+    "maxItems": 8,
+    "items": {
+        "type": "object",
+        "properties": {
+            "action": {"type": "string", "enum": ["RUNTIME_PROBE"]},
+            "payload": {
+                "type": "object",
+                "maxProperties": 8,
+                "propertyNames": {"minLength": 1, "maxLength": 64},
+                "additionalProperties": {"type": ["string", "number", "boolean", "null"]},
+            },
+        },
+        "required": ["action"],
+        "additionalProperties": False,
+    },
+}
+ANDROID_PREPARE_ACTIVE_VALIDATION = _schema(
+    "android_prepare_active_validation",
+    "Prepare a governed RUNTIME_PROBE from a persisted Candidate and READY Validation Plan. Python derives the exact Target and registers a server-owned Script Artifact; this does not execute an Intent or accept custom active Script source.",
+    {
+        "type": "object",
+        "properties": {
+            "analysis_task_id": _TASK_ID,
+            "candidate_id": {"type": "string", "pattern": "^CAND_[a-f0-9]{24}$"},
+            "validation_plan_id": {"type": "string", "pattern": "^IVP_[a-f0-9]{24}$"},
+            "validation_type": {"type": "string", "enum": ["RUNTIME_PROBE"]},
+            "execution_policy": _ACTIVE_POLICY,
+            "requested_actions": _ACTIVE_ACTIONS,
+        },
+        "required": ["analysis_task_id", "candidate_id", "validation_plan_id", "validation_type"],
+        "additionalProperties": False,
+    },
+)
+ANDROID_AUTHORIZE_ACTIVE_VALIDATION = _schema(
+    "android_authorize_active_validation",
+    "Record explicit human authorization for one prepared Active Validation. Authorization is bound by Python to its Target, Session, Candidate, Plan, Capability, and expiry; destructive action remains forbidden.",
+    {
+        "type": "object",
+        "properties": {
+            "validation_id": _ACTIVE_VALIDATION_ID,
+            "level": {"type": "string", "enum": ["READ_ONLY", "PASSIVE_OBSERVATION", "ACTIVE_VALIDATION", "DESTRUCTIVE_ACTION"]},
+            "allowed_capabilities": _ACTIVE_CAPABILITIES,
+            "expires_at": {"type": "string", "format": "date-time", "maxLength": 64},
+            "approval_reference": {"type": "string", "minLength": 1, "maxLength": 200},
+            "confirmation": {"type": "string", "const": "EXPLICIT_HUMAN_APPROVAL"},
+        },
+        "required": ["validation_id", "level", "allowed_capabilities", "expires_at", "approval_reference", "confirmation"],
+        "additionalProperties": False,
+    },
+)
+ANDROID_SUBMIT_ACTIVE_VALIDATION = _schema(
+    "android_submit_active_validation",
+    "Submit an authorized Validation through TaskValidator and TaskManager. Repeating the same Validation ID is idempotent and reuses its Execution ID.",
+    {
+        "type": "object",
+        "properties": {"validation_id": _ACTIVE_VALIDATION_ID},
+        "required": ["validation_id"],
+        "additionalProperties": False,
+    },
+)
+ANDROID_GET_ACTIVE_VALIDATION_STATUS = _schema(
+    "android_get_active_validation_status",
+    "Get Python-controlled Validation state, actual Task/Script status, Execution ID, Evidence chain status, and partial-failure limitations.",
+    {
+        "type": "object",
+        "properties": {"validation_id": _ACTIVE_VALIDATION_ID},
+        "required": ["validation_id"],
+        "additionalProperties": False,
+    },
+)
+ANDROID_CANCEL_ACTIVE_VALIDATION = _schema(
+    "android_cancel_active_validation",
+    "Request cancellation through the existing TaskManager. Poll status for actual CANCELLED, FAILED, or STOP_UNCONFIRMED results; partial Evidence is not a successful validation.",
+    {
+        "type": "object",
+        "properties": {"validation_id": _ACTIVE_VALIDATION_ID},
+        "required": ["validation_id"],
+        "additionalProperties": False,
+    },
+)
+
 TOOL_SCHEMAS = {
     schema["name"]: schema
     for schema in (
@@ -351,6 +459,11 @@ TOOL_SCHEMAS = {
         ANDROID_STOP_SCRIPT_EXECUTION,
         ANDROID_GET_SCRIPT_EVIDENCE,
         ANDROID_ORCHESTRATE_INTENT_VALIDATION,
+        ANDROID_PREPARE_ACTIVE_VALIDATION,
+        ANDROID_AUTHORIZE_ACTIVE_VALIDATION,
+        ANDROID_SUBMIT_ACTIVE_VALIDATION,
+        ANDROID_GET_ACTIVE_VALIDATION_STATUS,
+        ANDROID_CANCEL_ACTIVE_VALIDATION,
         ANDROID_WEBVIEW_SECURITY_TEST,
         ANDROID_GET_WEBVIEW_TEST_REPORT,
     )

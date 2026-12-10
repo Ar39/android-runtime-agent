@@ -190,7 +190,7 @@ Phase 3C adds Python-constrained Decision, Proposal, Runtime orchestration, and 
 - `test_intent_orchestration.py` — Proposal binding, attached/offline preflight, submission and result failures, duplicate/concurrent idempotency, source Evidence validation, schema parity, and delivery/business outcome separation.
 - `test_task_manager.py` — real TaskManager compare-and-reuse and concurrent idempotent submission.
 - `test_runtime_api.py` — FastAPI PREPARE/SUBMIT/EVALUATE, attached Observation, offline detached Analysis, and duplicate submission after Detach.
-- `test_hermes_plugin.py` — 19-tool registration, selector-only forwarding, schema validation, and Skill workflow consistency.
+- `test_hermes_plugin.py` — selector-only forwarding, schema validation, and Skill workflow consistency. Phase 3D-1 adds five tools for a current total of 24.
 
 Run the focused suites with:
 
@@ -203,6 +203,27 @@ uv run pytest tests/unit/test_intent_decision_engine.py \
 ```
 
 Only existing passive `INTENT_RUNTIME_OBSERVATION` and offline `INTENT_CANDIDATE_ANALYSIS` can be proposed. PREPARE/SUBMIT uses fresh TaskValidator preflight for new Observation Tasks; existing Tasks are reused before attachment checks. Offline Analysis uses `refresh=False`. No active Intent dispatch, component launch, fuzzing, or business-impact validation is introduced. See `docs/phase3c_intent_orchestration.md` for the architecture, exact results, and current limitations.
+
+## Phase 3D-1 Active Validation Framework
+
+Phase 3D-1 adds one explicitly authorized `RUNTIME_PROBE` Capability over the existing `FRIDA_SCRIPT_EXECUTE` Task lifecycle. It does not dispatch Intents, launch components, fuzz Deep Links, mutate business state, or execute arbitrary Active Validation Scripts. The probe validates authorization, Target/process identity, registered Artifact/hash, Execution Policy, Task/Execution/Evidence binding, cancellation, timeout, and idempotency.
+
+- `test_active_validation_contracts.py` — strict request/policy/authorization/Artifact models, server hash verification, and eight JSON Schema parity checks.
+- `test_active_validation_hermes.py` — five-tool forwarding, explicit approval requirements, unknown Capability/action rejection, and Skill consistency.
+- `test_active_validation_api.py` — missing/expired/destructive authorization and one complete, idempotent execution/Evidence chain.
+- `test_active_validation_governance.py` — Package/Device/Session/Plan/process binding, detached sessions, direct TaskManager bypass attempts, size/action/payload/retry/access limits, unregistered/tampered Scripts, worker revalidation, timeout, and cancellation.
+- `test_active_validation_evidence.py` — missing Execution ID, Script hash mismatch, cross-Task Observation, cross-Session Evidence, unrelated refs, missing probe, failed partial Evidence, and Candidate/Plan membership.
+
+```bash
+uv run pytest -q \
+  tests/unit/test_active_validation_contracts.py \
+  tests/unit/test_active_validation_hermes.py \
+  tests/integration/test_active_validation_api.py \
+  tests/integration/test_active_validation_governance.py \
+  tests/integration/test_active_validation_evidence.py
+```
+
+Integration uses real FastAPI routing, TaskValidator, TaskManager, ScriptExecutor, JSON persistence, and ScriptEvidence with deterministic Frida adapter fakes. These tests are not real Android Live evidence. No Phase 3D-1 real-device active probe has been run unless a separate explicitly authorized Live result is reported. See `docs/phase3d1_active_validation.md` for architecture, exact verification, safety boundaries, and limitations.
 
 ## Full verification
 
