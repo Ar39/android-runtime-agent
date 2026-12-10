@@ -182,6 +182,28 @@ uv run pytest tests/unit/test_intent_candidate_analysis.py \
 
 The analysis Task accepts only successful, same-Session/target Surface and Observation Task IDs. It uses persisted results with `refresh=False`, does not require Attach, and produces `task://<analysis-task>/result` plus upstream Task/Script Evidence refs. No plan is an execution script, and no active Intent dispatch is introduced. This stage has no new Live requirement; offline or previous Live evidence must not be reported as a new Live PASS. See `docs/phase3b_intent_candidate_analysis.md` for the implementation report and examples, `docs/phase3b_intent_candidate_analysis_review_fix.md` for the capacity, ambiguity and Plan truncation review fixes, and `docs/phase3b_intent_candidate_analysis_review_fix_2.md` for the Surface aggregation capacity fix.
 
+## Phase 3C Intent validation orchestration
+
+Phase 3C adds Python-constrained Decision, Proposal, Runtime orchestration, and Result Evaluation over persisted Candidate Analysis:
+
+- `test_intent_decision_engine.py` — unique acceptance, ambiguous/unmatched/insufficient/blocked/low-confidence cases, missing plan/target/Evidence, and invalid/conflicting/unavailable LLM suggestions.
+- `test_intent_orchestration.py` — Proposal binding, attached/offline preflight, submission and result failures, duplicate/concurrent idempotency, source Evidence validation, schema parity, and delivery/business outcome separation.
+- `test_task_manager.py` — real TaskManager compare-and-reuse and concurrent idempotent submission.
+- `test_runtime_api.py` — FastAPI PREPARE/SUBMIT/EVALUATE, attached Observation, offline detached Analysis, and duplicate submission after Detach.
+- `test_hermes_plugin.py` — 19-tool registration, selector-only forwarding, schema validation, and Skill workflow consistency.
+
+Run the focused suites with:
+
+```bash
+uv run pytest tests/unit/test_intent_decision_engine.py \
+  tests/unit/test_intent_orchestration.py \
+  tests/unit/test_task_manager.py \
+  tests/unit/test_hermes_plugin.py \
+  tests/integration/test_runtime_api.py -q
+```
+
+Only existing passive `INTENT_RUNTIME_OBSERVATION` and offline `INTENT_CANDIDATE_ANALYSIS` can be proposed. PREPARE/SUBMIT uses fresh TaskValidator preflight for new Observation Tasks; existing Tasks are reused before attachment checks. Offline Analysis uses `refresh=False`. No active Intent dispatch, component launch, fuzzing, or business-impact validation is introduced. See `docs/phase3c_intent_orchestration.md` for the architecture, exact results, and current limitations.
+
 ## Full verification
 
 ```bash

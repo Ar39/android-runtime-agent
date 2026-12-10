@@ -1,0 +1,254 @@
+{
+  "$defs": {
+    "IntentProposalStatus": {
+      "enum": [
+        "CREATED",
+        "READY",
+        "BLOCKED",
+        "SUBMITTED",
+        "COMPLETED",
+        "FAILED",
+        "CANCELLED"
+      ],
+      "title": "IntentProposalStatus",
+      "type": "string"
+    },
+    "IntentProposalTaskType": {
+      "enum": [
+        "INTENT_RUNTIME_OBSERVATION",
+        "INTENT_CANDIDATE_ANALYSIS"
+      ],
+      "title": "IntentProposalTaskType",
+      "type": "string"
+    },
+    "TaskTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "device_serial": {
+          "title": "Device Serial",
+          "type": "string"
+        },
+        "package_name": {
+          "title": "Package Name",
+          "type": "string"
+        },
+        "pid": {
+          "title": "Pid",
+          "type": "integer"
+        },
+        "process_identity": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Process Identity"
+        },
+        "process_name": {
+          "title": "Process Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "device_serial",
+        "package_name",
+        "process_name",
+        "pid"
+      ],
+      "title": "TaskTarget",
+      "type": "object"
+    }
+  },
+  "$id": "https://local.android-runtime/contracts/intent_task_proposal.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "analysis_task_id": {
+      "pattern": "^TASK_[a-f0-9]{32}$",
+      "title": "Analysis Task Id",
+      "type": "string"
+    },
+    "candidate_id": {
+      "pattern": "^CAND_[a-f0-9]{24}$",
+      "title": "Candidate Id",
+      "type": "string"
+    },
+    "component_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Component Name"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "decision_id": {
+      "pattern": "^DEC_[a-f0-9]{24}$",
+      "title": "Decision Id",
+      "type": "string"
+    },
+    "failure_reason": {
+      "anyOf": [
+        {
+          "maxLength": 1000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Failure Reason"
+    },
+    "observation_task_ids": {
+      "items": {
+        "pattern": "^TASK_[a-f0-9]{32}$",
+        "type": "string"
+      },
+      "maxItems": 16,
+      "title": "Observation Task Ids",
+      "type": "array"
+    },
+    "package_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Package Name"
+    },
+    "parameters": {
+      "additionalProperties": true,
+      "title": "Parameters",
+      "type": "object"
+    },
+    "preconditions": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 32,
+      "title": "Preconditions",
+      "type": "array"
+    },
+    "proposal_id": {
+      "pattern": "^PRP_[a-f0-9]{24}$",
+      "title": "Proposal Id",
+      "type": "string"
+    },
+    "required_evidence_refs": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 64,
+      "title": "Required Evidence Refs",
+      "type": "array"
+    },
+    "required_evidence_refs_truncated": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Required Evidence Refs Truncated",
+      "type": "integer"
+    },
+    "result_evidence_refs": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 64,
+      "title": "Result Evidence Refs",
+      "type": "array"
+    },
+    "result_evidence_refs_truncated": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Result Evidence Refs Truncated",
+      "type": "integer"
+    },
+    "runtime_task_id": {
+      "pattern": "^TASK_[a-f0-9]{32}$",
+      "title": "Runtime Task Id",
+      "type": "string"
+    },
+    "safety_constraints": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 32,
+      "minItems": 1,
+      "title": "Safety Constraints",
+      "type": "array"
+    },
+    "session_id": {
+      "title": "Session Id",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/IntentProposalStatus",
+      "default": "CREATED"
+    },
+    "surface_task_ids": {
+      "items": {
+        "pattern": "^TASK_[a-f0-9]{32}$",
+        "type": "string"
+      },
+      "maxItems": 8,
+      "title": "Surface Task Ids",
+      "type": "array"
+    },
+    "target": {
+      "$ref": "#/$defs/TaskTarget"
+    },
+    "task_type": {
+      "$ref": "#/$defs/IntentProposalTaskType"
+    },
+    "validation_objective": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Validation Objective",
+      "type": "string"
+    },
+    "validation_plan_id": {
+      "anyOf": [
+        {
+          "pattern": "^IVP_[a-f0-9]{24}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Validation Plan Id"
+    }
+  },
+  "required": [
+    "proposal_id",
+    "candidate_id",
+    "decision_id",
+    "analysis_task_id",
+    "task_type",
+    "target",
+    "session_id",
+    "validation_objective",
+    "safety_constraints",
+    "runtime_task_id"
+  ],
+  "title": "IntentValidationTaskProposal",
+  "type": "object"
+}

@@ -1,0 +1,118 @@
+{
+  "$defs": {
+    "IntentDecisionAction": {
+      "enum": [
+        "ACCEPT_FOR_VALIDATION",
+        "NEED_MORE_EVIDENCE",
+        "DEFER",
+        "REJECT",
+        "BLOCKED"
+      ],
+      "title": "IntentDecisionAction",
+      "type": "string"
+    },
+    "IntentDecisionSuggestion": {
+      "additionalProperties": false,
+      "properties": {
+        "decision": {
+          "$ref": "#/$defs/IntentDecisionAction"
+        },
+        "reasoning": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 16,
+          "title": "Reasoning",
+          "type": "array"
+        }
+      },
+      "required": [
+        "decision"
+      ],
+      "title": "IntentDecisionSuggestion",
+      "type": "object"
+    }
+  },
+  "$id": "https://local.android-runtime/contracts/intent_orchestration.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "analysis_task_id": {
+      "anyOf": [
+        {
+          "pattern": "^TASK_[a-f0-9]{32}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Analysis Task Id"
+    },
+    "candidate_id": {
+      "anyOf": [
+        {
+          "pattern": "^CAND_[a-f0-9]{24}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Candidate Id"
+    },
+    "operation": {
+      "enum": [
+        "PREPARE",
+        "SUBMIT",
+        "EVALUATE"
+      ],
+      "title": "Operation",
+      "type": "string"
+    },
+    "proposal_id": {
+      "anyOf": [
+        {
+          "pattern": "^PRP_[a-f0-9]{24}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Proposal Id"
+    },
+    "suggestion": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/IntentDecisionSuggestion"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "validation_plan_id": {
+      "anyOf": [
+        {
+          "pattern": "^IVP_[a-f0-9]{24}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Validation Plan Id"
+    }
+  },
+  "required": [
+    "operation"
+  ],
+  "title": "IntentOrchestrationRequest",
+  "type": "object"
+}

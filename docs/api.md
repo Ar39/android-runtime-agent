@@ -27,6 +27,7 @@ All success responses are JSON objects. Unknown optional values are emitted as `
 | GET | `/api/v1/tasks/{task_id}` | Query actual Task status, result, Observations, errors, and Evidence links | 200 |
 | POST | `/api/v1/tasks/{task_id}/cancel` | Request cancellation and return the current actual state | 200 |
 | GET | `/api/v1/tasks/{task_id}/observations` | Get normalized Task Observations | 200 |
+| POST | `/api/v1/intents/validation/orchestration` | Prepare, submit, or evaluate a Python-governed Intent validation Proposal through existing Runtime Tasks | 200 |
 | GET | `/api/v1/script-executions/{execution_id}` | Query Script validation/load/run/stop state | 200 |
 | POST | `/api/v1/script-executions/{execution_id}/stop` | Request unload and return stopped or stop-unconfirmed state | 200 |
 | GET | `/api/v1/script-executions/{execution_id}/evidence` | Get source/version/target/message Evidence | 200 |
@@ -34,6 +35,8 @@ All success responses are JSON objects. Unknown optional values are emitted as `
 | GET | `/api/v1/webview/tests/{test_run_id}` | Get a persisted WebView report, Findings, Evidence refs, skipped tests, and limitations | 200 |
 
 Task submission is asynchronous and returns `PENDING`; Script Task submission also returns a stable `script_execution_id`. Before the worker creates its record, the status endpoint can return `SCRIPT_CREATED` rather than a transient 404. Dynamic source is accepted only inside `FRIDA_SCRIPT_EXECUTE` Task parameters—there is no alternate raw Frida execution route.
+
+The Intent orchestration endpoint accepts only analysis/candidate/plan/proposal selectors. It rebuilds deterministic Proposals from persisted Candidate Analysis results and uses existing Runtime Tasks, never client-provided targets or arbitrary execution parameters. Repeated SUBMIT/EVALUATE reuses the deterministic Runtime Task when its definition matches; a same-ID definition conflict is rejected. Observation requires fresh ATTACHED preflight, while offline Candidate Analysis uses persisted Evidence after Detach. Task or Proposal completion does not prove a vulnerability or business outcome.
 
 Task and Script results include `operation_may_still_be_running` where appropriate. `TIMED_OUT` does not itself prove cleanup, `STOP_UNCONFIRMED` does not prove stop, and Task failure does not close the Session. Evidence exposes controlled `script://.../source` and `script://.../execution-source` references rather than host filesystem paths.
 
@@ -44,6 +47,11 @@ Normative contracts:
 - `contracts/intent_risk_assessment.schema.json` — deterministic risk reasons, confidence and missing evidence.
 - `contracts/intent_validation_plan.schema.json` — non-executable validation plans and safety constraints.
 - `contracts/intent_candidate_analysis.schema.json` — bound Candidate/Plan analysis results.
+- `contracts/intent_agent_decision.schema.json` — Python-constrained Agent Decision.
+- `contracts/intent_task_proposal.schema.json` — existing-Task Proposal and deterministic identity.
+- `contracts/intent_validation_evaluation.schema.json` — delivery, security, and business-outcome evaluation.
+- `contracts/intent_orchestration.schema.json` — PREPARE/SUBMIT/EVALUATE selectors.
+- `contracts/intent_orchestration_response.schema.json` — Decision, Proposal, TaskResult, and Evaluation response.
 - `contracts/frida_script.schema.json` — original LLM source and server-computed `script_hash`.
 - `contracts/runtime_observation.schema.json` — Phase 1 Observation plus the current process identity fields.
 - `contracts/webview_test_input.schema.json` — exact WebView target, scope, constraints, and optional complete custom Frida Scripts.

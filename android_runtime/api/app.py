@@ -25,6 +25,7 @@ from ..models import (
     RuntimeSession,
     SessionCreateRequest,
 )
+from ..intents.decision_models import IntentOrchestrationRequest, IntentOrchestrationResponse
 from ..scripts.models import ScriptEvidence, ScriptExecutionRecord
 from ..tasks.models import (
     ObservationBatch,
@@ -243,6 +244,15 @@ def create_app(config: RuntimeConfig | None = None, service: RuntimeService | No
         execution_id: str = Path(pattern=EXECUTION_PATTERN, max_length=36),
     ) -> ScriptEvidence:
         return get_service().tasks.get_script_evidence(execution_id)
+
+    @app.post("/api/v1/intents/validation/orchestration", response_model=IntentOrchestrationResponse)
+    def orchestrate_intent_validation(request: IntentOrchestrationRequest) -> IntentOrchestrationResponse:
+        orchestrator = get_service().intent_orchestrator
+        if request.operation == "PREPARE":
+            return orchestrator.prepare(request)
+        if request.operation == "SUBMIT":
+            return orchestrator.submit(request)
+        return orchestrator.evaluate(request)
 
     @app.post("/api/v1/webview/tests", response_model=WebViewTestReport)
     def run_webview_test(test_input: WebViewTestInput) -> WebViewTestReport:

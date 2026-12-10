@@ -8,6 +8,7 @@ from .config import RuntimeConfig
 from .core.device_manager import DeviceManager
 from .core.runtime_inspector import RuntimeInspector
 from .core.session_manager import SessionManager
+from .intents.orchestration import IntentTaskOrchestrator
 from .scripts.evidence import ScriptEvidenceCollector
 from .scripts.executor import ScriptExecutor
 from .scripts.validator import ScriptValidator
@@ -45,6 +46,7 @@ class RuntimeService:
             max_workers=config.tasks.max_workers,
         )
         self.webview = WebViewTestRunner(self.tasks, self.sessions, config.tasks.state_dir)
+        self.intent_orchestrator = IntentTaskOrchestrator(self.tasks, self.sessions)
 
     def shutdown(self) -> None:
         self.tasks.shutdown()

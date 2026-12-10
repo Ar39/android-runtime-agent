@@ -1,0 +1,895 @@
+{
+  "$defs": {
+    "ErrorDetail": {
+      "additionalProperties": false,
+      "properties": {
+        "context": {
+          "additionalProperties": true,
+          "title": "Context",
+          "type": "object"
+        },
+        "error_code": {
+          "title": "Error Code",
+          "type": "string"
+        },
+        "error_message": {
+          "maxLength": 1000,
+          "title": "Error Message",
+          "type": "string"
+        },
+        "retryable": {
+          "title": "Retryable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "error_code",
+        "error_message",
+        "retryable"
+      ],
+      "title": "ErrorDetail",
+      "type": "object"
+    },
+    "FindingConfidence": {
+      "enum": [
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+        "UNKNOWN"
+      ],
+      "title": "FindingConfidence",
+      "type": "string"
+    },
+    "IntentAgentDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "analysis_task_id": {
+          "pattern": "^TASK_[a-f0-9]{32}$",
+          "title": "Analysis Task Id",
+          "type": "string"
+        },
+        "blocked_reasons": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Blocked Reasons",
+          "type": "array"
+        },
+        "candidate_id": {
+          "pattern": "^CAND_[a-f0-9]{24}$",
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "confidence": {
+          "$ref": "#/$defs/FindingConfidence"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "decision": {
+          "$ref": "#/$defs/IntentDecisionAction"
+        },
+        "decision_id": {
+          "pattern": "^DEC_[a-f0-9]{24}$",
+          "title": "Decision Id",
+          "type": "string"
+        },
+        "llm_status": {
+          "$ref": "#/$defs/IntentLLMStatus",
+          "default": "NOT_USED"
+        },
+        "missing_evidence": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Missing Evidence",
+          "type": "array"
+        },
+        "priority": {
+          "$ref": "#/$defs/IntentRiskLevel"
+        },
+        "reasoning": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Reasoning",
+          "type": "array"
+        },
+        "required_capabilities": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 16,
+          "title": "Required Capabilities",
+          "type": "array"
+        },
+        "required_preconditions": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Required Preconditions",
+          "type": "array"
+        },
+        "supporting_evidence_refs": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 64,
+          "title": "Supporting Evidence Refs",
+          "type": "array"
+        },
+        "supporting_evidence_refs_truncated": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Supporting Evidence Refs Truncated",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "decision_id",
+        "candidate_id",
+        "analysis_task_id",
+        "decision",
+        "priority",
+        "confidence"
+      ],
+      "title": "IntentAgentDecision",
+      "type": "object"
+    },
+    "IntentDecisionAction": {
+      "enum": [
+        "ACCEPT_FOR_VALIDATION",
+        "NEED_MORE_EVIDENCE",
+        "DEFER",
+        "REJECT",
+        "BLOCKED"
+      ],
+      "title": "IntentDecisionAction",
+      "type": "string"
+    },
+    "IntentLLMStatus": {
+      "enum": [
+        "NOT_USED",
+        "ACCEPTED",
+        "REJECTED",
+        "UNAVAILABLE"
+      ],
+      "title": "IntentLLMStatus",
+      "type": "string"
+    },
+    "IntentProposalStatus": {
+      "enum": [
+        "CREATED",
+        "READY",
+        "BLOCKED",
+        "SUBMITTED",
+        "COMPLETED",
+        "FAILED",
+        "CANCELLED"
+      ],
+      "title": "IntentProposalStatus",
+      "type": "string"
+    },
+    "IntentProposalTaskType": {
+      "enum": [
+        "INTENT_RUNTIME_OBSERVATION",
+        "INTENT_CANDIDATE_ANALYSIS"
+      ],
+      "title": "IntentProposalTaskType",
+      "type": "string"
+    },
+    "IntentRiskLevel": {
+      "enum": [
+        "INFO",
+        "LOW",
+        "MEDIUM",
+        "HIGH"
+      ],
+      "title": "IntentRiskLevel",
+      "type": "string"
+    },
+    "IntentSecurityOutcome": {
+      "enum": [
+        "NOT_EVALUATED",
+        "INCONCLUSIVE",
+        "CONFIRMED"
+      ],
+      "title": "IntentSecurityOutcome",
+      "type": "string"
+    },
+    "IntentValidationEvaluation": {
+      "additionalProperties": false,
+      "properties": {
+        "business_outcome_verified": {
+          "const": false,
+          "default": false,
+          "title": "Business Outcome Verified",
+          "type": "boolean"
+        },
+        "candidate_id": {
+          "pattern": "^CAND_[a-f0-9]{24}$",
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "delivery_verified": {
+          "default": false,
+          "title": "Delivery Verified",
+          "type": "boolean"
+        },
+        "evaluation_id": {
+          "pattern": "^EVA_[a-f0-9]{24}$",
+          "title": "Evaluation Id",
+          "type": "string"
+        },
+        "events": {
+          "items": {
+            "$ref": "#/$defs/IntentValidationEvent"
+          },
+          "maxItems": 128,
+          "title": "Events",
+          "type": "array"
+        },
+        "evidence_refs": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 64,
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "evidence_refs_truncated": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Evidence Refs Truncated",
+          "type": "integer"
+        },
+        "limitations": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 64,
+          "title": "Limitations",
+          "type": "array"
+        },
+        "operation_may_still_be_running": {
+          "default": false,
+          "title": "Operation May Still Be Running",
+          "type": "boolean"
+        },
+        "proposal_id": {
+          "pattern": "^PRP_[a-f0-9]{24}$",
+          "title": "Proposal Id",
+          "type": "string"
+        },
+        "proposal_status": {
+          "$ref": "#/$defs/IntentProposalStatus"
+        },
+        "runtime_task_id": {
+          "pattern": "^TASK_[a-f0-9]{32}$",
+          "title": "Runtime Task Id",
+          "type": "string"
+        },
+        "security_outcome": {
+          "$ref": "#/$defs/IntentSecurityOutcome"
+        },
+        "source_task_ids": {
+          "items": {
+            "pattern": "^TASK_[a-f0-9]{32}$",
+            "type": "string"
+          },
+          "maxItems": 16,
+          "title": "Source Task Ids",
+          "type": "array"
+        },
+        "task_status": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TaskStatus"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "evaluation_id",
+        "proposal_id",
+        "candidate_id",
+        "runtime_task_id",
+        "proposal_status",
+        "security_outcome"
+      ],
+      "title": "IntentValidationEvaluation",
+      "type": "object"
+    },
+    "IntentValidationEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "component_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Component Name"
+        },
+        "event_type": {
+          "$ref": "#/$defs/IntentValidationEventType"
+        },
+        "evidence_refs": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 64,
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "observation_id": {
+          "anyOf": [
+            {
+              "pattern": "^OBS_[a-f0-9]{32}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Observation Id"
+        },
+        "package_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Package Name"
+        },
+        "task_id": {
+          "pattern": "^TASK_[a-f0-9]{32}$",
+          "title": "Task Id",
+          "type": "string"
+        },
+        "timestamp": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Timestamp"
+        }
+      },
+      "required": [
+        "event_type",
+        "task_id"
+      ],
+      "title": "IntentValidationEvent",
+      "type": "object"
+    },
+    "IntentValidationEventType": {
+      "enum": [
+        "PLAN_CREATED",
+        "TASK_SUBMITTED",
+        "TASK_STARTED",
+        "INVOCATION_SENT",
+        "DESTINATION_RECEIVED",
+        "DESTINATION_PROCESSING",
+        "SECURITY_BEHAVIOR_OBSERVED",
+        "BUSINESS_OUTCOME_VERIFIED"
+      ],
+      "title": "IntentValidationEventType",
+      "type": "string"
+    },
+    "IntentValidationTaskProposal": {
+      "additionalProperties": false,
+      "properties": {
+        "analysis_task_id": {
+          "pattern": "^TASK_[a-f0-9]{32}$",
+          "title": "Analysis Task Id",
+          "type": "string"
+        },
+        "candidate_id": {
+          "pattern": "^CAND_[a-f0-9]{24}$",
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "component_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Component Name"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "decision_id": {
+          "pattern": "^DEC_[a-f0-9]{24}$",
+          "title": "Decision Id",
+          "type": "string"
+        },
+        "failure_reason": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Failure Reason"
+        },
+        "observation_task_ids": {
+          "items": {
+            "pattern": "^TASK_[a-f0-9]{32}$",
+            "type": "string"
+          },
+          "maxItems": 16,
+          "title": "Observation Task Ids",
+          "type": "array"
+        },
+        "package_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Package Name"
+        },
+        "parameters": {
+          "additionalProperties": true,
+          "title": "Parameters",
+          "type": "object"
+        },
+        "preconditions": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Preconditions",
+          "type": "array"
+        },
+        "proposal_id": {
+          "pattern": "^PRP_[a-f0-9]{24}$",
+          "title": "Proposal Id",
+          "type": "string"
+        },
+        "required_evidence_refs": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 64,
+          "title": "Required Evidence Refs",
+          "type": "array"
+        },
+        "required_evidence_refs_truncated": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Required Evidence Refs Truncated",
+          "type": "integer"
+        },
+        "result_evidence_refs": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 64,
+          "title": "Result Evidence Refs",
+          "type": "array"
+        },
+        "result_evidence_refs_truncated": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Result Evidence Refs Truncated",
+          "type": "integer"
+        },
+        "runtime_task_id": {
+          "pattern": "^TASK_[a-f0-9]{32}$",
+          "title": "Runtime Task Id",
+          "type": "string"
+        },
+        "safety_constraints": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "title": "Safety Constraints",
+          "type": "array"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/IntentProposalStatus",
+          "default": "CREATED"
+        },
+        "surface_task_ids": {
+          "items": {
+            "pattern": "^TASK_[a-f0-9]{32}$",
+            "type": "string"
+          },
+          "maxItems": 8,
+          "title": "Surface Task Ids",
+          "type": "array"
+        },
+        "target": {
+          "$ref": "#/$defs/TaskTarget"
+        },
+        "task_type": {
+          "$ref": "#/$defs/IntentProposalTaskType"
+        },
+        "validation_objective": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Validation Objective",
+          "type": "string"
+        },
+        "validation_plan_id": {
+          "anyOf": [
+            {
+              "pattern": "^IVP_[a-f0-9]{24}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Validation Plan Id"
+        }
+      },
+      "required": [
+        "proposal_id",
+        "candidate_id",
+        "decision_id",
+        "analysis_task_id",
+        "task_type",
+        "target",
+        "session_id",
+        "validation_objective",
+        "safety_constraints",
+        "runtime_task_id"
+      ],
+      "title": "IntentValidationTaskProposal",
+      "type": "object"
+    },
+    "TaskObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confidence"
+        },
+        "data": {
+          "additionalProperties": true,
+          "title": "Data",
+          "type": "object"
+        },
+        "evidence_ref": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence Ref"
+        },
+        "observation_id": {
+          "pattern": "^OBS_[a-f0-9]{32}$",
+          "title": "Observation Id",
+          "type": "string"
+        },
+        "observation_type": {
+          "pattern": "^[A-Z][A-Z0-9_]{1,80}$",
+          "title": "Observation Type",
+          "type": "string"
+        },
+        "source": {
+          "maxLength": 300,
+          "title": "Source",
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/$defs/TaskTarget"
+        },
+        "timestamp": {
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        }
+      },
+      "required": [
+        "observation_type",
+        "source",
+        "target",
+        "data"
+      ],
+      "title": "TaskObservation",
+      "type": "object"
+    },
+    "TaskResult": {
+      "additionalProperties": false,
+      "properties": {
+        "completed_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Completed At"
+        },
+        "duration_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duration Ms"
+        },
+        "errors": {
+          "items": {
+            "$ref": "#/$defs/ErrorDetail"
+          },
+          "title": "Errors",
+          "type": "array"
+        },
+        "evidence_refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "observations": {
+          "items": {
+            "$ref": "#/$defs/TaskObservation"
+          },
+          "maxItems": 128,
+          "title": "Observations",
+          "type": "array"
+        },
+        "operation_may_still_be_running": {
+          "default": false,
+          "title": "Operation May Still Be Running",
+          "type": "boolean"
+        },
+        "result": {
+          "additionalProperties": true,
+          "title": "Result",
+          "type": "object"
+        },
+        "script_execution_id": {
+          "anyOf": [
+            {
+              "pattern": "^EXE_[a-f0-9]{32}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Script Execution Id"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Started At"
+        },
+        "status": {
+          "$ref": "#/$defs/TaskStatus"
+        },
+        "task_id": {
+          "title": "Task Id",
+          "type": "string"
+        },
+        "task_type": {
+          "$ref": "#/$defs/TaskType"
+        }
+      },
+      "required": [
+        "task_id",
+        "task_type",
+        "status"
+      ],
+      "title": "TaskResult",
+      "type": "object"
+    },
+    "TaskStatus": {
+      "enum": [
+        "PENDING",
+        "VALIDATING",
+        "RUNNING",
+        "SUCCEEDED",
+        "FAILED",
+        "TIMED_OUT",
+        "CANCEL_REQUESTED",
+        "CANCELLED",
+        "STOP_UNCONFIRMED"
+      ],
+      "title": "TaskStatus",
+      "type": "string"
+    },
+    "TaskTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "device_serial": {
+          "title": "Device Serial",
+          "type": "string"
+        },
+        "package_name": {
+          "title": "Package Name",
+          "type": "string"
+        },
+        "pid": {
+          "title": "Pid",
+          "type": "integer"
+        },
+        "process_identity": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Process Identity"
+        },
+        "process_name": {
+          "title": "Process Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "device_serial",
+        "package_name",
+        "process_name",
+        "pid"
+      ],
+      "title": "TaskTarget",
+      "type": "object"
+    },
+    "TaskType": {
+      "enum": [
+        "DEVICE_INFO",
+        "APP_PROCESS_LIST",
+        "APP_PROCESS_INFO",
+        "RUNTIME_OBSERVATION",
+        "APP_RUNTIME_ATTACH",
+        "APP_RUNTIME_DETACH",
+        "INTENT_SURFACE_DISCOVERY",
+        "INTENT_RUNTIME_OBSERVATION",
+        "INTENT_CANDIDATE_ANALYSIS",
+        "FRIDA_SCRIPT_EXECUTE",
+        "FRIDA_SCRIPT_STOP"
+      ],
+      "title": "TaskType",
+      "type": "string"
+    }
+  },
+  "$id": "https://local.android-runtime/contracts/intent_orchestration_response.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "decision": {
+      "$ref": "#/$defs/IntentAgentDecision"
+    },
+    "evaluation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/IntentValidationEvaluation"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "proposal": {
+      "$ref": "#/$defs/IntentValidationTaskProposal"
+    },
+    "submission_created": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Submission Created"
+    },
+    "task_result": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TaskResult"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "decision",
+    "proposal"
+  ],
+  "title": "IntentOrchestrationResponse",
+  "type": "object"
+}

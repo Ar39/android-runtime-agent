@@ -3,6 +3,7 @@ from __future__ import annotations
 import threading
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -338,4 +339,61 @@ def test_frida_script_stop_task_can_stop_long_running_script(tmp_path):
     assert stop_result.status == TaskStatus.SUCCEEDED
     assert stop_result.result["status"] == ScriptExecutionStatus.SCRIPT_STOPPED.value
     assert execute_result.status == TaskStatus.CANCELLED
+    manager.shutdown()
+
+
+def test_idempotent_submit_reuses_matching_task_and_rejects_changed_definition(tmp_path):
+    session = make_session()
+    sessions = Mock()
+    sessions.get_session.return_value = session
+    manager = ordinary_manager(tmp_path, sessions)
+    task = make_task(session)
+    manager.handlers = SimpleNamespace(execute=lambda validated: HandlerOutcome(result={"ok": True}))
+    first, created = manager.submit_task_idempotent(task)
+    assert created is True
+    second, created_again = manager.submit_task_idempotent(task)
+    assert created_again is False
+    assert second.task_id == first.task_id
+    with pytest.raises(RuntimeEngineError) as error:
+        manager.submit_task_idempotent(task.model_copy(update={"timeout": task.timeout + 1}))
+    assert error.value.error_code == "TASK_ID_PAYLOAD_MISMATCH"
+    assert manager.wait_task(task.task_id).status == TaskStatus.SUCCEEDED
+    manager.shutdown()
+
+
+def test_idempotent_submit_is_atomic_under_concurrent_workers(tmp_path):
+    session = make_session()
+    sessions = Mock()
+    sessions.get_session.return_value = session
+    manager = ordinary_manager(tmp_path, sessions, workers=2)
+    started = threading.Event()
+    release = threading.Event()
+    calls = []
+    def execute(validated):
+        calls.append(validated.task.task_id)
+        started.set()
+        release.wait(2)
+        return HandlerOutcome(result={"ok": True})
+    manager.handlers = SimpleNamespace(execute=execute)
+    task = make_task(session)
+    barrier = threading.Barrier(3)
+    created = []
+    def submit():
+        barrier.wait()
+        _, is_created = manager.submit_task_idempotent(task)
+        created.append(is_created)
+    workers = [threading.Thread(target=submit) for _ in range(2)]
+    for worker in workers:
+        worker.start()
+    barrier.wait(1)
+    release.set()
+    for worker in workers:
+        worker.join()
+    assert started.wait(1)
+    release.set()
+    assert manager.wait_task(task.task_id).status == TaskStatus.SUCCEEDED
+    assert sorted(created) == [False, True]
+    assert len(manager._results) == 1
+    assert calls.count(task.task_id) == 1
+    assert started.is_set()
     manager.shutdown()

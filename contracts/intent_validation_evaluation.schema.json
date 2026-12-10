@@ -1,0 +1,244 @@
+{
+  "$defs": {
+    "IntentProposalStatus": {
+      "enum": [
+        "CREATED",
+        "READY",
+        "BLOCKED",
+        "SUBMITTED",
+        "COMPLETED",
+        "FAILED",
+        "CANCELLED"
+      ],
+      "title": "IntentProposalStatus",
+      "type": "string"
+    },
+    "IntentSecurityOutcome": {
+      "enum": [
+        "NOT_EVALUATED",
+        "INCONCLUSIVE",
+        "CONFIRMED"
+      ],
+      "title": "IntentSecurityOutcome",
+      "type": "string"
+    },
+    "IntentValidationEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "component_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Component Name"
+        },
+        "event_type": {
+          "$ref": "#/$defs/IntentValidationEventType"
+        },
+        "evidence_refs": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 64,
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "observation_id": {
+          "anyOf": [
+            {
+              "pattern": "^OBS_[a-f0-9]{32}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Observation Id"
+        },
+        "package_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Package Name"
+        },
+        "task_id": {
+          "pattern": "^TASK_[a-f0-9]{32}$",
+          "title": "Task Id",
+          "type": "string"
+        },
+        "timestamp": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Timestamp"
+        }
+      },
+      "required": [
+        "event_type",
+        "task_id"
+      ],
+      "title": "IntentValidationEvent",
+      "type": "object"
+    },
+    "IntentValidationEventType": {
+      "enum": [
+        "PLAN_CREATED",
+        "TASK_SUBMITTED",
+        "TASK_STARTED",
+        "INVOCATION_SENT",
+        "DESTINATION_RECEIVED",
+        "DESTINATION_PROCESSING",
+        "SECURITY_BEHAVIOR_OBSERVED",
+        "BUSINESS_OUTCOME_VERIFIED"
+      ],
+      "title": "IntentValidationEventType",
+      "type": "string"
+    },
+    "TaskStatus": {
+      "enum": [
+        "PENDING",
+        "VALIDATING",
+        "RUNNING",
+        "SUCCEEDED",
+        "FAILED",
+        "TIMED_OUT",
+        "CANCEL_REQUESTED",
+        "CANCELLED",
+        "STOP_UNCONFIRMED"
+      ],
+      "title": "TaskStatus",
+      "type": "string"
+    }
+  },
+  "$id": "https://local.android-runtime/contracts/intent_validation_evaluation.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "business_outcome_verified": {
+      "const": false,
+      "default": false,
+      "title": "Business Outcome Verified",
+      "type": "boolean"
+    },
+    "candidate_id": {
+      "pattern": "^CAND_[a-f0-9]{24}$",
+      "title": "Candidate Id",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "delivery_verified": {
+      "default": false,
+      "title": "Delivery Verified",
+      "type": "boolean"
+    },
+    "evaluation_id": {
+      "pattern": "^EVA_[a-f0-9]{24}$",
+      "title": "Evaluation Id",
+      "type": "string"
+    },
+    "events": {
+      "items": {
+        "$ref": "#/$defs/IntentValidationEvent"
+      },
+      "maxItems": 128,
+      "title": "Events",
+      "type": "array"
+    },
+    "evidence_refs": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 64,
+      "title": "Evidence Refs",
+      "type": "array"
+    },
+    "evidence_refs_truncated": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Evidence Refs Truncated",
+      "type": "integer"
+    },
+    "limitations": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 64,
+      "title": "Limitations",
+      "type": "array"
+    },
+    "operation_may_still_be_running": {
+      "default": false,
+      "title": "Operation May Still Be Running",
+      "type": "boolean"
+    },
+    "proposal_id": {
+      "pattern": "^PRP_[a-f0-9]{24}$",
+      "title": "Proposal Id",
+      "type": "string"
+    },
+    "proposal_status": {
+      "$ref": "#/$defs/IntentProposalStatus"
+    },
+    "runtime_task_id": {
+      "pattern": "^TASK_[a-f0-9]{32}$",
+      "title": "Runtime Task Id",
+      "type": "string"
+    },
+    "security_outcome": {
+      "$ref": "#/$defs/IntentSecurityOutcome"
+    },
+    "source_task_ids": {
+      "items": {
+        "pattern": "^TASK_[a-f0-9]{32}$",
+        "type": "string"
+      },
+      "maxItems": 16,
+      "title": "Source Task Ids",
+      "type": "array"
+    },
+    "task_status": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TaskStatus"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "evaluation_id",
+    "proposal_id",
+    "candidate_id",
+    "runtime_task_id",
+    "proposal_status",
+    "security_outcome"
+  ],
+  "title": "IntentValidationEvaluation",
+  "type": "object"
+}

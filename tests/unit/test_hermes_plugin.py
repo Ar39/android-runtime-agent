@@ -33,7 +33,7 @@ def parse(result: str) -> dict:
 def test_plugin_registers_exact_fixed_purpose_tools_and_skill():
     context = Mock()
     register(context)
-    assert context.register_tool.call_count == 18
+    assert context.register_tool.call_count == 19
     names = {call.kwargs["name"] for call in context.register_tool.call_args_list}
     assert names == set(TOOL_SCHEMAS)
     assert not any("shell" in name or "raw_frida" in name for name in names)
@@ -276,6 +276,61 @@ def test_plugin_submit_intent_candidate_analysis_task(monkeypatch):
     assert body["task_type"] == "INTENT_CANDIDATE_ANALYSIS"
     assert body["parameters"]["max_candidates"] == 16
     assert "script_hash" not in body
+
+
+def test_plugin_orchestrate_intent_validation_forwards_selectors_only(monkeypatch):
+    client = Mock()
+    client.request.return_value = {"decision": {"decision": "BLOCKED"}}
+    monkeypatch.setattr(tools, "_get_client", lambda: client)
+    args = {
+        "operation": "PREPARE",
+        "analysis_task_id": "TASK_" + "a" * 32,
+        "candidate_id": "CAND_" + "b" * 24,
+        "validation_plan_id": "IVP_" + "c" * 24,
+        "suggestion": {"decision": "BLOCKED", "reasoning": ["Evidence is incomplete"]},
+    }
+    result = parse(tools.android_orchestrate_intent_validation(args))
+    assert result["decision"]["decision"] == "BLOCKED"
+    method, path, body = client.request.call_args.args
+    assert method == "POST"
+    assert path == "/api/v1/intents/validation/orchestration"
+    assert body["operation"] == "PREPARE"
+    assert body["candidate_id"] == args["candidate_id"]
+    assert body["suggestion"]["decision"] == "BLOCKED"
+    assert "target" not in body
+    assert "parameters" not in body
+    assert "required_evidence_refs" not in body
+
+
+def test_plugin_orchestrate_intent_validation_rejects_invalid_operation_and_override(monkeypatch):
+    client = Mock()
+    monkeypatch.setattr(tools, "_get_client", lambda: client)
+    base = {"operation": "SUBMIT", "analysis_task_id": "TASK_" + "a" * 32, "candidate_id": "CAND_" + "b" * 24}
+    result = parse(tools.android_orchestrate_intent_validation(base))
+    assert result["error_code"] == "INVALID_TOOL_ARGUMENTS"
+    result = parse(tools.android_orchestrate_intent_validation({**base, "operation": "EXECUTE"}))
+    assert result["error_code"] == "INVALID_TOOL_ARGUMENTS"
+    result = parse(tools.android_orchestrate_intent_validation({**base, "operation": "PREPARE", "target": {"pid": 1}}))
+    assert result["error_code"] == "INVALID_TOOL_ARGUMENTS"
+    result = parse(tools.android_orchestrate_intent_validation({**base, "operation": "PREPARE", "suggestion": {"decision": "CONFIRMED", "reasoning": []}}))
+    assert result["error_code"] == "INVALID_TOOL_ARGUMENTS"
+    client.request.assert_not_called()
+
+
+def test_orchestration_tool_schema_and_skills_describe_python_governed_flow():
+    schema = TOOL_SCHEMAS["android_orchestrate_intent_validation"]["parameters"]
+    assert schema["properties"]["operation"]["enum"] == ["PREPARE", "SUBMIT", "EVALUATE"]
+    assert "target" not in schema["properties"]
+    project = Path(__file__).resolve().parents[2]
+    for relative in (
+        "hermes/skills/android-runtime-testing/SKILL.md",
+        "hermes/plugin/android_runtime/skills/android-runtime-testing/SKILL.md",
+    ):
+        text = (project / relative).read_text()
+        assert "android_orchestrate_intent_validation" in text
+        assert "PREPARE" in text and "SUBMIT" in text and "EVALUATE" in text
+        assert "deterministic Proposal and Runtime Task IDs" in text
+        assert "business success" in text
 
 
 def test_plugin_rejects_unknown_runtime_task_type(monkeypatch):

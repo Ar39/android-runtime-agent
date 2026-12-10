@@ -13,6 +13,13 @@ from android_runtime.intents.candidate_models import (
     IntentSecurityCandidate,
     IntentValidationPlan,
 )
+from android_runtime.intents.decision_models import (
+    IntentAgentDecision,
+    IntentOrchestrationRequest,
+    IntentOrchestrationResponse,
+    IntentValidationEvaluation,
+    IntentValidationTaskProposal,
+)
 from android_runtime.intents.models import DeepLinkRoute, IntentComponent, IntentDiscoveryResult, IntentObservationPayload, IntentSurfaceCorrelation
 from android_runtime.models import RuntimeObservation
 from android_runtime.scripts.models import FridaScriptContract
@@ -59,6 +66,11 @@ def main() -> None:
         "intent_risk_assessment.schema.json": IntentRiskAssessment.model_json_schema(),
         "intent_validation_plan.schema.json": IntentValidationPlan.model_json_schema(),
         "intent_candidate_analysis.schema.json": IntentCandidateAnalysisResult.model_json_schema(),
+        "intent_agent_decision.schema.json": IntentAgentDecision.model_json_schema(),
+        "intent_task_proposal.schema.json": IntentValidationTaskProposal.model_json_schema(),
+        "intent_validation_evaluation.schema.json": IntentValidationEvaluation.model_json_schema(),
+        "intent_orchestration.schema.json": IntentOrchestrationRequest.model_json_schema(),
+        "intent_orchestration_response.schema.json": IntentOrchestrationResponse.model_json_schema(),
         "webview_test_input.schema.json": WebViewTestInput.model_json_schema(),
         "webview_finding.schema.json": WebViewFinding.model_json_schema(),
         "webview_test_report.schema.json": WebViewTestReport.model_json_schema(),

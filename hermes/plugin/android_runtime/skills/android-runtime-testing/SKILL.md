@@ -58,6 +58,16 @@ This Task is deterministic offline analysis and does not require Attach, a live 
 
 Validation Plans are non-executable review artifacts. Exported/Deep Link facts, unknown permissions, missing destinations, and incomplete Evidence remain explicit; no plan may start a component, mutate an Intent, or trigger payment, deletion, publication, transfer, or account changes. Optional narrative suggestions must contain only narrative text and safe review steps; Python controls correlation, facts, risk, status, and Evidence. Never use an LLM suggestion to turn UNKNOWN into CONFIRMED.
 
+### Intent validation orchestration
+
+After the Candidate Analysis Task reaches `SUCCEEDED`, call `android_orchestrate_intent_validation` with `operation=PREPARE`, its `analysis_task_id`, `candidate_id`, and optionally `validation_plan_id`. Read the Python Decision and Proposal rather than choosing a task yourself. The response binds the original Session and exact TaskTarget; do not supply a replacement target, package, Evidence refs, task parameters, or Proposal JSON.
+
+Submit only when the Decision is `ACCEPT_FOR_VALIDATION` and the Proposal is `READY`, by calling the same tool with `operation=SUBMIT` and the selectors plus `proposal_id`. The only supported downstream TaskTypes are passive `INTENT_RUNTIME_OBSERVATION` and offline `INTENT_CANDIDATE_ANALYSIS`. Observation still requires a fresh ATTACHED Session and process identity; offline Analysis can use persisted Evidence after Detach. Active dispatch, component launch, fuzzing, permission bypass, and business-impact validation are BLOCKED.
+
+Poll with `operation=EVALUATE` using the same selectors and `proposal_id`. Repeated SUBMIT/EVALUATE uses the deterministic Proposal and Runtime Task IDs; do not create another Task on retry. A completed Task or an `INVOCATION_SENT` event does not prove `DESTINATION_RECEIVED`, and RECEIVED/PROCESSING does not prove a vulnerability or business success. `security_outcome` and `business_outcome_verified` must remain conservative unless independent impact Evidence exists. Follow the Evaluation's `source_task_ids`, Observation IDs, and Evidence refs back to the original Tasks and Script Evidence.
+
+Optional PREPARE suggestions may contain only `decision` and `reasoning`. A conflicting, malformed, or unavailable LLM suggestion cannot authorize execution or change Python's target, Decision, TaskType, or Evidence. If a Proposal is BLOCKED or FAILED, preserve its `failure_reason` and collect the missing Evidence instead of retrying blindly.
+
 Use `APP_RUNTIME_ATTACH` and `APP_RUNTIME_DETACH` when the Task lifecycle should own Attach/Detach; use the Phase 1 tools when managing the Session directly. Do not issue conflicting lifecycle operations concurrently on one Session.
 
 `FRIDA_SCRIPT_STOP` is also available through the Runtime Task API, but `android_stop_script_execution` is the direct control-plane tool for stopping a known execution. Stop operations do not wait for the Session's ordinary execution lock.
