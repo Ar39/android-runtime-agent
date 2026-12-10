@@ -52,6 +52,7 @@ class IntentRiskReason(ContractModel):
     code: str = Field(min_length=1, max_length=80)
     message: str = Field(min_length=1, max_length=1000)
     supporting_evidence_refs: list[str] = Field(default_factory=list, max_length=32)
+    supporting_evidence_refs_truncated: int = Field(default=0, ge=0)
     missing_evidence: list[str] = Field(default_factory=list, max_length=32)
 
 
@@ -69,6 +70,7 @@ class IntentObservedEndpoint(ContractModel):
     status: Literal["REPORTED", "UNAVAILABLE", "UNVERIFIED"]
     verified: Literal[False] = False
     evidence_refs: list[str] = Field(default_factory=list, max_length=32)
+    evidence_refs_truncated: int = Field(default=0, ge=0)
 
     @field_validator("package_name")
     @classmethod
@@ -104,6 +106,8 @@ class IntentValidationPlan(ContractModel):
     objective: str = Field(min_length=1, max_length=500)
     preconditions: list[str] = Field(default_factory=list, max_length=32)
     test_inputs: list[IntentValidationInput] = Field(default_factory=list, max_length=16)
+    test_inputs_truncated: int = Field(default=0, ge=0)
+    test_inputs_unavailable_reasons: list[str] = Field(default_factory=list, max_length=16)
     validation_steps: list[str] = Field(default_factory=list, max_length=32)
     expected_secure_behavior: str = Field(min_length=1, max_length=1000)
     potential_security_impact: str = Field(min_length=1, max_length=1000)
@@ -115,13 +119,23 @@ class IntentValidationPlan(ContractModel):
     blocked_reasons: list[str] = Field(default_factory=list, max_length=32)
     status: IntentValidationPlanStatus
     evidence_refs: list[str] = Field(default_factory=list, max_length=64)
+    evidence_refs_truncated: int = Field(default=0, ge=0)
     llm_suggestions: list[str] = Field(default_factory=list, max_length=16)
     created_at: datetime = Field(default_factory=utc_now)
 
     @model_validator(mode="after")
     def _blocked_state_is_consistent(self):
-        if self.status == IntentValidationPlanStatus.READY and self.blocked_reasons:
-            raise ValueError("a READY Validation Plan cannot have blocked_reasons")
+        if self.status == IntentValidationPlanStatus.READY and (
+            self.blocked_reasons
+            or self.test_inputs_truncated
+            or self.test_inputs_unavailable_reasons
+            or self.evidence_refs_truncated
+        ):
+            raise ValueError("a READY Validation Plan must have complete inputs, evidence, and no blocked_reasons")
+        if self.status == IntentValidationPlanStatus.READY and self.test_inputs_truncated:
+            raise ValueError("a READY Validation Plan cannot have truncated test_inputs")
+        if self.status == IntentValidationPlanStatus.READY and self.test_inputs_unavailable_reasons:
+            raise ValueError("a READY Validation Plan cannot have unavailable test input evidence")
         if self.status != IntentValidationPlanStatus.BLOCKED and not self.evidence_refs:
             raise ValueError("a non-BLOCKED Validation Plan requires evidence_refs")
         return self
@@ -134,9 +148,12 @@ class IntentSecurityCandidate(IntentRiskAssessment):
     component_type: IntentComponentType | None = None
     intent_surface_id: TaskRef | None = None
     surface_task_ids: list[TaskRef] = Field(default_factory=list, max_length=8)
+    observation_task_ids: list[TaskRef] = Field(default_factory=list, max_length=16)
     observation_ids: list[ObservationRef] = Field(default_factory=list, max_length=64)
+    observation_ids_truncated: int = Field(default=0, ge=0)
     component_id: ComponentRef | None = None
     route_ids: list[RouteRef] = Field(default_factory=list, max_length=64)
+    route_ids_truncated: int = Field(default=0, ge=0)
     schemes: list[str] | None = Field(default=None, max_length=16)
     hosts: list[str] | None = Field(default=None, max_length=32)
     paths: list[str] | None = Field(default=None, max_length=32)
@@ -148,11 +165,17 @@ class IntentSecurityCandidate(IntentRiskAssessment):
     observed_source: IntentObservedEndpoint | None = None
     observed_destination: IntentObservedEndpoint | None = None
     surface_evidence_refs: list[str] = Field(default_factory=list, max_length=32)
+    surface_evidence_refs_truncated: int = Field(default=0, ge=0)
     observation_evidence_refs: list[str] = Field(default_factory=list, max_length=64)
+    observation_evidence_refs_truncated: int = Field(default=0, ge=0)
+    evidence_refs_truncated: int = Field(default=0, ge=0)
     correlation_status: CandidateCorrelationStatus
     match_reasons: list[str] = Field(default_factory=list, max_length=32)
+    match_reasons_truncated: int = Field(default=0, ge=0)
     mismatch_reasons: list[str] = Field(default_factory=list, max_length=32)
+    mismatch_reasons_truncated: int = Field(default=0, ge=0)
     analysis_status: IntentAnalysisStatus
+    missing_evidence_truncated: int = Field(default=0, ge=0)
     delivery_verified: bool = False
     business_outcome_verified: Literal[False] = False
 
@@ -161,7 +184,7 @@ class IntentSecurityCandidate(IntentRiskAssessment):
     def _package(cls, value: str | None) -> str | None:
         return validate_package_name(value) if value is not None else None
 
-    @field_validator("surface_task_ids", "observation_ids", "route_ids")
+    @field_validator("surface_task_ids", "observation_task_ids", "observation_ids", "route_ids")
     @classmethod
     def _unique_ids(cls, value: list[str]) -> list[str]:
         if len(set(value)) != len(value):
@@ -224,9 +247,11 @@ class IntentCandidateAnalysisResult(ContractModel):
     validation_plans: list[IntentValidationPlan] = Field(default_factory=list, max_length=128)
     analysis_status: IntentAnalysisStatus
     limitations: list[str] = Field(default_factory=list, max_length=64)
+    limitations_truncated: int = Field(default=0, ge=0)
     surface_task_ids: list[TaskRef] = Field(default_factory=list, max_length=8)
     observation_task_ids: list[TaskRef] = Field(default_factory=list, max_length=16)
     evidence_refs: list[str] = Field(default_factory=list, max_length=64)
+    evidence_refs_truncated: int = Field(default=0, ge=0)
     source_observation_count: int = Field(default=0, ge=0)
     analyzed_observation_count: int = Field(default=0, ge=0)
     candidates_truncated: int = Field(default=0, ge=0)

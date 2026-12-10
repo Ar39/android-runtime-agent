@@ -63,6 +63,12 @@
           "title": "Evidence Refs",
           "type": "array"
         },
+        "evidence_refs_truncated": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Evidence Refs Truncated",
+          "type": "integer"
+        },
         "package_name": {
           "anyOf": [
             {
@@ -137,6 +143,12 @@
           "maxItems": 32,
           "title": "Supporting Evidence Refs",
           "type": "array"
+        },
+        "supporting_evidence_refs_truncated": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Supporting Evidence Refs Truncated",
+          "type": "integer"
         }
       },
       "required": [
@@ -252,6 +264,12 @@
       "title": "Evidence Refs",
       "type": "array"
     },
+    "evidence_refs_truncated": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Evidence Refs Truncated",
+      "type": "integer"
+    },
     "exported_status": {
       "anyOf": [
         {
@@ -301,6 +319,12 @@
       "title": "Match Reasons",
       "type": "array"
     },
+    "match_reasons_truncated": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Match Reasons Truncated",
+      "type": "integer"
+    },
     "mismatch_reasons": {
       "items": {
         "type": "string"
@@ -308,6 +332,12 @@
       "maxItems": 32,
       "title": "Mismatch Reasons",
       "type": "array"
+    },
+    "mismatch_reasons_truncated": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Mismatch Reasons Truncated",
+      "type": "integer"
     },
     "missing_evidence": {
       "items": {
@@ -317,6 +347,12 @@
       "title": "Missing Evidence",
       "type": "array"
     },
+    "missing_evidence_truncated": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Missing Evidence Truncated",
+      "type": "integer"
+    },
     "observation_evidence_refs": {
       "items": {
         "type": "string"
@@ -325,6 +361,12 @@
       "title": "Observation Evidence Refs",
       "type": "array"
     },
+    "observation_evidence_refs_truncated": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Observation Evidence Refs Truncated",
+      "type": "integer"
+    },
     "observation_ids": {
       "items": {
         "pattern": "^OBS_[a-f0-9]{32}$",
@@ -332,6 +374,21 @@
       },
       "maxItems": 64,
       "title": "Observation Ids",
+      "type": "array"
+    },
+    "observation_ids_truncated": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Observation Ids Truncated",
+      "type": "integer"
+    },
+    "observation_task_ids": {
+      "items": {
+        "pattern": "^TASK_[a-f0-9]{32}$",
+        "type": "string"
+      },
+      "maxItems": 16,
+      "title": "Observation Task Ids",
       "type": "array"
     },
     "observed_destination": {
@@ -429,6 +486,12 @@
       "title": "Route Ids",
       "type": "array"
     },
+    "route_ids_truncated": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Route Ids Truncated",
+      "type": "integer"
+    },
     "schemes": {
       "anyOf": [
         {
@@ -452,6 +515,12 @@
       "maxItems": 32,
       "title": "Surface Evidence Refs",
       "type": "array"
+    },
+    "surface_evidence_refs_truncated": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Surface Evidence Refs Truncated",
+      "type": "integer"
     },
     "surface_task_ids": {
       "items": {

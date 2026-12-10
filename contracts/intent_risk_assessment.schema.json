@@ -50,6 +50,12 @@
           "maxItems": 32,
           "title": "Supporting Evidence Refs",
           "type": "array"
+        },
+        "supporting_evidence_refs_truncated": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Supporting Evidence Refs Truncated",
+          "type": "integer"
         }
       },
       "required": [

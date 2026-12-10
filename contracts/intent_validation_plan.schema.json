@@ -407,6 +407,12 @@
       "title": "Evidence Refs",
       "type": "array"
     },
+    "evidence_refs_truncated": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Evidence Refs Truncated",
+      "type": "integer"
+    },
     "evidence_to_collect": {
       "items": {
         "type": "string"
@@ -483,6 +489,20 @@
       },
       "maxItems": 16,
       "title": "Test Inputs",
+      "type": "array"
+    },
+    "test_inputs_truncated": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Test Inputs Truncated",
+      "type": "integer"
+    },
+    "test_inputs_unavailable_reasons": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 16,
+      "title": "Test Inputs Unavailable Reasons",
       "type": "array"
     },
     "validation_steps": {

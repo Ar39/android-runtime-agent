@@ -95,6 +95,8 @@ class _CandidateWork:
     match_reasons: list[str] = field(default_factory=list)
     mismatch_reasons: list[str] = field(default_factory=list)
     missing_evidence: list[str] = field(default_factory=list)
+    limitations: list[str] = field(default_factory=list)
+    full_evidence_refs: list[str] = field(default_factory=list)
     delivery_verified: bool = False
 
 
@@ -104,6 +106,46 @@ def _unique(values: Iterable[str]) -> list[str]:
 
 def _refs(*groups: Iterable[str]) -> list[str]:
     return _unique(value for group in groups for value in group)
+
+
+def _bounded(values: Iterable[str], limit: int, *, references: bool = False) -> tuple[list[str], int]:
+    items = _unique(values)
+    if references:
+        # Keep canonical Task refs first, then whole-execution Evidence, then
+        # source/message refs. Sorting is stable within each class.
+        def priority(value: str) -> int:
+            if value.startswith("task://"):
+                return 0
+            if value.startswith("script://") and value.endswith("/evidence"):
+                return 1
+            if value.startswith("script://") and "/message/" not in value:
+                return 2
+            if value.startswith("script://"):
+                return 3
+            return 4
+        items = sorted(items, key=priority)
+    return items[:limit], max(0, len(items) - limit)
+
+
+def _record_capacity_limit(work: _CandidateWork, field_name: str, omitted: int) -> None:
+    if omitted:
+        work.limitations.append(
+            f"Candidate {work.data['candidate_id']} field {field_name} omitted {omitted} entries due to output capacity"
+        )
+
+
+def _truncate_candidate_field(
+    work: _CandidateWork,
+    field_name: str,
+    count_field: str,
+    limit: int,
+    *,
+    references: bool = False,
+) -> None:
+    kept, omitted = _bounded(work.data[field_name], limit, references=references)
+    work.data[field_name] = kept
+    work.data[count_field] = omitted
+    _record_capacity_limit(work, field_name, omitted)
 
 
 def _task_ref(task_id: str) -> str:
@@ -158,6 +200,7 @@ def _new_surface_work(surface: SurfaceInput, component: IntentComponent) -> _Can
         "component_type": component.component_type,
         "intent_surface_id": surface.task_id,
         "surface_task_ids": [surface.task_id],
+        "observation_task_ids": [],
         "observation_ids": [],
         "component_id": component.component_id,
         "route_ids": [route.route_id for route in routes],
@@ -273,6 +316,7 @@ def _new_observation_work(
         "component_type": _event_component_type(payload),
         "intent_surface_id": surface_ids[0] if len(surface_ids) == 1 and status == CandidateCorrelationStatus.MATCHED else None,
         "surface_task_ids": _unique(surface_ids),
+        "observation_task_ids": [record.source.task_id],
         "observation_ids": [record.observation.observation_id],
         "component_id": None,
         "route_ids": [],
@@ -313,6 +357,9 @@ def _attach(work: _CandidateWork, record: _ObservationRecord, evaluation: _Evalu
     work.observations.append(record)
     work.statuses.append(evaluation.status)
     work.data["observation_ids"].append(record.observation.observation_id)
+    work.data["observation_task_ids"] = _unique([
+        *work.data["observation_task_ids"], record.source.task_id
+    ])
     work.data["observation_evidence_refs"] = _refs(
         work.data["observation_evidence_refs"], record.evidence_refs
     )
@@ -437,8 +484,17 @@ def _set_endpoints(work: _CandidateWork) -> None:
             destination.component_name = None
             destination.status = "UNVERIFIED"
             work.mismatch_reasons.append("Observed destination endpoints are not consistent across linked Observations")
-        source.evidence_refs = _refs(source.evidence_refs, record.evidence_refs)
-        destination.evidence_refs = _refs(destination.evidence_refs, record.evidence_refs)
+        source = source.model_copy(update={
+            "evidence_refs": _refs(source.evidence_refs, record.evidence_refs)
+        })
+        destination = destination.model_copy(update={
+            "evidence_refs": _refs(destination.evidence_refs, record.evidence_refs)
+        })
+    for name, endpoint in (("observed_source", source), ("observed_destination", destination)):
+        kept, omitted = _bounded(endpoint.evidence_refs, 32, references=True)
+        endpoint.evidence_refs = kept
+        endpoint.evidence_refs_truncated = omitted
+        _record_capacity_limit(work, f"{name}.evidence_refs", omitted)
     work.data["observed_source"] = source
     work.data["observed_destination"] = destination
 
@@ -455,10 +511,15 @@ def _risk(work: _CandidateWork, status: IntentAnalysisStatus) -> tuple[IntentRis
         if rank[risk] > rank[level]:
             level = risk
         missing = _unique([*missing, *absent])
+        supporting, supporting_omitted = _bounded(
+            work.full_evidence_refs or data["evidence_refs"], 32, references=True
+        )
+        _record_capacity_limit(work, "risk_reasons.supporting_evidence_refs", supporting_omitted)
         reasons.append(IntentRiskReason(
             code=code,
             message=message,
-            supporting_evidence_refs=list(data["evidence_refs"]),
+            supporting_evidence_refs=supporting,
+            supporting_evidence_refs_truncated=supporting_omitted,
             missing_evidence=list(absent),
         ))
 
@@ -550,6 +611,7 @@ def _finalize(work: _CandidateWork) -> IntentSecurityCandidate:
         analysis_status = IntentAnalysisStatus.NEEDS_REVIEW
     if correlation_status != CandidateCorrelationStatus.MATCHED or analysis_status == IntentAnalysisStatus.BLOCKED:
         work.delivery_verified = False
+    work.full_evidence_refs = _refs(work.data["evidence_refs"])
     risk_level, reasons, missing = _risk(work, analysis_status)
     if analysis_status == IntentAnalysisStatus.BLOCKED or correlation_status == CandidateCorrelationStatus.INSUFFICIENT_EVIDENCE:
         confidence = FindingConfidence.UNKNOWN
@@ -569,6 +631,14 @@ def _finalize(work: _CandidateWork) -> IntentSecurityCandidate:
         "delivery_verified": work.delivery_verified,
         "business_outcome_verified": False,
     })
+    _truncate_candidate_field(work, "observation_ids", "observation_ids_truncated", 64)
+    _truncate_candidate_field(work, "route_ids", "route_ids_truncated", 64)
+    _truncate_candidate_field(work, "surface_evidence_refs", "surface_evidence_refs_truncated", 32, references=True)
+    _truncate_candidate_field(work, "observation_evidence_refs", "observation_evidence_refs_truncated", 64, references=True)
+    _truncate_candidate_field(work, "evidence_refs", "evidence_refs_truncated", 64, references=True)
+    _truncate_candidate_field(work, "match_reasons", "match_reasons_truncated", 32)
+    _truncate_candidate_field(work, "mismatch_reasons", "mismatch_reasons_truncated", 32)
+    _truncate_candidate_field(work, "missing_evidence", "missing_evidence_truncated", 32)
     return IntentSecurityCandidate.model_validate(work.data)
 
 
@@ -656,9 +726,30 @@ def _plan(
         review.append("Permission requirement and effective enforcement remain unknown")
     if not candidate.observation_ids:
         review.append("No linked runtime Observation is available")
-    inputs = [_route_input(route) for route in work.routes]
-    inputs.extend(_observation_input(record) for record in work.observations)
-    inputs = inputs[:16]
+    all_inputs = [_route_input(route) for route in work.routes]
+    all_inputs.extend(_observation_input(record) for record in work.observations)
+    inputs = all_inputs[:16]
+    inputs_omitted = len(all_inputs) - len(inputs)
+    input_unavailable: list[str] = []
+    if not all_inputs:
+        input_unavailable.append("No Surface Route or Observation inputs are available")
+    else:
+        if any(route.path_pattern for route in work.routes):
+            input_unavailable.append("Some Surface Route pathPattern semantics require separate runtime evidence")
+        if any(not route.parameter_names for route in work.routes):
+            input_unavailable.append("Some Surface Route parameter names are not declared")
+        if any(
+            record.payload.action is None
+            or record.payload.data_uri is None
+            or record.payload.categories is None
+            or record.payload.extras.status == "UNAVAILABLE"
+            for record in work.observations
+        ):
+            input_unavailable.append("Some Observation input fields are unavailable in source evidence")
+    if inputs_omitted:
+        review.append(f"{inputs_omitted} test inputs were omitted because the 16-input capacity was reached")
+        _record_capacity_limit(work, "test_inputs", inputs_omitted)
+    review.extend(input_unavailable)
     if narrative and narrative.objective:
         objective = narrative.objective
     elif work.routes:
@@ -684,12 +775,20 @@ def _plan(
         "A separate human authorization decision is required before any future active validation.",
         "This plan itself authorizes no Intent dispatch or component launch.",
     ]
+    plan_evidence_refs, plan_evidence_omitted = _bounded(
+        _refs(work.full_evidence_refs or candidate.evidence_refs, [_task_ref(analysis_task_id)]),
+        64,
+        references=True,
+    )
+    _record_capacity_limit(work, "validation_plan.evidence_refs", plan_evidence_omitted)
     plan = IntentValidationPlan(
         plan_id=_id("IVP", f"{candidate.candidate_id}\0{objective}"),
         candidate_id=candidate.candidate_id,
         objective=objective,
         preconditions=preconditions,
         test_inputs=inputs,
+        test_inputs_truncated=inputs_omitted,
+        test_inputs_unavailable_reasons=_unique(input_unavailable),
         validation_steps=steps,
         expected_secure_behavior="Unauthorized access is rejected, unsafe inputs have no sensitive effect, and observations are not treated as business outcomes.",
         potential_security_impact="Potential unauthorized access or unsafe input handling remains unconfirmed until independent impact evidence is collected.",
@@ -711,7 +810,8 @@ def _plan(
         confidence=candidate.confidence,
         blocked_reasons=_unique([*blocked, *review]) if status != IntentValidationPlanStatus.READY else [],
         status=status,
-        evidence_refs=_refs(candidate.evidence_refs, [_task_ref(analysis_task_id)]),
+        evidence_refs=plan_evidence_refs,
+        evidence_refs_truncated=plan_evidence_omitted,
         llm_suggestions=suggestions,
     )
     return validate_validation_plan(plan)
@@ -828,7 +928,15 @@ def analyze_intent_candidates(
         evaluations = [_evaluate(record, surface, len(surfaces), limitations) for surface in surfaces]
         full = [item for item in evaluations if item.status == CandidateCorrelationStatus.MATCHED]
         partial = [item for item in evaluations if item.status == CandidateCorrelationStatus.PARTIAL_MATCH]
-        if len(full) == 1:
+        possible_alternatives = any(
+            item.status in {
+                CandidateCorrelationStatus.PARTIAL_MATCH,
+                CandidateCorrelationStatus.INSUFFICIENT_EVIDENCE,
+                CandidateCorrelationStatus.AMBIGUOUS,
+            }
+            for item in evaluations
+        )
+        if len(full) == 1 and not possible_alternatives:
             work = _work_for_evaluation(work_by_component, full[0])
             if work is not None:
                 _attach(work, record, full[0])
@@ -837,7 +945,7 @@ def analyze_intent_candidates(
         # evidence remains an independent, non-uniquely-attributed candidate.
         if any(item.status == CandidateCorrelationStatus.AMBIGUOUS for item in evaluations):
             status = CandidateCorrelationStatus.AMBIGUOUS
-        elif len(full) > 1 or len(partial) > 1:
+        elif len(full) > 1 or len(partial) > 1 or (full and possible_alternatives):
             status = CandidateCorrelationStatus.AMBIGUOUS
         elif evaluations and all(item.status == CandidateCorrelationStatus.UNMATCHED for item in evaluations):
             status = CandidateCorrelationStatus.UNMATCHED
@@ -862,7 +970,13 @@ def analyze_intent_candidates(
     notes: list[str] = []
     if narrative:
         notes.extend(value for value in (narrative.summary, narrative.risk_explanation) if value)
-    all_evidence = _refs(all_evidence, *(candidate.evidence_refs for candidate in retained))
+    retained_ids = {candidate.candidate_id for candidate in retained}
+    for work in works:
+        if work.data["candidate_id"] in retained_ids:
+            limitations.extend(work.limitations)
+    all_evidence = _refs(all_evidence, *(work.full_evidence_refs for work in works))
+    bounded_evidence, evidence_omitted = _bounded(all_evidence, 64, references=True)
+    bounded_limitations, limitations_omitted = _bounded(limitations, 64)
     return IntentCandidateAnalysisResult(
         analysis_task_id=analysis_task_id,
         session_id=session_id,
@@ -871,10 +985,12 @@ def analyze_intent_candidates(
         candidates=retained,
         validation_plans=plans,
         analysis_status=_overall_status(retained),
-        limitations=_unique(limitations),
+        limitations=bounded_limitations,
+        limitations_truncated=limitations_omitted,
         surface_task_ids=surface_ids,
         observation_task_ids=observation_ids,
-        evidence_refs=all_evidence,
+        evidence_refs=bounded_evidence,
+        evidence_refs_truncated=evidence_omitted,
         source_observation_count=source_observation_count,
         analyzed_observation_count=len(records),
         candidates_truncated=truncated,

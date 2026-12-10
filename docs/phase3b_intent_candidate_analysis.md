@@ -4,6 +4,8 @@
 分支：`phase-3b-3-candidate-analysis`
 状态：**实现完成，待独立 Reviewer 审查；不包含主动 Intent Testing**
 
+Review Fix 见 [`phase3b_intent_candidate_analysis_review_fix.md`](phase3b_intent_candidate_analysis_review_fix.md)：补充 Evidence/Observation 容量元数据、MATCHED+PARTIAL 歧义处理和 Validation Plan 输入截断计数，最新测试与限制以该报告为准。
+
 ## 1. 架构和范围
 
 本阶段在既有 Hermes → Loopback FastAPI → Python Runtime → 已授权 Android App 架构上增加离线分析层：

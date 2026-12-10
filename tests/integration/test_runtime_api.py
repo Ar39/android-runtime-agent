@@ -672,7 +672,7 @@ def configure_webview_script_mock(frida):
     return executions
 
 
-def configure_intent_observation_script_mock(frida, *, complete: bool = True):
+def configure_intent_observation_script_mock(frida, *, complete: bool = True, observation_count: int = 1):
     executions = {}
 
     def create(attachment_id, execution_id, source, message_handler):
@@ -701,42 +701,43 @@ def configure_intent_observation_script_mock(frida, *, complete: bool = True):
             "session_id": state["session_id"],
         }})
         if complete:
-            state["handler"]({"type": "send", "payload": {
-                "type": "intent_observation",
-                "event_type": "ACTIVITY_NEW_INTENT_RECEIVED",
-                "delivery_stage": "RECEIVED",
-                "task_id": state["task_id"],
-                "session_id": state["session_id"],
-                "package_name": PACKAGE,
-                "source_component": None,
-                "target_component": "com.example.app.DeepActivity",
-                "intent_target_package": PACKAGE,
-                "action": "android.intent.action.VIEW",
-                "data_uri": {
-                    "uri": "https://example.test/open?id=7",
-                    "scheme": "https",
-                    "host": "example.test",
-                    "port": 443,
-                    "path": "/open",
-                    "redacted": False,
-                    "truncated": False,
-                    "reason": None,
-                },
-                "categories": ["android.intent.category.DEFAULT"],
-                "mime_type": "text/html",
-                "extras": {"status": "COMPLETE", "total_count": 0, "items": [], "truncated": False, "filtered": False, "reason": None},
-                "flags": 0,
-                "observation_source": "frida_java_hook",
-                "hook_name": "Activity.onNewIntent",
-                "caller_identity": None,
-                "runtime_behavior": "CALLBACK_RETURNED",
-                "callback_completed": True,
-                "exception": None,
-                "timestamp": "2026-01-01T00:00:00Z",
-                "confidence": "MEDIUM",
-                "limitations": [],
-                "evidence_refs": [],
-            }})
+            for _ in range(observation_count):
+                state["handler"]({"type": "send", "payload": {
+                    "type": "intent_observation",
+                    "event_type": "ACTIVITY_NEW_INTENT_RECEIVED",
+                    "delivery_stage": "RECEIVED",
+                    "task_id": state["task_id"],
+                    "session_id": state["session_id"],
+                    "package_name": PACKAGE,
+                    "source_component": None,
+                    "target_component": "com.example.app.DeepActivity",
+                    "intent_target_package": PACKAGE,
+                    "action": "android.intent.action.VIEW",
+                    "data_uri": {
+                        "uri": "https://example.test/open?id=7",
+                        "scheme": "https",
+                        "host": "example.test",
+                        "port": 443,
+                        "path": "/open",
+                        "redacted": False,
+                        "truncated": False,
+                        "reason": None,
+                    },
+                    "categories": ["android.intent.category.DEFAULT"],
+                    "mime_type": "text/html",
+                    "extras": {"status": "COMPLETE", "total_count": 0, "items": [], "truncated": False, "filtered": False, "reason": None},
+                    "flags": 0,
+                    "observation_source": "frida_java_hook",
+                    "hook_name": "Activity.onNewIntent",
+                    "caller_identity": None,
+                    "runtime_behavior": "CALLBACK_RETURNED",
+                    "callback_completed": True,
+                    "exception": None,
+                    "timestamp": "2026-01-01T00:00:00Z",
+                    "confidence": "MEDIUM",
+                    "limitations": [],
+                    "evidence_refs": [],
+                }})
             state["handler"]({"type": "send", "payload": {"type": "runtime_task_complete"}})
         return FridaScriptRuntimeStatus(
             execution_id=execution_id, attachment_id=ATTACHMENT_ID, loaded=True, destroyed=False
@@ -923,6 +924,45 @@ def test_intent_candidate_analysis_combined_works_after_detach_without_new_scrip
     assert f"script://{execution_id}/evidence" in result["evidence_refs"]
     assert frida.create_script.call_count == create_calls
     assert adb.get_process_start_time_ticks.call_count == identity_calls
+
+
+def test_intent_candidate_analysis_large_observation_batch_succeeds_with_truncation(client, runtime):
+    _, _, _, frida = runtime
+    configure_intent_observation_script_mock(frida, observation_count=80)
+    created = client.post("/api/v1/sessions", json={"device_serial": SERIAL, "package_name": PACKAGE, "pid": PID})
+    session = created.json()
+    discovery = submit_surface_for_candidate(client, session)
+    client.post(f"/api/v1/sessions/{session['session_id']}/attach")
+    observation_response = submit_task(client, session, "INTENT_RUNTIME_OBSERVATION", {
+        "surface_task_id": discovery["task_id"],
+        "observation_window_seconds": 0.5,
+        "capture_values": True,
+    })
+    observation = observation_response.json()
+    observation_result = wait_for_task(client, observation["task_id"])
+    assert observation_result["status"] == "SUCCEEDED"
+    assert observation_result["result"]["observation_count"] == 80
+    client.post(f"/api/v1/sessions/{session['session_id']}/detach")
+    create_calls = frida.create_script.call_count
+    submitted = submit_task(client, session, "INTENT_CANDIDATE_ANALYSIS", {
+        "surface_task_ids": [discovery["task_id"]],
+        "observation_task_ids": [observation["task_id"]],
+    })
+    result = wait_for_task(client, submitted.json()["task_id"])
+    assert result["status"] == "SUCCEEDED", result
+    analysis = result["result"]
+    assert analysis["source_observation_count"] == 80
+    assert analysis["analyzed_observation_count"] == 80
+    candidate = next(item for item in analysis["candidates"] if item["observation_ids"])
+    assert len(candidate["observation_ids"]) == 64
+    assert candidate["observation_ids_truncated"] == 16
+    assert candidate["evidence_refs_truncated"] > 0
+    assert candidate["observation_task_ids"] == [observation["task_id"]]
+    assert f"task://{observation['task_id']}/result" in result["evidence_refs"]
+    assert analysis["evidence_refs_truncated"] > 0
+    assert analysis["validation_plans"][0]["test_inputs_truncated"] > 0
+    assert any("observation_ids" in item for item in analysis["limitations"])
+    assert frida.create_script.call_count == create_calls
 
 
 def test_intent_candidate_analysis_observation_only_is_conservative(client, runtime):
