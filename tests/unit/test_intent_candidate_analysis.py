@@ -29,6 +29,7 @@ from android_runtime.intents.correlation import correlate_observation
 from android_runtime.intents.models import (
     IntentDeliveryStage,
     IntentDiscoveryResult,
+    IntentFilter,
     IntentObservationPayload,
 )
 from android_runtime.tasks.models import TaskObservation
@@ -64,6 +65,42 @@ def surface_with_route_count(count: int) -> IntentDiscoveryResult:
     value.deep_links = [route(host=f"host{index}.example.test") for index in range(count)]
     value.discovered_route_count = count
     return value
+
+
+def surface_with_dimensions(dimensions: dict[str, list[str]]) -> IntentDiscoveryResult:
+    value = make_surface(exported=True, required_permission="com.example.permission.OPEN")
+    value.deep_links = []
+    value.discovered_route_count = 0
+    base = {
+        "schemes": ["https"],
+        "hosts": ["example.test"],
+        "paths": ["/open"],
+        "actions": ["android.intent.action.VIEW"],
+        "categories": [DEFAULT, BROWSABLE],
+    }
+    base.update(dimensions)
+    limits = {"schemes": 16, "hosts": 32, "paths": 32, "actions": 32, "categories": 32}
+    counts = [max(1, (len(values) + limits[field] - 1) // limits[field]) for field, values in base.items()]
+    filters = []
+    for index in range(max(counts)):
+        filters.append(IntentFilter(**{
+            field: values[index * limits[field]:(index + 1) * limits[field]]
+            for field, values in base.items()
+        }))
+    value.components[0].intent_filters = filters
+    return value
+
+
+def dimension_values(field: str, count: int) -> list[str]:
+    if field == "schemes":
+        return ["https"] + [f"s{index}" for index in range(count - 1)]
+    if field == "hosts":
+        return ["example.test"] + [f"host{index}.example.test" for index in range(count - 1)]
+    if field == "paths":
+        return ["/open"] + [f"/path/{index}" for index in range(count - 1)]
+    if field == "actions":
+        return ["android.intent.action.VIEW"] + [f"com.example.action.{index}" for index in range(count - 1)]
+    return [DEFAULT, BROWSABLE] + [f"com.example.category.{index}" for index in range(count - 2)]
 
 
 def make_observation(**updates) -> TaskObservation:
@@ -709,3 +746,56 @@ def test_ready_plan_cannot_hide_truncated_inputs():
     assert plan.status == IntentValidationPlanStatus.READY
     with pytest.raises(ValidationError):
         IntentValidationPlan.model_validate({**plan.model_dump(), "test_inputs_truncated": 1})
+
+
+@pytest.mark.parametrize(("field", "limit"), [
+    ("schemes", 16),
+    ("hosts", 32),
+    ("paths", 32),
+    ("actions", 32),
+    ("categories", 32),
+])
+@pytest.mark.parametrize("over_limit", [False, True])
+def test_surface_dimension_boundaries_are_bounded_and_reviewed(field, limit, over_limit):
+    values = dimension_values(field, limit + int(over_limit))
+    surface_value = surface_with_dimensions({field: values})
+    observation = make_observation()
+    result = analyze(surface_value=surface_value, observation_values=[observation])
+    repeated = analyze(surface_value=surface_value, observation_values=[observation])
+    candidate = next(item for item in result.candidates if item.observation_ids)
+    retained = getattr(candidate, field)
+    omitted = getattr(candidate, f"{field}_truncated")
+    assert len(retained) <= limit
+    assert len(set(retained)) == len(retained)
+    assert omitted == int(over_limit)
+    assert result.analysis_status == IntentAnalysisStatus.ANALYZED
+    assert getattr(repeated.candidates[0], field) == retained
+    assert getattr(repeated.candidates[0], f"{field}_truncated") == omitted
+    if over_limit:
+        assert any(field in item for item in result.limitations)
+        plan = next(item for item in result.validation_plans if item.candidate_id == candidate.candidate_id)
+        assert plan.status != IntentValidationPlanStatus.READY
+        assert any(field in reason for reason in plan.test_inputs_unavailable_reasons)
+    else:
+        plan = next(item for item in result.validation_plans if item.candidate_id == candidate.candidate_id)
+        assert plan.status == IntentValidationPlanStatus.READY
+
+
+def test_multiple_surface_dimensions_truncate_with_exact_unique_counts():
+    dimensions = {
+        field: dimension_values(field, limit + 1) + dimension_values(field, limit + 1)[:2]
+        for field, limit in (("schemes", 16), ("hosts", 32), ("paths", 32), ("actions", 32), ("categories", 32))
+    }
+    surface_value = surface_with_dimensions(dimensions)
+    observation = make_observation()
+    result = analyze(surface_value=surface_value, observation_values=[observation])
+    repeated = analyze(surface_value=surface_value, observation_values=[observation])
+    candidate = next(item for item in result.candidates if item.observation_ids)
+    for field, limit in (("schemes", 16), ("hosts", 32), ("paths", 32), ("actions", 32), ("categories", 32)):
+        assert len(getattr(candidate, field)) <= limit
+        assert getattr(candidate, f"{field}_truncated") == 1
+        assert any(field in item for item in result.limitations)
+        assert getattr(repeated.candidates[0], f"{field}_truncated") == 1
+    plan = next(item for item in result.validation_plans if item.candidate_id == candidate.candidate_id)
+    assert plan.status != IntentValidationPlanStatus.READY
+    assert len(set(candidate.schemes)) == len(candidate.schemes)

@@ -7,6 +7,8 @@ Review baseline：`bd33c869998a919181852346b62ad640a496cc41`
 
 本次只修复三个独立问题，不重新设计 Candidate Analysis，不增加主动 Intent dispatch、LLM provider、数据库或执行层。
 
+后续 Review Fix 2 见 [`phase3b_intent_candidate_analysis_review_fix_2.md`](phase3b_intent_candidate_analysis_review_fix_2.md)：补充 Surface schemes/hosts/paths/actions/categories 的确定性聚合截断、精确省略计数和 Plan 复核状态。
+
 ## 1. Fix A — Evidence and Observation capacity
 
 ### 统一容量策略

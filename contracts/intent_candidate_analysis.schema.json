@@ -289,6 +289,12 @@
           "default": null,
           "title": "Actions"
         },
+        "actions_truncated": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Actions Truncated",
+          "type": "integer"
+        },
         "analysis_status": {
           "$ref": "#/$defs/IntentAnalysisStatus"
         },
@@ -318,6 +324,12 @@
           ],
           "default": null,
           "title": "Categories"
+        },
+        "categories_truncated": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Categories Truncated",
+          "type": "integer"
         },
         "component_id": {
           "anyOf": [
@@ -407,6 +419,12 @@
           ],
           "default": null,
           "title": "Hosts"
+        },
+        "hosts_truncated": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Hosts Truncated",
+          "type": "integer"
         },
         "intent_surface_id": {
           "anyOf": [
@@ -550,6 +568,12 @@
           "default": null,
           "title": "Paths"
         },
+        "paths_truncated": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Paths Truncated",
+          "type": "integer"
+        },
         "permission_protection_level": {
           "anyOf": [
             {
@@ -617,6 +641,12 @@
           ],
           "default": null,
           "title": "Schemes"
+        },
+        "schemes_truncated": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Schemes Truncated",
+          "type": "integer"
         },
         "surface_evidence_refs": {
           "items": {

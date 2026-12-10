@@ -965,6 +965,36 @@ def test_intent_candidate_analysis_large_observation_batch_succeeds_with_truncat
     assert frida.create_script.call_count == create_calls
 
 
+def test_intent_candidate_analysis_surface_dimension_overflow_succeeds(client, runtime):
+    _, _, adb, frida = runtime
+    extra_paths = "\n".join(f'          Path: "/path/{index}"' for index in range(32))
+    second_filter = (
+        "        def com.example.app/.DeepActivity filter 222\n"
+        "          Action: \"android.intent.action.VIEW\"\n"
+        "          Category: \"android.intent.category.DEFAULT\"\n"
+        "          Scheme: \"https\"\n"
+        "          Host: \"example.test\"\n"
+        f"{extra_paths}\n"
+    )
+    adb.dump_package.return_value = INTENT_DUMP.replace(
+        "Receiver Resolver Table:", second_filter + "Receiver Resolver Table:"
+    )
+    created = client.post("/api/v1/sessions", json={"device_serial": SERIAL, "package_name": PACKAGE, "pid": PID})
+    session = created.json()
+    discovery = submit_surface_for_candidate(client, session)
+    submitted = submit_task(client, session, "INTENT_CANDIDATE_ANALYSIS", {
+        "surface_task_ids": [discovery["task_id"]],
+    })
+    result = wait_for_task(client, submitted.json()["task_id"])
+    assert result["status"] == "SUCCEEDED", result
+    candidate = result["result"]["candidates"][0]
+    assert len(candidate["paths"]) == 32
+    assert candidate["paths_truncated"] == 1
+    assert any("paths" in item for item in result["result"]["limitations"])
+    assert result["result"]["validation_plans"][0]["status"] != "READY"
+    frida.create_script.assert_not_called()
+
+
 def test_intent_candidate_analysis_observation_only_is_conservative(client, runtime):
     _, _, _, frida = runtime
     configure_intent_observation_script_mock(frida)
