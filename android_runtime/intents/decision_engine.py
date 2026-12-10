@@ -291,12 +291,13 @@ class DecisionEngine:
             raise DecisionInputError("The optional LLM Decision suggestion failed strict validation") from exc
         if parsed.decision != decision.decision:
             decision.llm_status = IntentLLMStatus.REJECTED
-            decision.decision = IntentDecisionAction.BLOCKED
-            decision.blocked_reasons = _unique([
-                *decision.blocked_reasons,
-                "The LLM suggestion conflicts with the Python Decision and cannot authorize execution",
-            ])
-            proposal.status = IntentProposalStatus.BLOCKED
+            difference = (
+                f"LLM suggested {parsed.decision.value}, but the Python Decision remains "
+                f"{decision.decision.value}; the suggestion was not adopted"
+            )
+            decision.reasoning = _unique([*decision.reasoning, difference, *parsed.reasoning])
+            # Suggestions are explanatory only. They never alter Python's
+            # authorization decision, Proposal status, target, or TaskType.
             return
         decision.llm_status = IntentLLMStatus.ACCEPTED
         decision.reasoning = _unique([*decision.reasoning, *parsed.reasoning])

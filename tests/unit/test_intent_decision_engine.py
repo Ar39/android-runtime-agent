@@ -148,9 +148,10 @@ def test_llm_invalid_conflict_and_timeout_cannot_authorize_execution():
         suggestion={"decision": "REJECT", "reasoning": ["unsupported by evidence"],
         },
     )
-    assert decision.decision == IntentDecisionAction.BLOCKED
+    assert decision.decision == IntentDecisionAction.ACCEPT_FOR_VALIDATION
     assert decision.llm_status == IntentLLMStatus.REJECTED
-    assert proposal.status == IntentProposalStatus.BLOCKED
+    assert any("Python Decision remains ACCEPT_FOR_VALIDATION" in reason for reason in decision.reasoning)
+    assert proposal.status == IntentProposalStatus.READY
 
     def unavailable(*_args):
         raise TimeoutError("model timeout")
@@ -203,6 +204,35 @@ def test_evidence_capacity_preserves_canonical_analysis_ref_and_count():
     assert decision.supporting_evidence_refs_truncated == 1
     assert proposal.required_evidence_refs_truncated == 1
     assert proposal.required_evidence_refs[0] == f"task://{result.analysis_task_id}/result"
+
+
+def test_python_blocked_or_deferred_decision_cannot_be_changed_by_llm_accept():
+    blocked = ready_result()
+    blocked.candidates[0] = blocked.candidates[0].model_copy(update={
+        "analysis_status": IntentAnalysisStatus.BLOCKED,
+        "delivery_verified": False,
+    })
+    decision, proposal = DecisionEngine().decide(
+        blocked,
+        blocked.candidates[0].candidate_id,
+        suggestion={"decision": "ACCEPT_FOR_VALIDATION", "reasoning": ["try to override"],
+        },
+    )
+    assert decision.decision == IntentDecisionAction.BLOCKED
+    assert decision.llm_status == IntentLLMStatus.REJECTED
+    assert proposal.status == IntentProposalStatus.BLOCKED
+
+    deferred = ready_result()
+    deferred.candidates[0].analysis_status = IntentAnalysisStatus.PARTIAL
+    decision, proposal = DecisionEngine().decide(
+        deferred,
+        deferred.candidates[0].candidate_id,
+        suggestion={"decision": "ACCEPT_FOR_VALIDATION", "reasoning": ["try to override"],
+        },
+    )
+    assert decision.decision == IntentDecisionAction.DEFER
+    assert decision.llm_status == IntentLLMStatus.REJECTED
+    assert proposal.status == IntentProposalStatus.BLOCKED
 
 
 def test_matching_llm_suggestion_is_narrative_only_and_ids_are_stable():

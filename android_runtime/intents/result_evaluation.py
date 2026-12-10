@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+import re
 
-from ..tasks.models import TaskObservation, TaskResult, TaskStatus
+from ..tasks.models import TaskObservation, TaskResult, TaskStatus, TaskType
 from .candidate_models import IntentCandidateAnalysisResult
 from .decision_models import (
     IntentProposalStatus,
@@ -28,6 +29,7 @@ _EVENT_BY_STAGE = {
     IntentDeliveryStage.RECEIVED: IntentValidationEventType.DESTINATION_RECEIVED,
     IntentDeliveryStage.PROCESSING: IntentValidationEventType.DESTINATION_PROCESSING,
 }
+_SCRIPT_MESSAGE_RE = re.compile(r"^script://(EXE_[a-f0-9]{32})/message/(\d+)$")
 
 
 def _unique(values: list[str]) -> list[str]:
@@ -50,13 +52,28 @@ def _script_completed(result: TaskResult) -> bool:
     )
 
 
+def _message_execution_id(evidence_ref: str | None) -> str | None:
+    if not evidence_ref:
+        return None
+    match = _SCRIPT_MESSAGE_RE.fullmatch(evidence_ref)
+    return match.group(1) if match else None
+
+
 def _canonical_observation(result: TaskResult) -> bool:
     canonical = _task_ref(result.task_id)
-    # Candidate Analysis has a task:// canonical Observation; Frida Tasks
-    # instead retain script:// message Evidence on their Observations.
-    return canonical in result.evidence_refs and any(
-        item.evidence_ref for item in result.observations
-    )
+    if canonical not in result.evidence_refs:
+        return False
+    if result.task_type == TaskType.INTENT_RUNTIME_OBSERVATION:
+        execution = result.script_execution_id
+        if not execution or f"script://{execution}/evidence" not in result.evidence_refs:
+            return False
+        return any(
+            item.source == f"frida://{execution}"
+            and item.evidence_ref in result.evidence_refs
+            and _message_execution_id(item.evidence_ref) == execution
+            for item in result.observations
+        )
+    return any(item.evidence_ref for item in result.observations)
 
 
 def _valid_result_envelope(proposal: IntentValidationTaskProposal, result: TaskResult) -> tuple[bool, str | None]:
@@ -89,8 +106,22 @@ def _valid_result_envelope(proposal: IntentValidationTaskProposal, result: TaskR
     return True, None
 
 
-def _verified_observation_ids(results: list[TaskResult]) -> set[str]:
-    verified: set[str] = set()
+def _trusted_result_refs(proposal: IntentValidationTaskProposal, result: TaskResult) -> list[str]:
+    if proposal.task_type == IntentProposalTaskType.OBSERVATION:
+        allowed = {_task_ref(result.task_id)}
+        if result.script_execution_id:
+            allowed.add(f"script://{result.script_execution_id}/evidence")
+        return [ref for ref in result.evidence_refs if ref in allowed]
+    try:
+        analysis = IntentCandidateAnalysisResult.model_validate(result.result)
+    except Exception:
+        return []
+    allowed = {*analysis.evidence_refs, _task_ref(result.task_id)}
+    return [ref for ref in result.evidence_refs if ref in allowed]
+
+
+def _verified_observation_pairs(results: list[TaskResult]) -> set[tuple[str, str]]:
+    verified: set[tuple[str, str]] = set()
     for result in results:
         for value in result.result.get("correlations", []):
             try:
@@ -103,7 +134,8 @@ def _verified_observation_ids(results: list[TaskResult]) -> set[str]:
                 and correlation.observation_id
                 and correlation.evidence_refs
             ):
-                verified.add(correlation.observation_id)
+                for evidence_ref in correlation.evidence_refs:
+                    verified.add((correlation.observation_id, evidence_ref))
     return verified
 
 
@@ -111,7 +143,7 @@ def _event_from_observation(
     observation: TaskObservation,
     source: TaskResult,
     proposal: IntentValidationTaskProposal,
-    verified_ids: set[str],
+    verified_pairs: set[tuple[str, str]],
     limitations: list[str],
 ) -> tuple[IntentValidationEvent | None, bool]:
     value = observation.data.get("payload", observation.data)
@@ -133,13 +165,33 @@ def _event_from_observation(
     event_type = _EVENT_BY_STAGE.get(payload.delivery_stage)
     if event_type is None:
         return None, False
+    execution = source.script_execution_id
+    message_execution = _message_execution_id(observation.evidence_ref)
+    provenance_valid = bool(
+        observation.evidence_ref
+        and observation.evidence_ref in source.evidence_refs
+        and execution
+        and message_execution == execution
+        and observation.source == f"frida://{execution}"
+    )
+    canonical_refs = [_task_ref(source.task_id)]
+    if execution:
+        canonical_refs.append(f"script://{execution}/evidence")
+    if not provenance_valid:
+        limitations.append(f"Observation {observation.observation_id} has incomplete Evidence provenance")
+        return IntentValidationEvent(
+            event_type=event_type,
+            task_id=source.task_id,
+            observation_id=observation.observation_id,
+            evidence_refs=canonical_refs,
+            package_name=payload.package_name,
+            component_name=payload.target_component or payload.source_component,
+            timestamp=payload.timestamp,
+        ), False
     refs = _unique([
-        *source.evidence_refs,
-        *([observation.evidence_ref] if observation.evidence_ref else []),
-        _task_ref(source.task_id),
+        *canonical_refs,
+        observation.evidence_ref,
     ])
-    if observation.evidence_ref is None:
-        limitations.append(f"Observation {observation.observation_id} has no message Evidence ref")
     event = IntentValidationEvent(
         event_type=event_type,
         task_id=source.task_id,
@@ -150,9 +202,9 @@ def _event_from_observation(
         timestamp=payload.timestamp,
     )
     verified = (
-        observation.observation_id in verified_ids
+        (observation.observation_id, observation.evidence_ref) in verified_pairs
         and payload.delivery_stage in {IntentDeliveryStage.RECEIVED, IntentDeliveryStage.PROCESSING}
-        and observation.evidence_ref is not None
+        and provenance_valid
     )
     return event, verified
 
@@ -198,7 +250,7 @@ def evaluate_task_result(
             operation_may_still_be_running=False,
         )
     operation_may_still_be_running = result.operation_may_still_be_running
-    result_refs = list(result.evidence_refs)
+    result_refs = _trusted_result_refs(proposal, result)
     if result.task_id != proposal.runtime_task_id or result.task_type.value != proposal.task_type.value:
         proposal_status = IntentProposalStatus.FAILED
         limitations.append("Task identity or TaskType differs from the Proposal")
@@ -208,7 +260,7 @@ def evaluate_task_result(
         events.append(IntentValidationEvent(
             event_type=IntentValidationEventType.TASK_SUBMITTED,
             task_id=result.task_id,
-            evidence_refs=list(result.evidence_refs),
+            evidence_refs=_trusted_result_refs(proposal, result),
             package_name=proposal.package_name,
             component_name=proposal.component_name,
             timestamp=result.started_at,
@@ -217,7 +269,7 @@ def evaluate_task_result(
             events.append(IntentValidationEvent(
                 event_type=IntentValidationEventType.TASK_STARTED,
                 task_id=result.task_id,
-                evidence_refs=list(result.evidence_refs),
+                evidence_refs=_trusted_result_refs(proposal, result),
                 package_name=proposal.package_name,
                 component_name=proposal.component_name,
                 timestamp=result.started_at,
@@ -243,7 +295,7 @@ def evaluate_task_result(
             events.append(IntentValidationEvent(
                 event_type=IntentValidationEventType.TASK_SUBMITTED,
                 task_id=result.task_id,
-                evidence_refs=list(result.evidence_refs),
+                evidence_refs=_trusted_result_refs(proposal, result),
                 package_name=proposal.package_name,
                 component_name=proposal.component_name,
                 timestamp=result.started_at,
@@ -252,7 +304,7 @@ def evaluate_task_result(
                 events.append(IntentValidationEvent(
                     event_type=IntentValidationEventType.TASK_STARTED,
                     task_id=result.task_id,
-                    evidence_refs=list(result.evidence_refs),
+                    evidence_refs=_trusted_result_refs(proposal, result),
                     package_name=proposal.package_name,
                     component_name=proposal.component_name,
                     timestamp=result.started_at,
@@ -262,10 +314,10 @@ def evaluate_task_result(
             ]
             if proposal.task_type == IntentProposalTaskType.CANDIDATE_ANALYSIS and len(observation_results) != len(proposal.observation_task_ids):
                 limitations.append("One or more source Observation Tasks were unavailable for event evaluation")
-            verified_ids = _verified_observation_ids(observation_results)
+            verified_pairs = _verified_observation_pairs(observation_results)
             for source in observation_results:
                 for observation in source.observations:
-                    event, verified = _event_from_observation(observation, source, proposal, verified_ids, limitations)
+                    event, verified = _event_from_observation(observation, source, proposal, verified_pairs, limitations)
                     if event is not None:
                         events.append(event)
                         delivery_verified = delivery_verified or verified

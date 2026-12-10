@@ -479,7 +479,12 @@ class TaskManager:
             result.status = status
             result.result.update(outcome.result)
             result.observations = outcome.observations[:128]
-            result.evidence_refs = list(dict.fromkeys([*result.evidence_refs, *outcome.evidence_refs]))
+            evidence_refs = [*result.evidence_refs, *outcome.evidence_refs]
+            if result.task_type == TaskType.INTENT_RUNTIME_OBSERVATION:
+                evidence_refs.extend(
+                    item.evidence_ref for item in result.observations if item.evidence_ref
+                )
+            result.evidence_refs = list(dict.fromkeys(evidence_refs))
             self._save_locked(task_id)
 
     def _apply_script_outcome(
@@ -584,7 +589,12 @@ class TaskManager:
                 with self._lock:
                     result = self._get_result(task_id)
                     result.observations = execution.observations[:128]
-                    result.evidence_refs = list(dict.fromkeys([*result.evidence_refs, *execution.evidence_refs]))
+                    evidence_refs = [*result.evidence_refs, *execution.evidence_refs]
+                    if result.task_type == TaskType.INTENT_RUNTIME_OBSERVATION:
+                        evidence_refs.extend(
+                            item.evidence_ref for item in result.observations if item.evidence_ref
+                        )
+                    result.evidence_refs = list(dict.fromkeys(evidence_refs))
                     result.result.update({
                         "execution_id": execution.execution_id,
                         "script_id": execution.contract.script_id,

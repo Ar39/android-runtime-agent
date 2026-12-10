@@ -267,7 +267,11 @@ class TaskHandlers:
                         IntentSurfaceCorrelation.model_validate(item)
                         for item in source.result.get("correlations", [])
                     ),
-                    evidence_refs=tuple(source.evidence_refs),
+                    evidence_refs=tuple(
+                        ref for ref in source.evidence_refs
+                        if not source.script_execution_id
+                        or not ref.startswith(f"script://{source.script_execution_id}/message/")
+                    ),
                     surface_task_id=source.result.get("surface_task_id"),
                     message_count=source.result.get("message_count"),
                     dropped_message_count=source.result.get("dropped_message_count", 0),
