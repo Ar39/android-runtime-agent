@@ -38,26 +38,41 @@ DeepLinkRoute 和 Component IntentFilter 两条路径均使用相同规则，其
 
 `tests/live/test_intent_observation.py` 新增独立 `test_live_intent_observation_captures_normal_ui_delivery`：
 
-- 只有显式设置 `ANDROID_RUNTIME_LIVE_UI_KEYEVENTS` 才运行，且 keyevent 必须来自固定 allowlist。
-- 先等待真实 `intent_monitor_ready`，再由测试进程通过 ADB `input keyevent` 做正常 UI 操作；该操作在被动 Frida Script 外，不调用 `startActivity`、`startService`、`sendBroadcast` 或 `am`。
+- 可显式设置 `ANDROID_RUNTIME_LIVE_UI_KEYEVENTS`（固定 allowlist）或单次 `ANDROID_RUNTIME_LIVE_UI_TAP=x,y`（有界整数坐标），二者不能同时设置。
+- 先等待真实 `intent_monitor_ready`，再由测试进程通过 ADB 做正常 UI 操作；该操作在被动 Frida Script 外，不调用 `startActivity`、`startService`、`sendBroadcast` 或 `am`。
 - 只有捕获到 `SENT`、`RECEIVED` 或 `PROCESSING` 事件，才会检查事件包名、组件、事件类型、Task/Session identity、Observation/Evidence linkage 并将 delivery 测试标为 PASS。
 - `CURRENT_STATE` 继续由原有独立测试验证，不能替代 delivery 事件。没有合适 UI 环境或没有实际 delivery 时，测试明确 `SKIPPED`。
 
-本次实际设备为授权 Pixel 4 XL / Android 13 / Nexus Launcher：
+实际设备为授权 Pixel 4 XL / Android 13 / Nexus Launcher：
 
-- 原有 CURRENT_STATE Live：**1 passed**，证据为 `artifacts/phase3b_intent_observation_live.json`。
-- 配置了 `KEYCODE_ALL_APPS,KEYCODE_HOME`、`KEYCODE_DPAD_CENTER`、`KEYCODE_DPAD_DOWN,KEYCODE_DPAD_CENTER` 的 delivery 尝试均为 **SKIPPED**，没有捕获到真实 delivery 阶段。
-- 设备当时处于 Dozing/锁屏状态；普通唤醒、Menu 和滑动操作未能解锁。没有输入或绕过认证，也没有用脚本主动启动组件。
-- 因此本次实际 delivery stage 为 **N/A（未获得）**，不是 `SENT`、`RECEIVED` 或 `PROCESSING` PASS。最新尝试证据为 `artifacts/phase3b_intent_delivery_live.json`，其中 `active_dispatch=false`，仅有当前状态证据，Session/Frida attachment 清理均为 `CLOSED`。
+- 锁屏时的 keyevent 尝试均为 **SKIPPED**，没有输入或绕过认证。
+- 解锁后，通过 Launcher 当前公开 UI 控件正常触摸现有 **Native Test** 测试 App（`icu.nullptr.nativetest`），没有使用 Intent dispatch API。
+- 最终 delivery Live：**1 passed**，`active_dispatch=false`。实际命令为：
 
-在设备解锁且存在可导航的授权 App/UI 流程后，可重复执行：
+  ```bash
+  ANDROID_RUNTIME_LIVE_SERIAL=<authorized-serial> \
+  ANDROID_RUNTIME_LIVE_PACKAGE=com.google.android.apps.nexuslauncher \
+  ANDROID_RUNTIME_LIVE_UI_TAP=888,2460 \
+  uv run pytest tests/live/test_intent_observation.py::test_live_intent_observation_captures_normal_ui_delivery -q -s
+  ```
 
-```bash
-ANDROID_RUNTIME_LIVE_SERIAL=<authorized-serial> \
-ANDROID_RUNTIME_LIVE_PACKAGE=com.google.android.apps.nexuslauncher \
-ANDROID_RUNTIME_LIVE_UI_KEYEVENTS=KEYCODE_DPAD_CENTER \
-uv run pytest tests/live/test_intent_observation.py::test_live_intent_observation_captures_normal_ui_delivery -q -s
-```
+  坐标是本次 Pixel 4 XL 当前 Launcher 控件的位置，其它设备应先选择自己的授权测试控件，不能盲目复用。
+
+最终捕获的真实事件为：
+
+| 字段 | 实际值 |
+|---|---|
+| delivery stage | **`SENT`** |
+| event type | **`ACTIVITY_INTENT_SENT`** |
+| Hook | `android.app.Activity.startActivityForResult`（另有一条 `startActivity` SENT） |
+| source component | `com.google.android.apps.nexuslauncher.NexusLauncherActivity` |
+| target component / destination package | `null` / `null`（隐式 Intent，未知不猜测） |
+| runtime behavior | `INVOCATION_RETURNED`，原 callback 返回 |
+| Evidence | `script://EXE_cc2eabf07e914172af1a7ae54fd9fd73/message/3` |
+
+Task/Session identity、目标进程和 Evidence linkage 均通过断言。由于该发送事件的 destination package 不可用，Surface correlation 正确为 `INSUFFICIENT_EVIDENCE`，没有凭类名或绑定 Task 包名伪造内部组件匹配，也没有将 SENT 当成 RECEIVED、业务成功或漏洞。
+
+证据为 `artifacts/phase3b_intent_delivery_live.json`；原有 CURRENT_STATE 证据仍为 `artifacts/phase3b_intent_observation_live.json`。两种事件分开记录，Session 和 Frida attachment 清理均为 `CLOSED`。
 
 ## 4. Exact regression results
 
@@ -104,7 +119,7 @@ uv run pytest tests/unit/test_intent_models.py \
 uv run pytest -q
 ```
 
-结果：**368 passed，7 skipped，1 warning**。默认跳过包含未配置 Live 环境的测试；delivery Live 没有被计入通过数。
+结果：**368 passed，7 skipped，1 warning**。默认跳过包含未配置 Live 环境的测试；真实 delivery 通过上节的独立显式 UI Live 运行验证，没有混入默认全量通过数。
 
 ### Static / Hermes
 
@@ -125,19 +140,26 @@ hermes plugins doctor hermes/plugin/android_runtime --ci
 - `tests/integration/test_runtime_api.py`（使 fixture categories 符合修正后的声明/观测关系）
 - `tests/live/test_intent_observation.py`
 - `docs/testing.md`
+- `docs/phase3b_intent_observation.md`（增加最新 Review Fix/Live 状态链接）
 - `docs/phase3b_intent_observation_review_fix.md`（本报告）
 
 没有修改 `IntentScriptGenerator`、Task 生命周期、Script Governance、ADB Runtime API 或主动 Intent dispatch 实现。
 
 ## 6. Known limitations
 
-- 本次没有真实 delivery Live PASS；锁屏环境阻止了正常 UI delivery 验证。只有 CURRENT_STATE Live PASS，不能据此宣称运行时投递已验证。
-- 需要在已解锁、明确授权且具有正常 UI 导航流程的环境重新运行 delivery 测试；没有事件时仍应保持 SKIPPED。
+- 本次真实 Live 证明的是 Launcher 的 `SENT` 发送事件，不是目标 App 的 `RECEIVED`/`PROCESSING`，也不是业务成功；隐式发送的 destination package 仍未知，Surface 不做唯一匹配。
+- UI 坐标具有设备/页面状态依赖性，后续运行必须选择当前授权测试控件；没有合适 UI 或没有事件时仍应保持 SKIPPED。
 - Category/Package 修复只改善关联证据，不证明组件 exported、外部 caller、业务成功或漏洞影响。
 - 不实现主动 Intent 调用、参数变形、Deep Link fuzzing、权限绕过或真实业务操作。
 
-提交信息：
+初始 Review Fix 提交信息：
 
 ```text
 fix: correct Intent correlation and Live delivery validation
+```
+
+解锁后正常触摸验证的后续提交信息：
+
+```text
+test: confirm Live Intent delivery through normal UI
 ```

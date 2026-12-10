@@ -68,6 +68,19 @@ def requested_ui_keyevents() -> list[str]:
     return keyevents
 
 
+def requested_ui_tap() -> tuple[int, int] | None:
+    raw = os.getenv("ANDROID_RUNTIME_LIVE_UI_TAP", "")
+    if not raw:
+        return None
+    try:
+        parts = [int(item.strip()) for item in raw.split(",")]
+    except ValueError as exc:
+        raise ValueError("ANDROID_RUNTIME_LIVE_UI_TAP must be x,y integer coordinates") from exc
+    if len(parts) != 2 or any(item < 0 or item > 10000 for item in parts):
+        raise ValueError("ANDROID_RUNTIME_LIVE_UI_TAP must contain bounded x,y integer coordinates")
+    return parts[0], parts[1]
+
+
 def wait_for_monitor_ready(service, task_id: str, timeout: float = 12.0):
     deadline = time.monotonic() + timeout
     latest = None
@@ -249,9 +262,12 @@ def test_live_intent_observation_is_passive_and_evidence_linked(tmp_path):
 def test_live_intent_observation_captures_normal_ui_delivery(tmp_path):
     """Use ordinary UI navigation outside the passive Script to seek a delivery event."""
     keyevents = requested_ui_keyevents()
-    if not keyevents:
+    tap = requested_ui_tap()
+    if keyevents and tap is not None:
+        raise ValueError("Configure only one of ANDROID_RUNTIME_LIVE_UI_KEYEVENTS and ANDROID_RUNTIME_LIVE_UI_TAP")
+    if not keyevents and tap is None:
         pytest.skip(
-            "SKIPPED: set ANDROID_RUNTIME_LIVE_UI_KEYEVENTS to an authorized normal UI navigation sequence"
+            "SKIPPED: set ANDROID_RUNTIME_LIVE_UI_KEYEVENTS or ANDROID_RUNTIME_LIVE_UI_TAP for authorized normal UI navigation"
         )
     assert SERIAL and PACKAGE
     config = load_config()
@@ -269,6 +285,7 @@ def test_live_intent_observation_captures_normal_ui_delivery(tmp_path):
         "requested_package_name": PACKAGE,
         "requested_pid": PID,
         "ui_keyevents": keyevents,
+        "ui_tap": tap,
         "active_dispatch": False,
         "status": "NOT RUN",
     }
@@ -319,6 +336,16 @@ def test_live_intent_observation_captures_normal_ui_delivery(tmp_path):
             skip_reason = "UNSUPPORTED: one or more passive Intent Hooks were unavailable on this device"
         else:
             try:
+                if tap is not None:
+                    # A single ordinary touch on an explicitly selected UI
+                    # control, never an Intent dispatch API.
+                    service.adb._run(
+                        ["shell", "input", "tap", str(tap[0]), str(tap[1])],
+                        serial=SERIAL,
+                        timeout_seconds=5,
+                    )
+                    artifact.setdefault("ui_actions", []).append(f"tap:{tap[0]},{tap[1]}")
+                    time.sleep(0.4)
                 for keyevent in keyevents:
                     # This is normal UI input outside Frida. It is not an
                     # Intent dispatch API and is restricted to the allowlist.
