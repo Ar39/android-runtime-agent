@@ -4,6 +4,8 @@
 分支：`phase-3b-2-intent-observation`
 状态：**被动运行时 Intent Observation 已实现并完成本地/真机验证；主动 Intent Testing 未开始**
 
+Review Fix 见 [`phase3b_intent_observation_review_fix.md`](phase3b_intent_observation_review_fix.md)：修正 Android incoming-category 方向和 Intent destination package 绑定。最新解锁设备 Live 通过正常触摸 Native Test 测试 App 捕获真实 `ACTIVITY_INTENT_SENT / SENT`，并保留隐式目标包未知时的 `INSUFFICIENT_EVIDENCE`；详细证据和限制以该报告为准。
+
 ## 1. 实现范围
 
 本阶段只观察明确绑定 Android 进程中的实际 Intent 活动，不发送 Intent、不启动组件、不变异输入、不执行真实业务操作。

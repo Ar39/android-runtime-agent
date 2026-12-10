@@ -148,6 +148,21 @@ uv run pytest tests/live/test_intent_observation.py -q -s
 
 A current-state snapshot does not prove a new delivery, caller identity, business success or a vulnerability. Missing Activity state or unsupported Hooks produce `SKIPPED`/`UNSUPPORTED`, not a fabricated PASS. See `docs/phase3b_intent_observation.md` for the Stage 2 implementation report and Live evidence summary.
 
+The review-fix correlation tests cover Android's incoming-category subset rule (`observed.categories ⊆ filter.categories`) and destination-package binding before component/Route association. Unknown packages remain `INSUFFICIENT_EVIDENCE`; external packages cannot inherit a matching class name's Surface IDs.
+
+A separate delivery Live test waits for `intent_monitor_ready`, then uses either an allowlisted normal UI keyevent sequence or one bounded `ANDROID_RUNTIME_LIVE_UI_TAP=x,y` touch outside the passive Script. It requires an actual `SENT`, `RECEIVED` or `PROCESSING` Observation and its Evidence link; `CURRENT_STATE` alone is not accepted:
+
+```bash
+ANDROID_RUNTIME_LIVE_SERIAL=emulator-5554 \
+ANDROID_RUNTIME_LIVE_PACKAGE=com.google.android.apps.nexuslauncher \
+ANDROID_RUNTIME_LIVE_UI_KEYEVENTS=KEYCODE_DPAD_CENTER \
+uv run pytest tests/live/test_intent_observation.py::test_live_intent_observation_captures_normal_ui_delivery -q -s
+```
+
+For a touch-driven controlled App, select its current public UI control and use, for example, `ANDROID_RUNTIME_LIVE_UI_TAP=888,2460` only when those coordinates identify that authorized control on the current device. On the unlocked Pixel 4 XL, tapping the existing Native Test control produced a real `ACTIVITY_INTENT_SENT / SENT` Observation with source `NexusLauncherActivity` and resolvable Script Evidence; its implicit destination package remained `null`, so Surface correlation stayed `INSUFFICIENT_EVIDENCE`.
+
+If the device is locked, no suitable UI flow exists, or no delivery event is observed, this test is `SKIPPED`. See `docs/phase3b_intent_observation_review_fix.md` for the review-fix results and the actual Live status.
+
 ## Full verification
 
 ```bash
