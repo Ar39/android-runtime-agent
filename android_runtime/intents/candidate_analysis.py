@@ -142,7 +142,11 @@ def _truncate_candidate_field(
     *,
     references: bool = False,
 ) -> None:
-    kept, omitted = _bounded(work.data[field_name], limit, references=references)
+    values = work.data[field_name]
+    if values is None:
+        work.data[count_field] = 0
+        return
+    kept, omitted = _bounded(values, limit, references=references)
     work.data[field_name] = kept
     work.data[count_field] = omitted
     _record_capacity_limit(work, field_name, omitted)
@@ -636,6 +640,11 @@ def _finalize(work: _CandidateWork) -> IntentSecurityCandidate:
     _truncate_candidate_field(work, "surface_evidence_refs", "surface_evidence_refs_truncated", 32, references=True)
     _truncate_candidate_field(work, "observation_evidence_refs", "observation_evidence_refs_truncated", 64, references=True)
     _truncate_candidate_field(work, "evidence_refs", "evidence_refs_truncated", 64, references=True)
+    _truncate_candidate_field(work, "schemes", "schemes_truncated", 16)
+    _truncate_candidate_field(work, "hosts", "hosts_truncated", 32)
+    _truncate_candidate_field(work, "paths", "paths_truncated", 32)
+    _truncate_candidate_field(work, "actions", "actions_truncated", 32)
+    _truncate_candidate_field(work, "categories", "categories_truncated", 32)
     _truncate_candidate_field(work, "match_reasons", "match_reasons_truncated", 32)
     _truncate_candidate_field(work, "mismatch_reasons", "mismatch_reasons_truncated", 32)
     _truncate_candidate_field(work, "missing_evidence", "missing_evidence_truncated", 32)
@@ -726,11 +735,24 @@ def _plan(
         review.append("Permission requirement and effective enforcement remain unknown")
     if not candidate.observation_ids:
         review.append("No linked runtime Observation is available")
+    surface_truncated_fields = [
+        field for field in ("schemes", "hosts", "paths", "actions", "categories")
+        if getattr(candidate, f"{field}_truncated", 0)
+    ]
+    if surface_truncated_fields:
+        review.append(
+            "Surface dimensions were truncated and require review: "
+            + ", ".join(surface_truncated_fields)
+        )
     all_inputs = [_route_input(route) for route in work.routes]
     all_inputs.extend(_observation_input(record) for record in work.observations)
     inputs = all_inputs[:16]
     inputs_omitted = len(all_inputs) - len(inputs)
     input_unavailable: list[str] = []
+    if surface_truncated_fields:
+        input_unavailable.append(
+            "Surface dimensions were truncated: " + ", ".join(surface_truncated_fields)
+        )
     if not all_inputs:
         input_unavailable.append("No Surface Route or Observation inputs are available")
     else:

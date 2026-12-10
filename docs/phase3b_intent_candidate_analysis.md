@@ -4,7 +4,7 @@
 分支：`phase-3b-3-candidate-analysis`
 状态：**实现完成，待独立 Reviewer 审查；不包含主动 Intent Testing**
 
-Review Fix 见 [`phase3b_intent_candidate_analysis_review_fix.md`](phase3b_intent_candidate_analysis_review_fix.md)：补充 Evidence/Observation 容量元数据、MATCHED+PARTIAL 歧义处理和 Validation Plan 输入截断计数，最新测试与限制以该报告为准。
+Review Fix 见 [`phase3b_intent_candidate_analysis_review_fix.md`](phase3b_intent_candidate_analysis_review_fix.md)：补充 Evidence/Observation 容量元数据、MATCHED+PARTIAL 歧义处理和 Validation Plan 输入截断计数。Review Fix 2 见 [`phase3b_intent_candidate_analysis_review_fix_2.md`](phase3b_intent_candidate_analysis_review_fix_2.md)：补充 Surface 五类聚合维度的容量处理，最新测试与限制以这些报告为准。
 
 ## 1. 架构和范围
 
