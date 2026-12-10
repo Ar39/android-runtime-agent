@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from ..intents.candidate_models import IntentCandidateAnalysisParameters
 from ..intents.models import IntentObservationTaskParameters, IntentSurfaceDiscoveryParameters
 from ..scripts.models import FridaScriptInput
 from .models import (
@@ -64,6 +65,12 @@ class TaskTypeRegistry:
                 IntentObservationTaskParameters,
                 requires_attached=True,
                 dynamic_script=True,
+            ),
+            TaskType.INTENT_CANDIDATE_ANALYSIS: TaskTypeRegistration(
+                "Analyze persisted Intent Surface and Observation Evidence and generate non-executable Validation Plans",
+                IntentCandidateAnalysisParameters,
+                requires_attached=False,
+                dynamic_script=False,
             ),
             TaskType.FRIDA_SCRIPT_EXECUTE: TaskTypeRegistration(
                 "Validate, execute, monitor, and collect evidence for a dynamic Frida Script",

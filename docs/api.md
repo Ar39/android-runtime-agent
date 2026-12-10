@@ -22,7 +22,7 @@ All success responses are JSON objects. Unknown optional values are emitted as `
 
 | Method | Path | Purpose | Success |
 |---|---|---|---|
-| GET | `/api/v1/task-types` | List the eight registered Task types and independent parameter Schemas | 200 |
+| GET | `/api/v1/task-types` | List the eleven registered Task types and independent parameter Schemas | 200 |
 | POST | `/api/v1/tasks` | Submit an ordinary or governed dynamic-Script Runtime Task | 202 |
 | GET | `/api/v1/tasks/{task_id}` | Query actual Task status, result, Observations, errors, and Evidence links | 200 |
 | POST | `/api/v1/tasks/{task_id}/cancel` | Request cancellation and return the current actual state | 200 |
@@ -39,7 +39,11 @@ Task and Script results include `operation_may_still_be_running` where appropria
 
 Normative contracts:
 
-- `contracts/runtime_task.schema.json` — a `oneOf` union with independent parameter Schemas for all eight Task types.
+- `contracts/runtime_task.schema.json` — a `oneOf` union with independent parameter Schemas for all eleven Task types.
+- `contracts/intent_candidate.schema.json` — offline Candidate and provenance.
+- `contracts/intent_risk_assessment.schema.json` — deterministic risk reasons, confidence and missing evidence.
+- `contracts/intent_validation_plan.schema.json` — non-executable validation plans and safety constraints.
+- `contracts/intent_candidate_analysis.schema.json` — bound Candidate/Plan analysis results.
 - `contracts/frida_script.schema.json` — original LLM source and server-computed `script_hash`.
 - `contracts/runtime_observation.schema.json` — Phase 1 Observation plus the current process identity fields.
 - `contracts/webview_test_input.schema.json` — exact WebView target, scope, constraints, and optional complete custom Frida Scripts.

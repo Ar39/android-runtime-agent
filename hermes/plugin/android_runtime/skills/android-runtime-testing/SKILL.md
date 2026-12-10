@@ -34,6 +34,7 @@ Use `android_submit_runtime_task` only for these ordinary Task types:
 - `APP_RUNTIME_DETACH`
 - `INTENT_SURFACE_DISCOVERY`
 - `INTENT_RUNTIME_OBSERVATION`
+- `INTENT_CANDIDATE_ANALYSIS`
 
 Pass the exact Session target and only parameters defined for that Task type. Query `android_get_runtime_task` until the Task reaches an actual result state. Use `android_get_task_observations` for normalized runtime evidence.
 
@@ -48,6 +49,14 @@ The result is declaration evidence, not runtime-verified reachability. `exported
 Use an ATTACHED Session and submit `INTENT_RUNTIME_OBSERVATION` with a bounded `observation_window_seconds`. Optionally set `surface_task_id` to a successful `INTENT_SURFACE_DISCOVERY` Task from the same Session/target. Poll `android_get_runtime_task` to a terminal state, then use `android_get_task_observations` and `android_get_script_evidence` for the actual events and Evidence references.
 
 This Task is passive: it never dispatches an Intent, starts a component, performs Deep Link fuzzing, or invokes a business method for side effects. `intent_monitor_ready` records Hook coverage and unavailable capabilities. `intent_observation` distinguishes Intent creation, send API calls, component delivery/callbacks and current-state snapshots; none alone proves business success or a vulnerability. Missing fields, redacted extras, unknown callers, partial Hook coverage and `runtime_unverified` Surface correlation must remain explicit limitations.
+
+### Offline Intent Candidate Analysis
+
+After one or more successful `INTENT_SURFACE_DISCOVERY` and/or `INTENT_RUNTIME_OBSERVATION` Tasks, submit `INTENT_CANDIDATE_ANALYSIS` with bounded `surface_task_ids` and/or `observation_task_ids`. At least one source is required; every referenced Task must belong to the exact same Session and TaskTarget. Do not submit raw Surface, Observation, Script, or Evidence payloads as a substitute for governed Task references.
+
+This Task is deterministic offline analysis and does not require Attach, a live device, a new Frida Script, or any Intent dispatch. Poll the analysis Task to a terminal state, then query `android_get_task_observations`. Follow each Candidate's `surface_task_ids`, `observation_ids`, and `evidence_refs` back to the original Task and Script Evidence. `matched`, `partial_match`, `unmatched`, `insufficient_evidence`, and Candidate-level `ambiguous` are evidence states, not vulnerability verdicts. SENT and CURRENT_STATE do not prove RECEIVED/PROCESSING or business success.
+
+Validation Plans are non-executable review artifacts. Exported/Deep Link facts, unknown permissions, missing destinations, and incomplete Evidence remain explicit; no plan may start a component, mutate an Intent, or trigger payment, deletion, publication, transfer, or account changes. Optional narrative suggestions must contain only narrative text and safe review steps; Python controls correlation, facts, risk, status, and Evidence. Never use an LLM suggestion to turn UNKNOWN into CONFIRMED.
 
 Use `APP_RUNTIME_ATTACH` and `APP_RUNTIME_DETACH` when the Task lifecycle should own Attach/Detach; use the Phase 1 tools when managing the Session directly. Do not issue conflicting lifecycle operations concurrently on one Session.
 

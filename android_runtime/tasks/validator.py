@@ -4,17 +4,18 @@ from __future__ import annotations
 
 import json
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from ..core.device_manager import DeviceManager
 from ..core.session_manager import SessionManager
 from ..errors import RuntimeEngineError, conflict
 from ..models import FridaSessionState, RuntimeSession, SessionState
+from ..intents.candidate_models import IntentCandidateAnalysisParameters
 from ..intents.models import IntentObservationTaskParameters
 from ..intents.script_generator import IntentScriptGenerator
 from ..scripts.models import FridaScriptContract, FridaScriptInput, compute_script_hash
-from .models import RuntimeTask, TaskTarget, TaskType
+from .models import RuntimeTask, TaskResult, TaskTarget, TaskType
 from .registry import TaskTypeRegistry, get_task_registry
 
 
@@ -24,6 +25,7 @@ class ValidatedTask:
     parameters: Any
     session: RuntimeSession
     script_contract: FridaScriptContract | None = None
+    referenced_results: dict[str, TaskResult] = field(default_factory=dict)
 
 
 class TaskValidator:
@@ -161,10 +163,100 @@ class TaskValidator:
                 surface_task_id=surface_id,
             )
 
+    def _validate_candidate_reference(
+        self,
+        task: RuntimeTask,
+        reference_id: str,
+        expected_type: TaskType,
+    ) -> TaskResult:
+        source_task = self.surface_tasks.get(reference_id)
+        source_result = self.surface_results.get(reference_id)
+        if source_task is None or source_result is None:
+            raise self._mismatch(
+                "INTENT_ANALYSIS_REFERENCE_NOT_FOUND",
+                "A referenced Surface or Observation Task is unavailable",
+                reference_task_id=reference_id,
+            )
+        if source_task.task_id != reference_id or source_result.task_id != reference_id:
+            raise self._mismatch(
+                "INTENT_ANALYSIS_REFERENCE_INVALID",
+                "The referenced Task identity is inconsistent",
+                reference_task_id=reference_id,
+            )
+        if source_task.task_type != expected_type or source_result.status.value != "SUCCEEDED":
+            raise self._mismatch(
+                "INTENT_ANALYSIS_REFERENCE_NOT_USABLE",
+                "Candidate analysis requires successful Tasks of the declared source type",
+                reference_task_id=reference_id,
+                expected_task_type=expected_type.value,
+                actual_task_type=source_task.task_type.value,
+                actual_status=source_result.status.value,
+            )
+        if source_task.session_id != task.session_id or source_task.target != task.target:
+            raise self._mismatch(
+                "INTENT_ANALYSIS_TARGET_MISMATCH",
+                "Referenced Tasks must have the same Session and complete TaskTarget as the analysis Task",
+                reference_task_id=reference_id,
+            )
+        if f"task://{reference_id}/result" not in source_result.evidence_refs:
+            raise self._mismatch(
+                "INTENT_ANALYSIS_EVIDENCE_INVALID",
+                "The referenced Task lacks its canonical result Evidence reference",
+                reference_task_id=reference_id,
+            )
+        if expected_type == TaskType.INTENT_RUNTIME_OBSERVATION and (
+            not source_result.script_execution_id
+            or (source_result.result.get("script_status") or source_result.result.get("status")) != "SCRIPT_COMPLETED"
+        ):
+            raise self._mismatch(
+                "INTENT_ANALYSIS_EVIDENCE_INVALID",
+                "An Observation reference requires a completed governed Script execution",
+                reference_task_id=reference_id,
+            )
+        return source_result.model_copy(deep=True)
+
+    def _validate_candidate_references(
+        self,
+        task: RuntimeTask,
+        parameters: IntentCandidateAnalysisParameters,
+    ) -> dict[str, TaskResult]:
+        referenced: dict[str, TaskResult] = {}
+        for reference_id in parameters.surface_task_ids:
+            referenced[reference_id] = self._validate_candidate_reference(
+                task, reference_id, TaskType.INTENT_SURFACE_DISCOVERY
+            )
+        surface_ids = set(parameters.surface_task_ids)
+        for reference_id in parameters.observation_task_ids:
+            referenced[reference_id] = self._validate_candidate_reference(
+                task, reference_id, TaskType.INTENT_RUNTIME_OBSERVATION
+            )
+            source_task = self.surface_tasks[reference_id]
+            linked_surface = source_task.parameters.get("surface_task_id")
+            persisted_surface = referenced[reference_id].result.get("surface_task_id")
+            if linked_surface != persisted_surface:
+                raise self._mismatch(
+                    "INTENT_ANALYSIS_EVIDENCE_INVALID",
+                    "Observation parameters and persisted result disagree about the linked Surface",
+                    reference_task_id=reference_id,
+                    parameter_surface_task_id=linked_surface,
+                    result_surface_task_id=persisted_surface,
+                )
+            if linked_surface and surface_ids and linked_surface not in surface_ids:
+                raise self._mismatch(
+                    "INTENT_ANALYSIS_SURFACE_MISMATCH",
+                    "An Observation Task references a Surface outside the analysis input set",
+                    reference_task_id=reference_id,
+                    linked_surface_task_id=linked_surface,
+                )
+        return referenced
+
     def validate(self, task: RuntimeTask) -> ValidatedTask:
         self._validate_metadata_size(task)
         parameters = self.registry.validate_parameters(task.task_type, task.parameters)
-        refresh = task.task_type != TaskType.FRIDA_SCRIPT_STOP
+        refresh = task.task_type not in {
+            TaskType.FRIDA_SCRIPT_STOP,
+            TaskType.INTENT_CANDIDATE_ANALYSIS,
+        }
         session = self.sessions.get_session(task.session_id, refresh=refresh)
         self._validate_target(session, task.target)
         registration = self.registry.get(task.task_type)
@@ -196,6 +288,7 @@ class TaskValidator:
                     {"session_id": session.session_id},
                 )
         script_contract = None
+        referenced_results: dict[str, TaskResult] = {}
         if task.task_type == TaskType.FRIDA_SCRIPT_EXECUTE:
             assert isinstance(parameters, FridaScriptInput)
             script_contract = self.build_script_contract(task, parameters)
@@ -203,9 +296,13 @@ class TaskValidator:
             assert isinstance(parameters, IntentObservationTaskParameters)
             self._validate_surface_reference(task, parameters)
             script_contract = self.build_observation_contract(task, parameters)
+        elif task.task_type == TaskType.INTENT_CANDIDATE_ANALYSIS:
+            assert isinstance(parameters, IntentCandidateAnalysisParameters)
+            referenced_results = self._validate_candidate_references(task, parameters)
         return ValidatedTask(
             task=task,
             parameters=parameters,
             session=session,
             script_contract=script_contract,
+            referenced_results=referenced_results,
         )
