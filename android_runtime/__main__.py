@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 import argparse
+import logging
 
 import uvicorn
 
+from .active.operator import TrustedOperatorConsole
 from .api.app import create_app
 from .config import load_config
+from .errors import RuntimeEngineError
+
+logger = logging.getLogger(__name__)
 
 
 def main() -> None:
@@ -16,13 +21,23 @@ def main() -> None:
     args = parser.parse_args()
     config = load_config(args.config)
     app = create_app(config)
-    uvicorn.run(
-        app,
-        host=config.api.host,
-        port=config.api.port,
-        timeout_keep_alive=5,
-        access_log=True,
-    )
+    console: TrustedOperatorConsole | None = None
+    try:
+        console = TrustedOperatorConsole.from_controlling_tty(app.state.service.active_validation.store)
+        console.start()
+    except RuntimeEngineError as exc:
+        logger.warning("Trusted Operator approval disabled: %s", exc.detail.error_message)
+    try:
+        uvicorn.run(
+            app,
+            host=config.api.host,
+            port=config.api.port,
+            timeout_keep_alive=5,
+            access_log=True,
+        )
+    finally:
+        if console is not None:
+            console.close()
 
 
 if __name__ == "__main__":

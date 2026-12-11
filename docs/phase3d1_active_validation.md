@@ -8,6 +8,8 @@
 
 状态：**最小主动验证治理框架已实现；等待独立 Reviewer 审查。**
 
+> 2026-12-11 Recovery Fix：可信 Operator TTY Approval、一次性 Token、consumed grant 和 600 秒最大授权 TTL 见 [Recovery Fix 说明](phase3d1_recovery_approval_ttl.md)。该修复取代本文中旧的调用方自我声明审批语义；本文原有测试数字保留为历史基线。
+
 ## 1. 实现范围
 
 本阶段在现有 Hermes → loopback FastAPI → Python Runtime → TaskManager/TaskValidator → Frida 链路上增加明确授权的 Active Validation Framework。
@@ -50,7 +52,8 @@ Active Validation Evidence evaluation
 `android_runtime/active/models.py` 定义：
 
 - `ActiveValidation`：validation/candidate/plan/analysis IDs、完整 TaskTarget、package/process/device/session、authorization、type、policy、actions、Capabilities、Artifact、deterministic Task ID、Execution ID、状态、Evidence、时间与失败原因。
-- `ActiveAuthorizationRequest` / `ActiveAuthorization`：授权级别、Capabilities、带时区的有效期、approval reference、`EXPLICIT_HUMAN_APPROVAL`，以及 Python 生成的 Target/Session/Plan/Process 绑定。
+- `ActiveApprovalRequest` / `ActiveApprovalRequestView`：只提交期望 expiry 的审批请求，以及不含 Token/digest 的服务端权威审批上下文。
+- `ActiveAuthorizationRequest` / `ActiveAuthorization`：授权级别、Capabilities、UTC expiry、一次性 Operator Token（仅入站 SecretStr）、可信 provenance、context/target hash，以及 Python 生成的 Target/Session/Plan/Process 绑定。旧 confirmation/reference 不再产生信任。
 - `ActiveExecutionPolicy`：execution time、script/payload/action/retry limits、Capabilities、network/file/process access 和 user approval。
 - `ActiveScriptArtifact`：Artifact/Script IDs、注册状态、source、SHA-256、Target/Session/Validation 绑定、Capability declaration、expected Observations、Execution ID。
 - `ActiveExecutionResult` / `ActiveValidationResponse`：Task/Execution/Script 状态、Evidence chain、原始 TaskResult、失败原因、partial Evidence 和运行不确定性。
@@ -70,7 +73,7 @@ Evidence 状态：`COMPLETE`、`INSUFFICIENT_EVIDENCE`、`NEEDS_REVIEW`。`secur
 - 授权只能创建一次，不能续期或在同一 Validation 上替换。
 - 授权绑定 validation、candidate、plan、package、process、device、session 和 process identity。
 - authorization Capabilities 必须与 Validation policy 完全一致。
-- 有效期必须带时区并晚于当前时间。
+- 有效期必须带时区并晚于当前时间；Recovery Fix 后原始授权 TTL 最大为 600 秒，Worker 同时校验 consumed Operator grant。
 - TaskValidator 在每次新执行前重新检查：剩余授权时间必须覆盖**完整 Task timeout**，不能只检查开始时尚未过期。
 - 无授权、过期、跨 Package/Session/Device/Plan/Process 的授权均 fail closed。
 
@@ -157,6 +160,7 @@ COMPLETED 需要同时满足：
 Loopback API：
 
 - `POST /api/v1/active-validations/prepare`
+- `POST /api/v1/active-validations/{validation_id}/approval-request`
 - `POST /api/v1/active-validations/{validation_id}/authorize`
 - `POST /api/v1/active-validations/{validation_id}/submit`
 - `GET /api/v1/active-validations/{validation_id}`
@@ -165,18 +169,21 @@ Loopback API：
 Hermes 工具：
 
 - `android_prepare_active_validation`
+- `android_request_active_validation_approval`
 - `android_authorize_active_validation`
 - `android_submit_active_validation`
 - `android_get_active_validation_status`
 - `android_cancel_active_validation`
 
-Hermes 工具总数由 19 增至 **24**。工具只接受结构化 selectors、policy、actions 和 authorization 字段，不接受 Target override 或主动 Script source。Python 负责最终状态、授权与执行控制。
+Recovery Fix 后 Hermes 工具总数为 **25**。工具只接受结构化 selectors、policy、actions、审批请求和已签发 opaque Token，不接受 Target override、主动 Script source 或 Token 生成参数。Python 负责最终状态、授权与执行控制。
 
 ## 10. 持久化
 
-`ActiveValidationStore` 在 Task state 目录下的 `active-validation/` 中保存每个 `VAL_<id>.json`。写入采用同目录 temporary file、fsync、mode 0600 和 atomic replace，无数据库。Task/Script 的原有持久化与恢复规则保持不变。
+`ActiveValidationStore` 在 Task state 目录下的 `active-validations/` 中保存每个 `VAL_<id>.json`。写入采用同目录 temporary file、fsync、mode 0600 和 atomic replace，无数据库。审批请求、Token digest 和 consumed grant 只在进程内保存；重启后未消费 Token 失效，缺少 consumed grant 的持久化授权不能执行。Task/Script 的原有持久化与恢复规则保持不变。
 
-## 11. 验证命令与结果
+## 11. 原始交付的验证命令与历史结果
+
+以下为原始 Phase 3D-1 交付基线；Recovery Fix 的新测试、契约与当前结果见 [Recovery Fix 说明](phase3d1_recovery_approval_ttl.md)。
 
 ### Phase 3D-1 focused
 
@@ -216,7 +223,7 @@ git diff --check
 hermes plugins doctor hermes/plugin/android_runtime --ci
 ```
 
-以上检查通过。8 份新 Active Validation JSON Schema 与 Pydantic parity 测试通过；`frida_script`、`runtime_task` 和 `webview_test_input` Schema 同步包含 RUNTIME_PROBE。Hermes Doctor：**24 tools，0 hooks**。Hermes source update 提示不影响 Doctor 退出码，未修改全局 Hermes 配置。
+以上检查在原始交付时通过。原始交付包含 8 份 Active Validation JSON Schema 和 Hermes Doctor **24 tools，0 hooks**。Recovery Fix 后契约、25-tool Doctor 结果及新安全测试以 Recovery Fix 文档为准。Hermes source update 提示不影响 Doctor 退出码，未修改全局 Hermes 配置。
 
 ## 12. 修改文件
 
@@ -246,6 +253,7 @@ hermes plugins doctor hermes/plugin/android_runtime --ci
 - `tests/integration/test_active_validation_governance.py`
 - `tests/integration/test_active_validation_evidence.py`
 - `docs/phase3d1_active_validation.md`
+- `docs/phase3d1_recovery_approval_ttl.md`（Recovery Fix 当前安全语义）
 
 ### 增量修改
 
@@ -271,7 +279,7 @@ hermes plugins doctor hermes/plugin/android_runtime --ci
 - 没有 Intent dispatch、Deep Link fuzzing、批量 payload、自动遍历组件、权限绕过或业务影响验证。
 - 没有自由执行 LLM 主动 Script；未来 provider/Artifact 类型需要独立安全设计和授权。
 - **本阶段真实 Android Live 测试为 NOT RUN。** 62 个专项测试使用 FastAPI、真实 TaskManager/TaskValidator/ScriptExecutor 与确定性 Frida fake；fake 不代替设备端 Live 证据，历史 Phase 1～3B Live 结果也不作为本阶段 Live PASS。
-- `EXPLICIT_HUMAN_APPROVAL` 是 loopback 信任边界内的结构化授权记录，不是密码学身份认证或设备端用户确认。调用方必须在带外获得真实人类授权；Hermes/LLM 不得自行决定授权。
+- Recovery Fix 前，`EXPLICIT_HUMAN_APPROVAL` 只是 loopback 信任边界内的结构化记录。Recovery Fix 后必须由 Runtime controlling TTY 的可信 Operator 入口签发一次性 Token，并由 Python 验证 Token、完整上下文、单次消费和 consumed grant；Hermes/LLM 不得自行决定或生成审批。
 - Evidence 校验证明本地 governed Task/Script/Observation 关联一致，不是对 App 安全性质的自动判断，也不是远程 attest。
 - Frida 静态策略不是 sandbox；CPU/内存隔离和停止清理仍受既有 Runtime 限制。
 - 自动重试、授权续期、批量执行和破坏性操作均未实现。

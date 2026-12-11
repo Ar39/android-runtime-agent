@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import io
 import json
 import re
 import stat
 import time
 from datetime import datetime, timedelta, timezone
 
+from android_runtime.active.operator import TrustedOperatorConsole
 from android_runtime.active.store import ActiveValidationStore
 
 import pytest
@@ -127,15 +129,49 @@ def prepare_validation(client, analysis, *, policy=None, actions=None):
     return response.json()
 
 
-def authorize_validation(client, validation_id, *, seconds=10, level="ACTIVE_VALIDATION", capabilities=None):
-    response = client.post(f"/api/v1/active-validations/{validation_id}/authorize", json={
+class _TTYBuffer(io.StringIO):
+    def isatty(self):
+        return True
+
+
+def issue_operator_token(client, validation_id, expiry, *, clock=None):
+    """Exercise the real request and Operator console path with a controlled test TTY."""
+    service = client.app.state.service
+    reader = _TTYBuffer()
+    writer = _TTYBuffer()
+    console = TrustedOperatorConsole(service.active_validation.store, reader, writer, clock=clock)
+    console.attach()
+    try:
+        response = client.post(
+            f"/api/v1/active-validations/{validation_id}/approval-request",
+            json={"expires_at": expiry.isoformat()},
+        )
+        if response.status_code != 200:
+            return response, None
+        request_id = response.json()["approval_request_id"]
+        assert "approval_token" not in response.text
+        assert "token_digest" not in response.text
+        reader.write(f"APPROVE {request_id}\n")
+        reader.seek(0)
+        console.approve(request_id)
+        match = re.search(r"APPROVAL_TOKEN=([A-Za-z0-9_-]{43})", writer.getvalue())
+        assert match is not None
+        return response, match.group(1)
+    finally:
+        console.close()
+
+
+def authorize_validation(client, validation_id, *, seconds=10, level="ACTIVE_VALIDATION", capabilities=None, expiry=None):
+    expiry = expiry or (datetime.now(timezone.utc) + timedelta(seconds=seconds))
+    _request, token = issue_operator_token(client, validation_id, expiry)
+    if token is None:
+        return _request
+    return client.post(f"/api/v1/active-validations/{validation_id}/authorize", json={
         "level": level,
         "allowed_capabilities": capabilities or ["RUNTIME_PROBE"],
-        "expires_at": (datetime.now(timezone.utc) + timedelta(seconds=seconds)).isoformat(),
-        "approval_reference": "integration-explicit-human-approval",
-        "confirmation": "EXPLICIT_HUMAN_APPROVAL",
+        "expires_at": expiry.isoformat(),
+        "approval_token": token,
     })
-    return response
 
 
 def wait_validation(client, validation_id, *, timeout=5):

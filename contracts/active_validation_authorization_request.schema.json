@@ -33,15 +33,40 @@
       "type": "array"
     },
     "approval_reference": {
-      "maxLength": 200,
-      "minLength": 1,
-      "title": "Approval Reference",
-      "type": "string"
+      "anyOf": [
+        {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Approval Reference"
+    },
+    "approval_token": {
+      "format": "password",
+      "maxLength": 43,
+      "minLength": 43,
+      "pattern": "^[A-Za-z0-9_-]{43}$",
+      "title": "Approval Token",
+      "type": "string",
+      "writeOnly": true
     },
     "confirmation": {
-      "const": "EXPLICIT_HUMAN_APPROVAL",
-      "title": "Confirmation",
-      "type": "string"
+      "anyOf": [
+        {
+          "const": "EXPLICIT_HUMAN_APPROVAL",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Confirmation"
     },
     "expires_at": {
       "format": "date-time",
@@ -55,8 +80,7 @@
   "required": [
     "level",
     "expires_at",
-    "approval_reference",
-    "confirmation"
+    "approval_token"
   ],
   "title": "ActiveAuthorizationRequest",
   "type": "object"

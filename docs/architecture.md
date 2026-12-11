@@ -103,6 +103,8 @@ Error messages/context are bounded and recursively redacted for token/password/s
 
 ## Local-only threat boundary
 
-The Runtime has no authentication because it is deliberately loopback-only and exposes no general execution primitive. Binding to a non-loopback interface is rejected. The Plugin disables proxy use and redirects, restricts URLs to loopback HTTP, limits response size to 2 MiB, and requires JSON objects.
+Loopback binding limits network exposure but is not caller identity. The ordinary Runtime API does not use a general transport authentication token; non-loopback binding is rejected, and the Plugin disables proxies/redirects, restricts URLs to loopback HTTP, limits responses to 2 MiB, and requires JSON objects.
+
+ACTIVE_VALIDATION has a separate stronger approval boundary: only the Runtime process's controlling-TTY Operator console can generate a one-time, context-bound Approval Token. Python verifies its digest, exact binding, expiry and atomic single consumption; preflight and the TaskManager worker also require the matching process-local consumed grant. Hermes and ordinary localhost callers can request approval but cannot mint a Token or approve themselves. No TTY means approval is unavailable and fails closed. The single-process/TTY trust and restart limitations are documented in [Phase 3D-1 recovery](phase3d1_recovery_approval_ttl.md).
 
 Installing/enabling a Hermes Plugin is a separate user-consent boundary. The installer refuses to overwrite an existing Plugin and never edits unrelated Hermes settings.

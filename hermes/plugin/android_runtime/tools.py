@@ -789,11 +789,30 @@ def android_prepare_active_validation(args: dict, **kwargs: Any) -> str:
     return _json_result(action)
 
 
+def android_request_active_validation_approval(args: dict, **kwargs: Any) -> str:
+    def action() -> dict[str, Any]:
+        allowed = {"validation_id", "expires_at"}
+        _validate_keys(args, allowed, allowed)
+        validation_id = _active_validation_id(args)
+        expires_at = args.get("expires_at")
+        try:
+            parsed = datetime.fromisoformat(expires_at.replace("Z", "+00:00")) if isinstance(expires_at, str) else None
+        except ValueError:
+            parsed = None
+        if parsed is None or parsed.tzinfo is None or parsed.utcoffset() is None:
+            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "expires_at must be an ISO 8601 timestamp with a timezone")
+        return _get_client().request(
+            "POST",
+            f"/api/v1/active-validations/{_quoted(validation_id)}/approval-request",
+            {"expires_at": expires_at},
+        )
+
+    return _json_result(action)
+
+
 def android_authorize_active_validation(args: dict, **kwargs: Any) -> str:
     def action() -> dict[str, Any]:
-        allowed = {
-            "validation_id", "level", "allowed_capabilities", "expires_at", "approval_reference", "confirmation",
-        }
+        allowed = {"validation_id", "level", "allowed_capabilities", "expires_at", "approval_token"}
         _validate_keys(args, allowed, allowed)
         validation_id = _active_validation_id(args)
         if args.get("level") not in {"READ_ONLY", "PASSIVE_OBSERVATION", "ACTIVE_VALIDATION", "DESTRUCTIVE_ACTION"}:
@@ -805,17 +824,14 @@ def android_authorize_active_validation(args: dict, **kwargs: Any) -> str:
             parsed = None
         if parsed is None or parsed.tzinfo is None or parsed.utcoffset() is None:
             raise ToolFailure("INVALID_TOOL_ARGUMENTS", "expires_at must be an ISO 8601 timestamp with a timezone")
-        reference = args.get("approval_reference")
-        if not isinstance(reference, str) or not reference.strip() or len(reference) > 200:
-            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "approval_reference must be non-empty and bounded")
-        if args.get("confirmation") != "EXPLICIT_HUMAN_APPROVAL":
-            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "Explicit human approval confirmation is required")
+        approval_token = args.get("approval_token")
+        if not isinstance(approval_token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", approval_token):
+            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "approval_token must be an operator-issued opaque Token")
         body = {
             "level": args["level"],
             "allowed_capabilities": _active_capabilities(args["allowed_capabilities"]),
             "expires_at": expires_at,
-            "approval_reference": reference,
-            "confirmation": "EXPLICIT_HUMAN_APPROVAL",
+            "approval_token": approval_token,
         }
         return _get_client().request("POST", f"/api/v1/active-validations/{_quoted(validation_id)}/authorize", body)
 
@@ -868,6 +884,7 @@ HANDLERS = {
     "android_get_script_evidence": android_get_script_evidence,
     "android_orchestrate_intent_validation": android_orchestrate_intent_validation,
     "android_prepare_active_validation": android_prepare_active_validation,
+    "android_request_active_validation_approval": android_request_active_validation_approval,
     "android_authorize_active_validation": android_authorize_active_validation,
     "android_submit_active_validation": android_submit_active_validation,
     "android_get_active_validation_status": android_get_active_validation_status,

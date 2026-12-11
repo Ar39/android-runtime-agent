@@ -26,6 +26,8 @@ from ..models import (
     SessionCreateRequest,
 )
 from ..active.models import (
+    ActiveApprovalRequest,
+    ActiveApprovalRequestView,
     ActiveAuthorizationRequest,
     ActiveValidationPrepareRequest,
     ActiveValidationResponse,
@@ -268,6 +270,16 @@ def create_app(config: RuntimeConfig | None = None, service: RuntimeService | No
         return get_service().active_validation.prepare(request)
 
     @app.post(
+        "/api/v1/active-validations/{validation_id}/approval-request",
+        response_model=ActiveApprovalRequestView,
+    )
+    def request_active_validation_approval(
+        request: ActiveApprovalRequest,
+        validation_id: str = Path(pattern=ACTIVE_VALIDATION_PATTERN, max_length=36),
+    ) -> ActiveApprovalRequestView:
+        return get_service().active_validation.request_approval(validation_id, request)
+
+    @app.post(
         "/api/v1/active-validations/{validation_id}/authorize",
         response_model=ActiveValidationResponse,
     )
@@ -318,4 +330,14 @@ def create_app(config: RuntimeConfig | None = None, service: RuntimeService | No
     return app
 
 
-app = create_app()
+_lazy_app: FastAPI | None = None
+
+
+def __getattr__(name: str) -> Any:
+    """Preserve ASGI ``app`` compatibility without eagerly creating a second RuntimeService."""
+    global _lazy_app
+    if name == "app":
+        if _lazy_app is None:
+            _lazy_app = create_app()
+        return _lazy_app
+    raise AttributeError(name)

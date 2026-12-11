@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import jsonschema
@@ -9,6 +9,8 @@ import pytest
 from pydantic import ValidationError
 
 from android_runtime.active.models import (
+    ActiveApprovalRequest,
+    ActiveApprovalRequestView,
     ActiveAuthorization,
     ActiveAuthorizationRequest,
     ActiveExecutionPolicy,
@@ -56,6 +58,7 @@ def test_authorization_requires_timezone_and_unique_registered_capabilities():
         "allowed_capabilities": ["RUNTIME_PROBE"],
         "approval_reference": "human-approval",
         "confirmation": "EXPLICIT_HUMAN_APPROVAL",
+        "approval_token": "A" * 43,
     }
     with pytest.raises(ValidationError):
         ActiveAuthorizationRequest(expires_at=datetime(2026, 12, 10, 12), **base)
@@ -66,7 +69,39 @@ def test_authorization_requires_timezone_and_unique_registered_capabilities():
             level="ACTIVE_VALIDATION",
             approval_reference="human-approval",
             confirmation="EXPLICIT_HUMAN_APPROVAL",
+            approval_token="A" * 43,
         )
+
+
+def test_operator_token_is_required_urlsafe_and_never_serialized():
+    base = {
+        "level": "ACTIVE_VALIDATION",
+        "allowed_capabilities": ["RUNTIME_PROBE"],
+        "expires_at": datetime.now(timezone.utc) + timedelta(seconds=30),
+    }
+    with pytest.raises(ValidationError):
+        ActiveAuthorizationRequest(**base)
+    for token in ("short", "A" * 44, "+" * 43):
+        with pytest.raises(ValidationError):
+            ActiveAuthorizationRequest(**base, approval_token=token)
+    request = ActiveAuthorizationRequest(**base, approval_token="A" * 43)
+    assert "A" * 43 not in repr(request)
+    assert "A" * 43 not in request.model_dump_json()
+    assert "approval_token" not in request.model_dump()
+
+
+def test_approval_request_accepts_only_utc_normalizable_expiry():
+    offset = timezone(timedelta(hours=8))
+    expiry = datetime.now(offset) + timedelta(seconds=30)
+    request = ActiveApprovalRequest(expires_at=expiry)
+    assert request.expires_at.tzinfo == timezone.utc
+    with pytest.raises(ValidationError):
+        ActiveApprovalRequest(expires_at=datetime(2026, 12, 10, 12))
+    with pytest.raises(ValidationError):
+        ActiveApprovalRequest.model_validate({
+            "expires_at": expiry.isoformat(),
+            "operator_approved": True,
+        })
 
 
 def test_script_artifact_hash_is_server_verified():
@@ -95,6 +130,8 @@ def test_script_artifact_hash_is_server_verified():
     [
         ("active_validation.schema.json", ActiveValidation),
         ("active_validation_prepare.schema.json", ActiveValidationPrepareRequest),
+        ("active_validation_approval_request.schema.json", ActiveApprovalRequest),
+        ("active_validation_approval_request_view.schema.json", ActiveApprovalRequestView),
         ("active_validation_authorization_request.schema.json", ActiveAuthorizationRequest),
         ("active_authorization.schema.json", ActiveAuthorization),
         ("active_execution_policy.schema.json", ActiveExecutionPolicy),

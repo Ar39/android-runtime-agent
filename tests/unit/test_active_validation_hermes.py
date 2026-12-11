@@ -38,8 +38,7 @@ def _authorization_args():
         "level": "ACTIVE_VALIDATION",
         "allowed_capabilities": ["RUNTIME_PROBE"],
         "expires_at": "2026-12-10T12:00:00+00:00",
-        "approval_reference": "human-approved-test-case",
-        "confirmation": "EXPLICIT_HUMAN_APPROVAL",
+        "approval_token": "A" * 43,
     }
 
 
@@ -55,14 +54,18 @@ def test_active_validation_hermes_tools_forward_only_governed_fields(monkeypatch
     assert "target" not in body and "source" not in body and "script_hash" not in body
 
     validation_id = "VAL_" + "a" * 32
+    approval_args = {"validation_id": validation_id, "expires_at": "2026-12-10T12:00:00+00:00"}
+    json.loads(tools.android_request_active_validation_approval(approval_args))
+    assert client.request.call_args.args[1] == f"/api/v1/active-validations/{validation_id}/approval-request"
+    assert client.request.call_args.args[2] == {"expires_at": "2026-12-10T12:00:00+00:00"}
+
     json.loads(tools.android_authorize_active_validation(_authorization_args()))
     assert client.request.call_args.args[1] == f"/api/v1/active-validations/{validation_id}/authorize"
     assert client.request.call_args.args[2] == {
         "level": "ACTIVE_VALIDATION",
         "allowed_capabilities": ["RUNTIME_PROBE"],
         "expires_at": "2026-12-10T12:00:00+00:00",
-        "approval_reference": "human-approved-test-case",
-        "confirmation": "EXPLICIT_HUMAN_APPROVAL",
+        "approval_token": "A" * 43,
     }
     json.loads(tools.android_submit_active_validation({"validation_id": validation_id}))
     json.loads(tools.android_get_active_validation_status({"validation_id": validation_id}))
@@ -92,11 +95,12 @@ def test_active_validation_prepare_rejects_unsafe_or_unknown_inputs(mutation, mo
 
 
 @pytest.mark.parametrize("mutation", [
-    lambda args: args.pop("confirmation"),
-    lambda args: args.update({"confirmation": "LLM_APPROVED"}),
+    lambda args: args.pop("approval_token"),
+    lambda args: args.update({"approval_token": "self-generated"}),
+    lambda args: args.update({"confirmation": "EXPLICIT_HUMAN_APPROVAL"}),
+    lambda args: args.update({"approval_reference": "self-declared-reference"}),
     lambda args: args.update({"expires_at": "2026-12-10T12:00:00"}),
     lambda args: args.update({"allowed_capabilities": ["MEMORY_INSPECTION"]}),
-    lambda args: args.update({"approval_reference": ""}),
 ])
 def test_active_validation_authorization_requires_explicit_bounded_approval(mutation, monkeypatch):
     client = Mock()
@@ -105,6 +109,25 @@ def test_active_validation_authorization_requires_explicit_bounded_approval(muta
     mutation(args)
     result = json.loads(tools.android_authorize_active_validation(args))
     assert result["error_code"] == "INVALID_TOOL_ARGUMENTS"
+    client.request.assert_not_called()
+
+
+def test_active_validation_approval_request_cannot_mint_or_override_credentials(monkeypatch):
+    client = Mock()
+    monkeypatch.setattr("hermes.plugin.android_runtime.tools._get_client", lambda: client)
+    for field, value in (
+        ("approval_token", "A" * 43),
+        ("confirmation", "EXPLICIT_HUMAN_APPROVAL"),
+        ("approval_reference", "self-declared"),
+        ("operator_approved", True),
+        ("target", {"package_name": "com.other.app"}),
+    ):
+        result = json.loads(tools.android_request_active_validation_approval({
+            "validation_id": "VAL_" + "a" * 32,
+            "expires_at": "2026-12-10T12:00:00+00:00",
+            field: value,
+        }))
+        assert result["error_code"] == "INVALID_TOOL_ARGUMENTS"
     client.request.assert_not_called()
 
 
@@ -122,6 +145,7 @@ def test_active_validation_status_rejects_target_override(monkeypatch):
 def test_active_validation_tool_schemas_are_strict_and_registered():
     names = {
         "android_prepare_active_validation",
+        "android_request_active_validation_approval",
         "android_authorize_active_validation",
         "android_submit_active_validation",
         "android_get_active_validation_status",
@@ -134,7 +158,10 @@ def test_active_validation_tool_schemas_are_strict_and_registered():
     assert "target" not in prepare["properties"] and "source" not in prepare["properties"]
     authorization = TOOL_SCHEMAS["android_authorize_active_validation"]["parameters"]
     assert authorization["additionalProperties"] is False
-    assert authorization["properties"]["confirmation"]["const"] == "EXPLICIT_HUMAN_APPROVAL"
+    assert "confirmation" not in authorization["properties"]
+    assert "approval_reference" not in authorization["properties"]
+    assert authorization["properties"]["approval_token"]["minLength"] == 43
+    assert "approval_token" in authorization["required"]
     assert "allowed_capabilities" in authorization["required"]
 
 
@@ -146,7 +173,9 @@ def test_active_validation_skill_documents_explicit_human_workflow():
     ):
         text = (project / relative).read_text(encoding="utf-8")
         assert "android_prepare_active_validation" in text
+        assert "android_request_active_validation_approval" in text
         assert "android_authorize_active_validation" in text
+        assert "controlling-TTY console" in text
         assert "EXPLICIT_HUMAN_APPROVAL" in text
         assert "RUNTIME_PROBE" in text
         assert "non-executable" in text

@@ -1,0 +1,164 @@
+{
+  "$defs": {
+    "ActiveCapability": {
+      "description": "Capabilities registered by the Phase 3D-1 executor, not free-form labels.",
+      "enum": [
+        "RUNTIME_PROBE"
+      ],
+      "title": "ActiveCapability",
+      "type": "string"
+    },
+    "ApprovalRequestStatus": {
+      "enum": [
+        "PENDING",
+        "ISSUING",
+        "ISSUED",
+        "CONSUMED",
+        "REVOKED",
+        "EXPIRED"
+      ],
+      "title": "ApprovalRequestStatus",
+      "type": "string"
+    },
+    "TaskTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "device_serial": {
+          "title": "Device Serial",
+          "type": "string"
+        },
+        "package_name": {
+          "title": "Package Name",
+          "type": "string"
+        },
+        "pid": {
+          "title": "Pid",
+          "type": "integer"
+        },
+        "process_identity": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Process Identity"
+        },
+        "process_name": {
+          "title": "Process Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "device_serial",
+        "package_name",
+        "process_name",
+        "pid"
+      ],
+      "title": "TaskTarget",
+      "type": "object"
+    }
+  },
+  "$id": "https://local.android-runtime/contracts/active_validation_approval_request_view.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "allowed_capabilities": {
+      "items": {
+        "$ref": "#/$defs/ActiveCapability"
+      },
+      "maxItems": 4,
+      "minItems": 1,
+      "title": "Allowed Capabilities",
+      "type": "array"
+    },
+    "analysis_task_id": {
+      "pattern": "^TASK_[a-f0-9]{32}$",
+      "title": "Analysis Task Id",
+      "type": "string"
+    },
+    "approval_request_id": {
+      "pattern": "^APR_[a-f0-9]{32}$",
+      "title": "Approval Request Id",
+      "type": "string"
+    },
+    "candidate_id": {
+      "pattern": "^CAND_[a-f0-9]{24}$",
+      "title": "Candidate Id",
+      "type": "string"
+    },
+    "context_hash": {
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Context Hash",
+      "type": "string"
+    },
+    "expires_at": {
+      "format": "date-time",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "level": {
+      "const": "ACTIVE_VALIDATION",
+      "title": "Level",
+      "type": "string"
+    },
+    "requested_at": {
+      "format": "date-time",
+      "title": "Requested At",
+      "type": "string"
+    },
+    "script_hash": {
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Script Hash",
+      "type": "string"
+    },
+    "session_id": {
+      "title": "Session Id",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/ApprovalRequestStatus"
+    },
+    "target": {
+      "$ref": "#/$defs/TaskTarget"
+    },
+    "target_hash": {
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Target Hash",
+      "type": "string"
+    },
+    "validation_id": {
+      "pattern": "^VAL_[a-f0-9]{32}$",
+      "title": "Validation Id",
+      "type": "string"
+    },
+    "validation_plan_id": {
+      "pattern": "^IVP_[a-f0-9]{24}$",
+      "title": "Validation Plan Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "approval_request_id",
+    "validation_id",
+    "analysis_task_id",
+    "candidate_id",
+    "validation_plan_id",
+    "session_id",
+    "level",
+    "allowed_capabilities",
+    "target",
+    "target_hash",
+    "context_hash",
+    "script_hash",
+    "status",
+    "requested_at",
+    "expires_at"
+  ],
+  "title": "ActiveApprovalRequestView",
+  "type": "object"
+}

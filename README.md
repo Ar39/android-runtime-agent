@@ -13,10 +13,12 @@ User
   │
   ▼
 Hermes Agent v0.23+
-  │  native Plugin: eighteen governed JSON tools + two namespaced Skills
+  │  native Plugin: 25 governed JSON tools + a namespaced Skill
   │  loopback HTTP only; no ADB/Frida MCP server
   ▼
 FastAPI on 127.0.0.1:8765
+  │
+  ├── Trusted Operator Console ─ controlling-TTY, one-time Active Validation approval
   │
   ├── Task Manager ─────── per-Session Task serialization, timeout/cancel, durable results
   │   └── Script Governance ─ syntax/policy/target validation, Frida 17 Bridge composition
@@ -32,6 +34,8 @@ FastAPI on 127.0.0.1:8765
 ```
 
 Hermes never receives a general shell, arbitrary ADB command, ungoverned Frida execution route, or Frida Session object. Dynamic JavaScript is accepted only as a `FRIDA_SCRIPT_EXECUTE` Runtime Task and passes through Script Governance. The Runtime Engine makes no LLM decisions.
+
+Active Validation additionally requires a one-time, context-bound Operator Approval Token generated only by the Runtime controlling-TTY console. Hermes may request approval and forward a human-supplied Token but cannot mint or self-approve one. Authorization is limited to 600 seconds and revalidated by the TaskManager worker. See [Trusted Operator Approval recovery](docs/phase3d1_recovery_approval_ttl.md).
 
 ## Implemented boundaries
 

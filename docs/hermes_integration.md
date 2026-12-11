@@ -12,7 +12,7 @@ Integration was developed against the locally installed **Hermes Agent v0.23.1**
 
 No ADB MCP Server, Frida MCP Server, private Hermes monkeypatch, or alternate Agent Framework is used.
 
-`hermes plugins doctor hermes/plugin/android_runtime --ci` verifies discovery, manifest parsing, import, and real registration. Phase 1 registered eight tools; Phase 2 registered sixteen; Phase 3A registers eighteen tools and two Skills.
+`hermes plugins doctor hermes/plugin/android_runtime --ci` verifies discovery, manifest parsing, import, and real registration. Phase 1 registered eight tools; Phase 2 registered sixteen; the current Phase 3D-1 recovery Plugin registers **25 tools** and its namespaced Skill.
 
 ## Tools
 
@@ -52,6 +52,12 @@ Dynamic Script input includes the exact `session_id`, complete Session target wi
 
 The Skill explains how Hermes generates source from authorized goals and prior Observations, how to use structured `send()` messages, when to request completion/stop, and why generated source or LLM analysis is not itself a vulnerability finding.
 
+## Trusted Active Validation approval
+
+Hermes exposes `android_request_active_validation_approval` to create a non-secret approval request and `android_authorize_active_validation` to submit an opaque, one-time Token supplied by the human Operator. Only the Runtime process's controlling-TTY console can generate that Token after request-specific interactive confirmation. There is no Hermes approval-generation tool, no hardcoded Token, and no authorization exemption for the Agent.
+
+Python verifies Token authenticity, exact context, expiry and atomic single use; the TaskManager worker verifies the consumed grant again. Prompt instructions such as “never fabricate approval” are behavior guidance only, not the security control. See [Trusted Operator Approval recovery](phase3d1_recovery_approval_ttl.md).
+
 ## Loopback client behavior
 
 The Plugin uses only Python's standard library, so Hermes does not need to absorb the Runtime Engine's dependency set (`python_runtime: external`). It:
@@ -64,7 +70,7 @@ The Plugin uses only Python's standard library, so Hermes does not need to absor
 - converts network/HTTP/parse errors to `error_code`, `error_message`, `retryable`, and `context`;
 - never emits HTML or Traceback as a normal result.
 
-Default URL: `http://127.0.0.1:8765`. Override with `ANDROID_RUNTIME_API_URL` only for another loopback listener. No authentication token is used or logged.
+Default URL: `http://127.0.0.1:8765`. Override with `ANDROID_RUNTIME_API_URL` only for another loopback listener. No general API transport token is used. A one-time Active Validation Operator Token is transported only in the authorize request body and is never logged by this repository's Plugin; external Hermes transcript/logging behavior is outside this repository's control.
 
 ## Installation
 

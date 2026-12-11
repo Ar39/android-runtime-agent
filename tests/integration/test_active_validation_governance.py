@@ -25,6 +25,13 @@ def authorized(service, client, analysis, *, policy=None):
     return validation_id, service.active_validation.store.get(validation_id)
 
 
+def corrupt_record(service, record):
+    """Inject corrupt in-memory state without adding a production authorization bypass."""
+    store = service.active_validation.store
+    with store._lock:
+        store._records[record.validation_id] = record.model_copy(deep=True)
+
+
 def test_authorization_is_bound_to_package_device_session_plan_process_and_capability(client, runtime):
     service, _, analysis, executions = analysis_binding(client, runtime)
     cases = (
@@ -38,14 +45,14 @@ def test_authorization_is_bound_to_package_device_session_plan_process_and_capab
     for field, value in cases:
         validation_id, record = authorized(service, client, analysis)
         record.authorization = record.authorization.model_copy(update={field: value})
-        service.active_validation.store.save(record)
+        corrupt_record(service, record)
         response = submit_validation(client, validation_id)
         assert response.status_code == 403, (field, response.text)
         assert response.json()["error_code"] == "ACTIVE_AUTHORIZATION_BINDING_MISMATCH"
 
     validation_id, record = authorized(service, client, analysis)
     record.authorization = record.authorization.model_copy(update={"allowed_capabilities": []})
-    service.active_validation.store.save(record)
+    corrupt_record(service, record)
     response = submit_validation(client, validation_id)
     assert response.status_code == 403
     assert response.json()["error_code"] == "ACTIVE_CAPABILITY_NOT_AUTHORIZED"
@@ -231,7 +238,7 @@ def test_authorization_expiring_after_registration_is_rejected(client, runtime):
     assert response.status_code == 200, response.text
     record = service.active_validation.store.get(validation_id)
     record.authorization.expires_at = record.authorization.expires_at.replace(year=2000)
-    service.active_validation.store.save(record)
+    corrupt_record(service, record)
     response = submit_validation(client, validation_id)
     assert response.status_code == 403
     assert response.json()["error_code"] == "ACTIVE_AUTHORIZATION_EXPIRED"
@@ -260,7 +267,7 @@ def test_direct_task_submission_cannot_bypass_active_registration(client, runtim
     validation_id, record = authorized(service, client, analysis)
     task = service.active_validation._build_task(record)
     record.authorization = None
-    service.active_validation.store.save(record)
+    corrupt_record(service, record)
     service.tasks.submit_task(task)
     result = wait_for_task(client, task.task_id)
     assert result["status"] == TaskStatus.FAILED.value
@@ -286,7 +293,7 @@ def test_tampered_human_confirmation_cannot_authorize_execution(client, runtime)
     record = record.model_copy(update={
         "authorization": record.authorization.model_copy(update={"confirmation": "LLM_APPROVED"})
     })
-    service.active_validation.store.save(record)
+    corrupt_record(service, record)
     response = submit_validation(client, validation_id)
     assert response.status_code == 403, response.text
     assert response.json()["error_code"] == "ACTIVE_AUTHORIZATION_CONFIRMATION_INVALID"

@@ -1,0 +1,17 @@
+{
+  "$id": "https://local.android-runtime/contracts/active_validation_approval_request.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "expires_at": {
+      "format": "date-time",
+      "title": "Expires At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "expires_at"
+  ],
+  "title": "ActiveApprovalRequest",
+  "type": "object"
+}

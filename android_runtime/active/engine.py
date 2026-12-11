@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from datetime import datetime
 import hashlib
 import json
 import re
 import uuid
-from datetime import datetime, timezone
 from typing import Any
+
+from pydantic import SecretStr
 
 from ..errors import RuntimeEngineError
 from ..intents.candidate_models import IntentValidationPlanStatus
@@ -21,7 +24,11 @@ from ..scripts.models import (
 )
 from ..tasks.manager import TaskManager
 from ..tasks.models import RuntimeTask, TaskResult, TaskStatus, TaskType
+from .approval import approval_token_digest
 from .models import (
+    MAX_ACTIVE_VALIDATION_TTL_SECONDS,
+    ActiveApprovalRequest,
+    ActiveApprovalRequestView,
     ActiveAuthorization,
     ActiveAuthorizationRequest,
     ActiveCapability,
@@ -42,6 +49,7 @@ from .models import (
 from .store import ActiveValidationStore
 
 _MESSAGE_RE = re.compile(r"^script://(EXE_[a-f0-9]{32})/message/(\d+)$")
+_APPROVAL_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
 _TERMINAL_TASKS = {
     TaskStatus.SUCCEEDED,
     TaskStatus.FAILED,
@@ -94,10 +102,15 @@ class ActiveValidationEngine:
         state_dir: str,
         *,
         store: ActiveValidationStore | None = None,
+        clock: Callable[[], datetime] | None = None,
     ) -> None:
         self.tasks = tasks
         self.intents = intents
         self.store = store or ActiveValidationStore(state_dir)
+        self._clock = clock
+
+    def _now(self) -> datetime:
+        return self._clock() if self._clock is not None else utc_now()
 
     @staticmethod
     def _validate_policy_values(
@@ -251,7 +264,19 @@ class ActiveValidationEngine:
                 "Authorization expiry must include an explicit timezone",
                 status=422,
             )
-        now = utc_now()
+        if authorization.created_at.tzinfo is None or authorization.created_at.utcoffset() is None:
+            raise _error(
+                "ACTIVE_AUTHORIZATION_ISSUED_AT_INVALID",
+                "Authorization issuance time must include an explicit timezone",
+                status=422,
+            )
+        now = self._now()
+        if authorization.created_at > now:
+            raise _error(
+                "ACTIVE_AUTHORIZATION_ISSUED_AT_INVALID",
+                "Authorization issuance time cannot be in the future",
+                status=403,
+            )
         remaining = (authorization.expires_at - now).total_seconds()
         if record.status == ActiveValidationStatus.EXPIRED or remaining <= 0:
             record.status = ActiveValidationStatus.EXPIRED
@@ -265,12 +290,26 @@ class ActiveValidationEngine:
                 status=403,
                 context={"validation_id": record.validation_id},
             )
+        original_ttl = (authorization.expires_at - authorization.created_at).total_seconds()
+        if original_ttl <= 0:
+            raise _error(
+                "ACTIVE_AUTHORIZATION_WINDOW_INVALID",
+                "Authorization expiry must follow its issuance time",
+                status=403,
+            )
+        if original_ttl > MAX_ACTIVE_VALIDATION_TTL_SECONDS:
+            raise _error(
+                "ACTIVE_AUTHORIZATION_TTL_EXCEEDED",
+                f"Authorization TTL cannot exceed {MAX_ACTIVE_VALIDATION_TTL_SECONDS} seconds",
+                status=403,
+            )
         if remaining <= 0.1:
             raise _error(
                 "ACTIVE_AUTHORIZATION_WINDOW_TOO_SHORT",
                 "The remaining authorization window is too short for a governed Runtime Task",
                 status=403,
             )
+        self.store.verify_consumed_grant(record, now)
         return authorization
 
     @staticmethod
@@ -371,6 +410,22 @@ class ActiveValidationEngine:
         self.store.add(record)
         return self._response(record, None)
 
+    def request_approval(
+        self,
+        validation_id: str,
+        request: ActiveApprovalRequest,
+    ) -> ActiveApprovalRequestView:
+        if not self.store.operator_console_available:
+            raise _error(
+                "ACTIVE_OPERATOR_APPROVAL_UNAVAILABLE",
+                "Trusted Operator approval requires the Runtime controlling TTY console",
+                status=503,
+            )
+        record = self.store.get(validation_id)
+        self._candidate_binding(record)
+        self._require_registered_artifact(record)
+        return self.store.create_approval_request(validation_id, request.expires_at, self._now())
+
     def authorize(
         self,
         validation_id: str,
@@ -406,45 +461,27 @@ class ActiveValidationEngine:
                 "Authorization must exactly match the Validation Capability set",
                 status=403,
             )
-        now = utc_now()
-        remaining = (request.expires_at - now).total_seconds()
-        if remaining <= 0:
-            record.status = ActiveValidationStatus.EXPIRED
-            record.failure_reason = "Authorization expired before it was recorded"
-            record.finished_at = now
-            self.store.save(record)
-            raise _error("ACTIVE_AUTHORIZATION_EXPIRED", "Authorization expiry must be in the future", status=403)
-        if remaining <= 0.1:
+        secret = getattr(request, "approval_token", None)
+        if not isinstance(secret, SecretStr):
             raise _error(
-                "ACTIVE_AUTHORIZATION_WINDOW_TOO_SHORT",
-                "Authorization must leave more than 0.1 seconds for governed execution",
+                "ACTIVE_APPROVAL_TOKEN_INVALID",
+                "A trusted Operator Approval Token is required",
                 status=403,
             )
-        authorization = ActiveAuthorization(
-            authorization_id=f"AUT_{uuid.uuid4().hex}",
-            validation_id=record.validation_id,
+        raw_token = secret.get_secret_value()
+        if not _APPROVAL_TOKEN_RE.fullmatch(raw_token):
+            raise _error("ACTIVE_APPROVAL_TOKEN_INVALID", "Operator Approval Token has an invalid format", status=422)
+        record = self.store.consume_approval_and_authorize(
+            validation_id,
+            approval_token_digest(raw_token),
             level=request.level,
-            target_package=record.target_package,
-            target_process=record.target_process,
-            device_id=record.device_id,
-            session_id=record.session_id,
-            process_identity=record.target.process_identity,
-            candidate_id=record.candidate_id,
-            validation_plan_id=record.validation_plan_id,
-            allowed_capabilities=list(request.allowed_capabilities),
+            allowed_capabilities=request.allowed_capabilities,
             expires_at=request.expires_at,
-            approval_reference=request.approval_reference,
-            confirmation=request.confirmation,
+            now=self._now(),
         )
-        record.authorization = authorization
-        record.execution_timeout = min(record.execution_policy.max_execution_time, remaining)
-        record.status = ActiveValidationStatus.AUTHORIZED
-        record.failure_reason = None
-        record.updated_at = now
-        self.store.save(record)
         return self._response(record, None)
 
-    def _build_task(self, record: ActiveValidation) -> RuntimeTask:
+    def _require_registered_artifact(self, record: ActiveValidation) -> None:
         artifact = record.script_artifact
         if artifact.status != ScriptArtifactStatus.REGISTERED:
             raise _error("ACTIVE_SCRIPT_NOT_REGISTERED", "The Active Validation Script Artifact is not registered")
@@ -471,6 +508,10 @@ class ActiveValidationEngine:
             record.allowed_capabilities,
         )
         self._validate_script_size(record)
+
+    def _build_task(self, record: ActiveValidation) -> RuntimeTask:
+        self._require_registered_artifact(record)
+        artifact = record.script_artifact
         if record.execution_timeout is None:
             raise _error("ACTIVE_AUTHORIZATION_REQUIRED", "Execution timeout requires valid authorization", status=403)
         metadata = {
@@ -513,7 +554,7 @@ class ActiveValidationEngine:
             raise _error("ACTIVE_VALIDATION_ID_INVALID", "The Active Validation Task marker is invalid", status=422)
         record = self.store.get(validation_id)
         authorization = self._require_authorization(record)
-        remaining = (authorization.expires_at - utc_now()).total_seconds()
+        remaining = (authorization.expires_at - self._now()).total_seconds()
         if task.timeout > remaining:
             raise _error(
                 "ACTIVE_AUTHORIZATION_WINDOW_TOO_SHORT",
@@ -582,7 +623,7 @@ class ActiveValidationEngine:
         # Fresh preflight; the TaskManager worker repeats this same validation.
         self.tasks.validator.validate(task)
         record.status = ActiveValidationStatus.READY
-        record.updated_at = utc_now()
+        record.updated_at = self._now()
         self.store.save(record)
         result, _created = self.tasks.submit_task_idempotent(task)
         if record.execution_id and record.execution_id != result.script_execution_id:
@@ -592,7 +633,7 @@ class ActiveValidationEngine:
         record.started_at = result.started_at
         record.status = ActiveValidationStatus.RUNNING
         record.operation_may_still_be_running = result.operation_may_still_be_running
-        record.updated_at = utc_now()
+        record.updated_at = self._now()
         self.store.save(record)
         return self._refresh(record, result)
 
@@ -790,11 +831,11 @@ class ActiveValidationEngine:
             if (
                 record.status in {ActiveValidationStatus.PENDING_AUTHORIZATION, ActiveValidationStatus.AUTHORIZED}
                 and record.authorization
-                and record.authorization.expires_at <= utc_now()
+                and record.authorization.expires_at <= self._now()
             ):
                 record.status = ActiveValidationStatus.EXPIRED
                 record.failure_reason = "Active Validation authorization expired before execution"
-                record.finished_at = record.finished_at or utc_now()
+                record.finished_at = record.finished_at or self._now()
             elif record.status in {ActiveValidationStatus.READY, ActiveValidationStatus.RUNNING, ActiveValidationStatus.COMPLETED}:
                 record.status = ActiveValidationStatus.FAILED
                 record.failure_reason = "The bound Runtime Task is unavailable; execution cannot be claimed"
@@ -810,7 +851,7 @@ class ActiveValidationEngine:
         record.failure_reason = execution.failure_reason
         record.limitations = execution.limitations
         record.operation_may_still_be_running = execution.operation_may_still_be_running
-        record.updated_at = utc_now()
+        record.updated_at = self._now()
         self.store.save(record)
         return ActiveValidationResponse(validation=record, execution=execution, runtime_result=result)
 
@@ -824,7 +865,7 @@ class ActiveValidationEngine:
         if result is not None and result.status not in _TERMINAL_TASKS:
             result = self.tasks.cancel_task(result.task_id)
             record.cancellation_requested = True
-            record.updated_at = utc_now()
+            record.updated_at = self._now()
             self.store.save(record)
         elif result is None and record.status not in {
             ActiveValidationStatus.COMPLETED,
@@ -835,8 +876,8 @@ class ActiveValidationEngine:
         }:
             record.status = ActiveValidationStatus.CANCELLED
             record.cancellation_requested = True
-            record.finished_at = utc_now()
+            record.finished_at = self._now()
             record.failure_reason = "Active Validation was cancelled before Runtime Task submission"
-            record.updated_at = utc_now()
+            record.updated_at = self._now()
             self.store.save(record)
         return self._refresh(record, result)

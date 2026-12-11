@@ -29,7 +29,8 @@ All success responses are JSON objects. Unknown optional values are emitted as `
 | GET | `/api/v1/tasks/{task_id}/observations` | Get normalized Task Observations | 200 |
 | POST | `/api/v1/intents/validation/orchestration` | Prepare, submit, or evaluate a Python-governed Intent validation Proposal through existing Runtime Tasks | 200 |
 | POST | `/api/v1/active-validations/prepare` | Bind a persisted Candidate/READY Plan to a governed Active Validation probe | 201 |
-| POST | `/api/v1/active-validations/{validation_id}/authorize` | Record explicit, bounded ACTIVE_VALIDATION authorization | 200 |
+| POST | `/api/v1/active-validations/{validation_id}/approval-request` | Derive a non-secret approval context for human review; never issue a Token over HTTP | 200 |
+| POST | `/api/v1/active-validations/{validation_id}/authorize` | Atomically consume a trusted one-time Operator Token and create bounded authorization | 200 |
 | POST | `/api/v1/active-validations/{validation_id}/submit` | Authorize/revalidate and submit through existing TaskValidator/TaskManager | 202 |
 | GET | `/api/v1/active-validations/{validation_id}` | Get actual Validation/Task/Script status and bound Evidence | 200 |
 | POST | `/api/v1/active-validations/{validation_id}/cancel` | Request cancellation and retain partial Evidence status | 200 |
@@ -43,7 +44,11 @@ Task submission is asynchronous and returns `PENDING`; Script Task submission al
 
 The Intent orchestration endpoint accepts only analysis/candidate/plan/proposal selectors. It rebuilds deterministic Proposals from persisted Candidate Analysis results and uses existing Runtime Tasks, never client-provided targets or arbitrary execution parameters. Repeated SUBMIT/EVALUATE reuses the deterministic Runtime Task when its definition matches; a same-ID definition conflict is rejected. Observation requires fresh ATTACHED preflight, while offline Candidate Analysis uses persisted Evidence after Detach. Task or Proposal completion does not prove a vulnerability or business outcome.
 
-The Active Validation API derives the Target from a canonical Candidate Analysis Task; clients cannot supply a replacement Target, Script source, or Script Hash. Phase 3D-1 registers only `RUNTIME_PROBE`, which emits one runtime message and performs no Intent dispatch, component launch, file/network access, or business-state mutation. `ACTIVE_VALIDATION` authorization requires an explicit human confirmation, exact Capability set, and timezone-aware future expiry. Python binds it to the Validation ID, Candidate, Plan, device, Session, package, process, and process identity. It is rechecked during preflight and again by the TaskManager worker.
+The Active Validation API derives the Target from a canonical Candidate Analysis Task; clients cannot supply a replacement Target, Script source, or Script Hash. Phase 3D-1 registers only `RUNTIME_PROBE`, which emits one runtime message and performs no Intent dispatch, component launch, file/network access, or business-state mutation.
+
+Authorization requires a one-time Token issued only by the Runtime controlling-TTY Operator console. The approval-request endpoint returns a non-secret context, never a Token or digest. The authorize endpoint validates Token authenticity, exact Validation/Target/Session/Candidate/Plan/Capability/Script Hash/expiry binding, and single consumption. Legacy `confirmation` and `approval_reference` fields are compatibility-only and never establish approval. `localhost`, route names, and `operator_approved` are not identity credentials.
+
+Authorization expiry must be UTC-aware, in the future, and no more than 600 seconds from issuance; the original lifetime is checked again at submit/preflight/worker boundaries. The worker also requires the matching process-local consumed grant and enough remaining window for the complete Task timeout. Approval is unavailable and fails closed when no trusted TTY exists. Token/grant state is process-local and is not restored as execution authority after restart. See [Trusted Operator Approval recovery](phase3d1_recovery_approval_ttl.md).
 
 Submission uses deterministic Runtime Task IDs and the existing atomic idempotent TaskManager path, so one Validation ID has one Execution ID. Actual Task/Script cancellation, timeout, STOP_UNCONFIRMED, and `operation_may_still_be_running` are preserved. `COMPLETED` additionally requires `evidence_chain_status=COMPLETE`: canonical Task/Script Evidence and exactly one probe Observation must match the Validation, Target, Session, Script Execution, and Script Hash. Partial or mismatched Evidence yields FAILED/CANCELLED with INSUFFICIENT_EVIDENCE or NEEDS_REVIEW. Probe completion still reports `security_outcome=NOT_EVALUATED` and `business_outcome_verified=false`; it is not a vulnerability verdict.
 
@@ -68,7 +73,9 @@ Normative contracts:
 - `contracts/webview_test_report.schema.json` — plan, execution summary, Observations, Findings, skipped tests, and limitations.
 - `contracts/active_validation.schema.json` — Python-controlled Active Validation lifecycle, Target binding, authorization, policy, Artifact, and Evidence refs.
 - `contracts/active_validation_prepare.schema.json` — Candidate/Plan selectors, bounded probe actions, and Execution Policy.
-- `contracts/active_validation_authorization_request.schema.json` — explicit human confirmation, Capability set, expiry, and approval reference.
+- `contracts/active_validation_approval_request.schema.json` — requested timezone-aware approval expiry only.
+- `contracts/active_validation_approval_request_view.schema.json` — non-secret, server-derived approval context; no Token or digest.
+- `contracts/active_validation_authorization_request.schema.json` — Capability set, expiry, and write-only one-time Operator Token; legacy assertions are non-authoritative.
 - `contracts/active_authorization.schema.json` — server-generated authorization record bound to Target/Session/Plan/process identity.
 - `contracts/active_execution_policy.schema.json` — timeout, size/action/retry limits, Capabilities, and access switches.
 - `contracts/active_script_artifact.schema.json` — registered server-owned source, hash, Target, Capability, and Execution binding.
@@ -117,10 +124,10 @@ Common status/code mappings:
 | HTTP | Example codes |
 |---|---|
 | 404 | `DEVICE_NOT_FOUND`, `APP_PROCESS_NOT_FOUND`, `SESSION_NOT_FOUND` |
-| 409 | `MULTIPLE_APP_PROCESSES`, `PROCESS_IDENTITY_MISMATCH`, `SESSION_INVALID_STATE`, `FRIDA_VERSION_INCOMPATIBLE` |
+| 409 | `MULTIPLE_APP_PROCESSES`, `PROCESS_IDENTITY_MISMATCH`, `SESSION_INVALID_STATE`, `FRIDA_VERSION_INCOMPATIBLE`, `ACTIVE_APPROVAL_TOKEN_REPLAYED`, `ACTIVE_APPROVAL_REQUEST_CONFLICT`, `ACTIVE_AUTHORIZATION_IMMUTABLE` |
 | 422 | `SCHEMA_VALIDATION_ERROR`, `INVALID_ARGUMENT`, `ADB_COMMAND_UNSUPPORTED`, `ACTIVE_CAPABILITY_UNSUPPORTED`, `ACTIVE_PAYLOAD_LIMIT_EXCEEDED`, `ACTIVE_SCRIPT_SIZE_EXCEEDED` |
-| 403 | `FRIDA_PERMISSION_DENIED`, `ACTIVE_AUTHORIZATION_REQUIRED`, `ACTIVE_AUTHORIZATION_EXPIRED`, `ACTIVE_AUTHORIZATION_BINDING_MISMATCH`, `ACTIVE_DESTRUCTIVE_FORBIDDEN` |
-| 503 | `ADB_NOT_INSTALLED`, `FRIDA_SERVER_UNAVAILABLE` |
+| 403 | `FRIDA_PERMISSION_DENIED`, `ACTIVE_AUTHORIZATION_REQUIRED`, `ACTIVE_AUTHORIZATION_EXPIRED`, `ACTIVE_AUTHORIZATION_TTL_EXCEEDED`, `ACTIVE_AUTHORIZATION_BINDING_MISMATCH`, `ACTIVE_APPROVAL_TOKEN_INVALID`, `ACTIVE_APPROVAL_GRANT_UNAVAILABLE`, `ACTIVE_AUTHORIZATION_PROVENANCE_INVALID`, `ACTIVE_DESTRUCTIVE_FORBIDDEN` |
+| 503 | `ADB_NOT_INSTALLED`, `FRIDA_SERVER_UNAVAILABLE`, `ACTIVE_OPERATOR_APPROVAL_UNAVAILABLE` |
 | 504 | `ADB_TIMEOUT`, `FRIDA_TIMEOUT`, `REQUEST_TIMEOUT` |
 | 500 | `INTERNAL_RUNTIME_ERROR`, `INVALID_CONFIGURATION`, `INVALID_SESSION_STATE` |
 

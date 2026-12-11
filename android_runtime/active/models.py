@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
 from enum import Enum
 import math
+import re
 from typing import Annotated, Literal
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 
 from ..models import ContractModel, utc_now
 from ..scripts.models import ScriptExecutionStatus, compute_script_hash
@@ -20,7 +21,11 @@ ArtifactId = Annotated[str, Field(pattern=r"^ASA_[a-f0-9]{32}$")]
 AnalysisTaskId = Annotated[str, Field(pattern=r"^TASK_[a-f0-9]{32}$")]
 CandidateId = Annotated[str, Field(pattern=r"^CAND_[a-f0-9]{24}$")]
 ValidationPlanId = Annotated[str, Field(pattern=r"^IVP_[a-f0-9]{24}$")]
+ApprovalRequestId = Annotated[str, Field(pattern=r"^APR_[a-f0-9]{32}$")]
 JsonScalar = str | int | float | bool | None
+
+MAX_ACTIVE_VALIDATION_TTL_SECONDS = 600
+_APPROVAL_TOKEN_PATTERN = r"^[A-Za-z0-9_-]{43}$"
 
 
 class AuthorizationLevel(str, Enum):
@@ -28,6 +33,20 @@ class AuthorizationLevel(str, Enum):
     PASSIVE_OBSERVATION = "PASSIVE_OBSERVATION"
     ACTIVE_VALIDATION = "ACTIVE_VALIDATION"
     DESTRUCTIVE_ACTION = "DESTRUCTIVE_ACTION"
+
+
+class ApprovalProvenance(str, Enum):
+    TRUSTED_OPERATOR_CONSOLE = "TRUSTED_OPERATOR_CONSOLE"
+    LEGACY_UNVERIFIED = "LEGACY_UNVERIFIED"
+
+
+class ApprovalRequestStatus(str, Enum):
+    PENDING = "PENDING"
+    ISSUING = "ISSUING"
+    ISSUED = "ISSUED"
+    CONSUMED = "CONSUMED"
+    REVOKED = "REVOKED"
+    EXPIRED = "EXPIRED"
 
 
 class ActiveCapability(str, Enum):
@@ -102,6 +121,12 @@ class ActiveExecutionPolicy(ContractModel):
         return value
 
 
+def _aware_utc(value: datetime) -> datetime:
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise ValueError("timestamp must include an explicit timezone")
+    return value.astimezone(timezone.utc)
+
+
 class ActiveValidationPrepareRequest(ContractModel):
     analysis_task_id: AnalysisTaskId
     candidate_id: CandidateId
@@ -115,21 +140,71 @@ class ActiveValidationPrepareRequest(ContractModel):
     )
 
 
+class ActiveApprovalRequest(ContractModel):
+    expires_at: datetime
+
+    @field_validator("expires_at")
+    @classmethod
+    def _timezone_aware(cls, value: datetime) -> datetime:
+        return _aware_utc(value)
+
+
+class ActiveApprovalRequestView(ContractModel):
+    approval_request_id: ApprovalRequestId
+    validation_id: ValidationId
+    analysis_task_id: AnalysisTaskId
+    candidate_id: CandidateId
+    validation_plan_id: ValidationPlanId
+    session_id: str
+    level: Literal[AuthorizationLevel.ACTIVE_VALIDATION]
+    allowed_capabilities: list[ActiveCapability] = Field(min_length=1, max_length=4)
+    target: TaskTarget
+    target_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
+    context_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
+    script_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
+    status: ApprovalRequestStatus
+    requested_at: datetime
+    expires_at: datetime
+
+    @field_validator("requested_at", "expires_at")
+    @classmethod
+    def _timezone_aware(cls, value: datetime) -> datetime:
+        return _aware_utc(value)
+
+    @field_validator("session_id")
+    @classmethod
+    def _session(cls, value: str) -> str:
+        return validate_session_id(value)
+
+
 class ActiveAuthorizationRequest(ContractModel):
     level: AuthorizationLevel
     allowed_capabilities: list[ActiveCapability] = Field(
         default_factory=lambda: [ActiveCapability.RUNTIME_PROBE], min_length=1, max_length=4
     )
     expires_at: datetime
-    approval_reference: str = Field(min_length=1, max_length=200)
-    confirmation: Literal["EXPLICIT_HUMAN_APPROVAL"]
+    approval_token: SecretStr = Field(
+        min_length=43,
+        max_length=43,
+        repr=False,
+        exclude=True,
+        json_schema_extra={"pattern": _APPROVAL_TOKEN_PATTERN},
+    )
+    # Compatibility-only assertions. They never establish trusted approval.
+    approval_reference: str | None = Field(default=None, min_length=1, max_length=200)
+    confirmation: Literal["EXPLICIT_HUMAN_APPROVAL"] | None = None
+
+    @field_validator("approval_token")
+    @classmethod
+    def _token_format(cls, value: SecretStr) -> SecretStr:
+        if not re.fullmatch(_APPROVAL_TOKEN_PATTERN, value.get_secret_value()):
+            raise ValueError("approval_token has an invalid format")
+        return value
 
     @field_validator("expires_at")
     @classmethod
     def _timezone_aware(cls, value: datetime) -> datetime:
-        if value.tzinfo is None or value.utcoffset() is None:
-            raise ValueError("expires_at must include an explicit timezone")
-        return value
+        return _aware_utc(value)
 
     @field_validator("allowed_capabilities")
     @classmethod
@@ -154,14 +229,15 @@ class ActiveAuthorization(ContractModel):
     expires_at: datetime
     approval_reference: str = Field(min_length=1, max_length=200)
     confirmation: Literal["EXPLICIT_HUMAN_APPROVAL"]
+    approval_provenance: ApprovalProvenance = ApprovalProvenance.LEGACY_UNVERIFIED
+    approval_context_hash: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+    approval_target_hash: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     created_at: datetime = Field(default_factory=utc_now)
 
-    @field_validator("expires_at")
+    @field_validator("expires_at", "created_at")
     @classmethod
     def _timezone_aware(cls, value: datetime) -> datetime:
-        if value.tzinfo is None or value.utcoffset() is None:
-            raise ValueError("expires_at must include an explicit timezone")
-        return value
+        return _aware_utc(value)
 
     @field_validator("target_package")
     @classmethod

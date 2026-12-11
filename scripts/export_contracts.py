@@ -8,6 +8,8 @@ import json
 from pathlib import Path
 
 from android_runtime.active.models import (
+    ActiveApprovalRequest,
+    ActiveApprovalRequestView,
     ActiveAuthorization,
     ActiveAuthorizationRequest,
     ActiveExecutionPolicy,
@@ -86,6 +88,8 @@ def main() -> None:
         "webview_test_report.schema.json": WebViewTestReport.model_json_schema(),
         "active_validation.schema.json": ActiveValidation.model_json_schema(),
         "active_validation_prepare.schema.json": ActiveValidationPrepareRequest.model_json_schema(),
+        "active_validation_approval_request.schema.json": ActiveApprovalRequest.model_json_schema(),
+        "active_validation_approval_request_view.schema.json": ActiveApprovalRequestView.model_json_schema(),
         "active_validation_authorization_request.schema.json": ActiveAuthorizationRequest.model_json_schema(),
         "active_authorization.schema.json": ActiveAuthorization.model_json_schema(),
         "active_execution_policy.schema.json": ActiveExecutionPolicy.model_json_schema(),
