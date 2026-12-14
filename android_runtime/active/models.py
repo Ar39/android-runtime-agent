@@ -10,6 +10,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 
+from ..intents.models import IntentObservationPayload
 from ..models import ContractModel, utc_now
 from ..scripts.models import ScriptExecutionStatus, compute_script_hash
 from ..tasks.models import TaskResult, TaskStatus, TaskTarget
@@ -50,13 +51,49 @@ class ApprovalRequestStatus(str, Enum):
 
 
 class ActiveCapability(str, Enum):
-    """Capabilities registered by the Phase 3D-1 executor, not free-form labels."""
+    """Server-registered capabilities, not free-form labels."""
 
     RUNTIME_PROBE = "RUNTIME_PROBE"
+    INTENT_DELIVERY_PROBE = "INTENT_DELIVERY_PROBE"
 
 
 class ActiveValidationType(str, Enum):
     RUNTIME_PROBE = "RUNTIME_PROBE"
+    INTENT_DELIVERY_PROBE = "INTENT_DELIVERY_PROBE"
+
+
+class IntentBinding(ContractModel):
+    candidate_id: CandidateId
+    plan_id: ValidationPlanId
+    package_name: Literal["org.example.runtimefixture"] = "org.example.runtimefixture"
+    device_id: str
+    process_id: int = Field(ge=1)
+    dispatch_id: str = Field(pattern=r"^DSP_[a-f0-9]{32}$")
+    target_id: str = Field(pattern=r"^[a-f0-9]{64}$")
+    input_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
+    component: Literal["org.example.runtimefixture.EchoActivity", "org.example.runtimefixture.LinkActivity"]
+    action: Literal["android.intent.action.VIEW"] = "android.intent.action.VIEW"
+    categories: tuple[Literal["android.intent.category.DEFAULT"]] = ("android.intent.category.DEFAULT",)
+    data_uri: Literal["fixture://local.invalid/echo"] | None = None
+    mime_type: None = None
+    intent_type: Literal["EXPLICIT_ACTIVITY", "DEEP_LINK"]
+
+    @model_validator(mode="after")
+    def _registered_route(self):
+        linked = self.intent_type == "DEEP_LINK"
+        if linked != (self.data_uri is not None) or linked != self.component.endswith(".LinkActivity"):
+            raise ValueError("Component and data must match the registered fixture route")
+        return self
+
+
+class IntentDispatchObservation(IntentBinding):
+    events: list[IntentObservationPayload] = Field(default_factory=list, max_length=3)
+    capability: Literal["INTENT_DELIVERY_PROBE"] = "INTENT_DELIVERY_PROBE"
+    dispatch_status: Literal["PREPARED", "AUTHORIZED", "SUBMITTED", "SENT", "BLOCKED", "FAILED", "TIMEOUT", "CANCELLED"]
+    observation_status: Literal["INSUFFICIENT_EVIDENCE", "RECEIVED", "PROCESSING", "HANDLED"] = "INSUFFICIENT_EVIDENCE"
+    dispatched_at: datetime | None = None
+    observed_at: datetime | None = None
+    observation_source: str | None = None
 
 
 class ActiveValidationStatus(str, Enum):
@@ -83,6 +120,10 @@ class EvidenceChainStatus(str, Enum):
 
 
 class ActiveValidationAction(ContractModel):
+    model_config = {"json_schema_extra": {
+        "if": {"properties": {"action": {"const": "INTENT_DELIVERY_PROBE"}}},
+        "then": {"properties": {"payload": {"maxProperties": 0}}},
+    }}
     action: ActiveCapability
     payload: dict[str, JsonScalar] = Field(default_factory=dict)
 
@@ -97,6 +138,12 @@ class ActiveValidationAction(ContractModel):
             if isinstance(item, float) and not math.isfinite(item):
                 raise ValueError("action payload numbers must be finite")
         return value
+
+    @model_validator(mode="after")
+    def _fixed_intent(self):
+        if self.action == ActiveCapability.INTENT_DELIVERY_PROBE and self.payload:
+            raise ValueError("Fixture delivery accepts no caller payload")
+        return self
 
 
 class ActiveExecutionPolicy(ContractModel):
@@ -139,6 +186,16 @@ class ActiveValidationPrepareRequest(ContractModel):
         max_length=8,
     )
 
+    @model_validator(mode="after")
+    def _intent_defaults(self):
+        if self.validation_type == ActiveValidationType.INTENT_DELIVERY_PROBE:
+            capability = ActiveCapability.INTENT_DELIVERY_PROBE
+            if "requested_actions" not in self.model_fields_set:
+                self.requested_actions = [ActiveValidationAction(action=capability)]
+            if "allowed_capabilities" not in self.execution_policy.model_fields_set:
+                self.execution_policy.allowed_capabilities = [capability]
+        return self
+
 
 class ActiveApprovalRequest(ContractModel):
     expires_at: datetime
@@ -150,6 +207,7 @@ class ActiveApprovalRequest(ContractModel):
 
 
 class ActiveApprovalRequestView(ContractModel):
+    intent: IntentBinding | None = None
     approval_request_id: ApprovalRequestId
     validation_id: ValidationId
     analysis_task_id: AnalysisTaskId
@@ -226,6 +284,7 @@ class ActiveAuthorization(ContractModel):
     process_identity: str
     candidate_id: CandidateId
     validation_plan_id: ValidationPlanId
+    intent: IntentBinding | None = None
     allowed_capabilities: list[ActiveCapability] = Field(min_length=1, max_length=4)
     expires_at: datetime
     approval_reference: str = Field(min_length=1, max_length=200)
@@ -310,6 +369,7 @@ class ActiveScriptArtifact(ContractModel):
 
 
 class ActiveValidation(ContractModel):
+    intent: IntentBinding | None = None
     validation_id: ValidationId
     analysis_task_id: AnalysisTaskId
     candidate_id: CandidateId
@@ -362,6 +422,7 @@ class ActiveValidation(ContractModel):
 
 
 class ActiveExecutionResult(ContractModel):
+    intent: IntentDispatchObservation | None = None
     validation_id: ValidationId
     task_id: str | None = Field(default=None, pattern=r"^TASK_[a-f0-9]{32}$")
     execution_id: str | None = Field(default=None, pattern=r"^EXE_[a-f0-9]{32}$")

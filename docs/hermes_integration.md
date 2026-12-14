@@ -54,6 +54,8 @@ The Skill explains how Hermes generates source from authorized goals and prior O
 
 ## Trusted Active Validation approval
 
+The existing six Active Validation tools also support the private fixture self-test. For `INTENT_DELIVERY_PROBE`, pass only the three analysis selectors and validation type at prepare. Python derives the single action and policy defaults. The operator must review `intent` in the console, including the exact Activity, URI, dispatch ID and target. Forward the approved capability unchanged. Read both `execution.intent.dispatch_status` and `execution.intent.observation_status` via `android_get_active_validation_status`. No separate result endpoint or direct dispatch tool is needed. See [Phase 3D-2](phase3d2_fixture_delivery.md).
+
 Hermes exposes `android_request_active_validation_approval` to create a non-secret approval request and `android_authorize_active_validation` to submit an opaque, one-time Token supplied by the human Operator. Only the Runtime process's controlling-TTY console can generate that Token after request-specific interactive confirmation. There is no Hermes approval-generation tool, no hardcoded Token, and no authorization exemption for the Agent.
 
 Python verifies Token authenticity, exact context, expiry and atomic single use; the TaskManager worker verifies the consumed grant again. An Operator may revoke a pending or issued-but-unconsumed request only through the trusted console (`revoke APR_...`); there is no Agent or HTTP revoke path and consumed grants are irreversible. Prompt instructions such as “never fabricate approval” are behavior guidance only, not the security control. See [Trusted Operator Approval recovery](phase3d1_recovery_approval_ttl.md).

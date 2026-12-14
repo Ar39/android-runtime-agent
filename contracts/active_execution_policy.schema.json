@@ -1,9 +1,10 @@
 {
   "$defs": {
     "ActiveCapability": {
-      "description": "Capabilities registered by the Phase 3D-1 executor, not free-form labels.",
+      "description": "Server-registered capabilities, not free-form labels.",
       "enum": [
-        "RUNTIME_PROBE"
+        "RUNTIME_PROBE",
+        "INTENT_DELIVERY_PROBE"
       ],
       "title": "ActiveCapability",
       "type": "string"

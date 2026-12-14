@@ -7,6 +7,7 @@ from datetime import datetime
 import hashlib
 import json
 import re
+import threading
 import uuid
 from typing import Any
 
@@ -24,6 +25,7 @@ from ..scripts.models import (
 )
 from ..tasks.manager import TaskManager
 from ..tasks.models import RuntimeTask, TaskResult, TaskStatus, TaskType
+from . import delivery
 from .approval import approval_token_digest
 from .models import (
     MAX_ACTIVE_VALIDATION_TTL_SECONDS,
@@ -108,6 +110,7 @@ class ActiveValidationEngine:
         self.intents = intents
         self.store = store or ActiveValidationStore(state_dir)
         self._clock = clock
+        self._lifecycle = threading.RLock()
         self.store.set_approval_context_guard(self._validate_approval_context)
 
     def _now(self) -> datetime:
@@ -120,13 +123,14 @@ class ActiveValidationEngine:
         validation_type: ActiveValidationType,
         allowed_capabilities: list[ActiveCapability],
     ) -> None:
-        if set(policy.allowed_capabilities) != {ActiveCapability.RUNTIME_PROBE}:
+        registered = ActiveCapability(validation_type.value)
+        if policy.allowed_capabilities != [registered]:
             raise _error(
                 "ACTIVE_CAPABILITY_UNSUPPORTED",
-                "Phase 3D-1 registers only the RUNTIME_PROBE Capability",
+                "Execution policy must select exactly the registered probe",
                 status=422,
             )
-        if set(allowed_capabilities) != {ActiveCapability.RUNTIME_PROBE}:
+        if allowed_capabilities != [registered]:
             raise _error(
                 "ACTIVE_CAPABILITY_UNSUPPORTED",
                 "Validation allowed_capabilities exceed the registered executor Capability",
@@ -135,9 +139,13 @@ class ActiveValidationEngine:
         if len(actions) != 1 or actions[0].action.value != validation_type.value:
             raise _error(
                 "ACTIVE_ACTION_UNSUPPORTED",
-                "Phase 3D-1 accepts exactly one RUNTIME_PROBE action",
+                "Exactly one matching action is required",
                 status=422,
             )
+        if registered == ActiveCapability.INTENT_DELIVERY_PROBE and (
+            policy.max_actions != 1 or policy.max_execution_time > 5 or actions[0].payload
+        ):
+            raise _error("ACTIVE_INTENT_POLICY_BLOCKED", "One fixed fixture action, no input, maximum five seconds", status=403)
         if len(actions) > policy.max_actions:
             raise _error(
                 "ACTIVE_ACTION_LIMIT_EXCEEDED",
@@ -160,7 +168,7 @@ class ActiveValidationEngine:
         if not policy.process_access or not policy.requires_user_approval:
             raise _error(
                 "ACTIVE_POLICY_REJECTED",
-                "RUNTIME_PROBE requires bound-process access and explicit user approval",
+                "A bound process and explicit user approval are required",
                 status=422,
             )
         for action in actions:
@@ -210,6 +218,14 @@ class ActiveValidationEngine:
                 "ACTIVE_PLAN_BINDING_MISMATCH",
                 "Candidate or Validation Plan is not READY and bound to the Active Validation Target",
             )
+        if record.validation_type == ActiveValidationType.INTENT_DELIVERY_PROBE:
+            if not record.intent or delivery.binding(record.target, candidate, plan, record.intent.dispatch_id) != record.intent:
+                raise _error("ACTIVE_INTENT_BINDING_MISMATCH", "The fixture candidate or route changed", status=403)
+            if (record.target_process != record.target.process_name or record.device_id != record.target.device_serial
+                    or record.runtime_task_id != _runtime_task_id(record.validation_id)):
+                raise _error("ACTIVE_TARGET_MISMATCH", "The registered fixture target changed", status=403)
+        elif record.intent:
+            raise _error("ACTIVE_INTENT_BINDING_MISMATCH", "Runtime probes cannot carry Intent bindings", status=403)
 
     def _require_authorization(self, record: ActiveValidation) -> ActiveAuthorization:
         authorization = record.authorization
@@ -246,6 +262,7 @@ class ActiveValidationEngine:
             authorization.process_identity == record.target.process_identity,
             authorization.candidate_id == record.candidate_id,
             authorization.validation_plan_id == record.validation_plan_id,
+            authorization.intent == record.intent,
         )
         if not all(expected):
             raise _error(
@@ -361,12 +378,13 @@ class ActiveValidationEngine:
         )
         validation_id = f"VAL_{uuid.uuid4().hex}"
         task_id = _runtime_task_id(validation_id)
-        source = self._probe_source(
-            validation_id,
-            task_id,
-            context.definition.session_id,
-            request.requested_actions[0],
-        ).strip()
+        intent = None
+        if request.validation_type == ActiveValidationType.INTENT_DELIVERY_PROBE:
+            intent = delivery.binding(target, candidate, plan, f"DSP_{uuid.uuid4().hex}")
+        if intent:
+            source = delivery.source(intent, validation_id, task_id, context.definition.session_id)
+        else:
+            source = self._probe_source(validation_id, task_id, context.definition.session_id, request.requested_actions[0]).strip()
         script_hash = compute_script_hash(source)
         artifact_id, script_id = _artifact_ids(validation_id, script_hash)
         artifact = ActiveScriptArtifact(
@@ -377,20 +395,21 @@ class ActiveValidationEngine:
             validation_plan_id=request.validation_plan_id,
             session_id=context.definition.session_id,
             target=target,
-            capabilities=[ActiveCapability.RUNTIME_PROBE],
+            capabilities=list(request.execution_policy.allowed_capabilities),
             source=source,
             script_hash=script_hash,
-            purpose="Emit one governed runtime probe without Intent dispatch or app state mutation",
-            expected_observations=["active_validation_probe"],
+            purpose="One private fixture delivery" if intent else "Emit one governed runtime probe without Intent dispatch or app state mutation",
+            expected_observations=["fixture_sent", "fixture_callback"] if intent else ["active_validation_probe"],
             metadata={
                 "active_validation_id": validation_id,
                 "analysis_task_id": request.analysis_task_id,
                 "candidate_id": request.candidate_id,
                 "validation_plan_id": request.validation_plan_id,
-                "active_dispatch": False,
+                "active_dispatch": intent is not None,
             },
         )
         record = ActiveValidation(
+            intent=intent,
             validation_id=validation_id,
             analysis_task_id=request.analysis_task_id,
             candidate_id=request.candidate_id,
@@ -408,12 +427,16 @@ class ActiveValidationEngine:
             runtime_task_id=task_id,
         )
         self._validate_script_size(record)
+        if intent:
+            self._validate_approval_context(record)
         self.store.add(record)
         return self._response(record, None)
 
     def _validate_approval_context(self, record: ActiveValidation) -> None:
         self._candidate_binding(record)
         self._require_registered_artifact(record)
+        if record.intent:
+            self.tasks.validator.validate_attached_target(record.session_id, record.target)
 
     def request_approval(
         self,
@@ -453,6 +476,8 @@ class ActiveValidationEngine:
                 "Authorization must exactly match the Validation Capability set",
                 status=403,
             )
+        if record.intent and (request.approval_reference is not None or request.confirmation is not None):
+            raise _error("ACTIVE_APPROVAL_ASSERTION_FORBIDDEN", "Only the trusted console token is accepted", status=403)
         secret = getattr(request, "approval_token", None)
         if not isinstance(secret, SecretStr):
             raise _error(
@@ -500,6 +525,15 @@ class ActiveValidationEngine:
             record.allowed_capabilities,
         )
         self._validate_script_size(record)
+        if record.intent:
+            expected_source = delivery.source(record.intent, record.validation_id, record.runtime_task_id, record.session_id)
+        else:
+            expected_source = self._probe_source(record.validation_id, record.runtime_task_id, record.session_id,
+                                                 record.requested_actions[0])
+        if (artifact.source != expected_source
+                or (artifact.artifact_id, artifact.script_id) != _artifact_ids(record.validation_id, artifact.script_hash)
+                or (record.execution_timeout is not None and record.execution_timeout > record.execution_policy.max_execution_time)):
+            raise _error("ACTIVE_SCRIPT_BINDING_MISMATCH", "Invalid registered artifact or execution window", status=403)
 
     def _build_task(self, record: ActiveValidation) -> RuntimeTask:
         self._require_registered_artifact(record)
@@ -513,14 +547,14 @@ class ActiveValidationEngine:
             "validation_plan_id": record.validation_plan_id,
             "script_artifact_id": artifact.artifact_id,
             "script_hash": artifact.script_hash,
-            "capability": ActiveCapability.RUNTIME_PROBE.value,
+            "capability": record.validation_type.value,
         }
         parameters = FridaScriptInput(
             script_id=artifact.script_id,
             script_version=1,
             source=artifact.source,
             purpose=artifact.purpose,
-            capabilities=[ScriptCapability(item.value) for item in artifact.capabilities],
+            capabilities=[ScriptCapability.JAVA_HOOK] if record.intent else [ScriptCapability.RUNTIME_PROBE],
             expected_observations=list(artifact.expected_observations),
             metadata=metadata,
         )
@@ -580,6 +614,8 @@ class ActiveValidationEngine:
                 "ACTIVE_TASK_BINDING_MISMATCH",
                 "Runtime Task parameters, Script, or policy differ from the registered Validation Artifact",
             )
+        if record.intent and (record.cancellation_requested or task.timeout > (authorization.expires_at - self._now()).total_seconds()):
+            raise _error("ACTIVE_INTENT_BLOCKED", "Cancellation or insufficient authorization window", status=403)
 
     def _task_or_none(self, task_id: str) -> TaskResult | None:
         try:
@@ -598,7 +634,20 @@ class ActiveValidationEngine:
             raise
 
     def submit(self, validation_id: str) -> ActiveValidationResponse:
-        record = self.store.get(validation_id)
+        with self._lifecycle:
+            record = self.store.get(validation_id)
+            try:
+                return self._submit(record)
+            except RuntimeEngineError as exc:
+                if (record.intent and record.status == ActiveValidationStatus.AUTHORIZED
+                        and self._definition_or_none(record.runtime_task_id) is None):
+                    record.status = ActiveValidationStatus.REJECTED
+                    record.updated_at = record.finished_at = self._now()
+                    record.failure_reason = f"{exc.error_code}: {exc.detail.error_message}"[:1000]
+                    self.store.save(record)
+                raise
+
+    def _submit(self, record: ActiveValidation) -> ActiveValidationResponse:
         self._require_authorization(record)
         self._candidate_binding(record)
         task = self._build_task(record)
@@ -640,11 +689,13 @@ class ActiveValidationEngine:
         return refs
 
     def _evaluate(self, record: ActiveValidation, result: TaskResult | None) -> ActiveExecutionResult:
+        intent = delivery.summary(record) if record.intent else None
         refs = self._base_refs(record)
         observation_refs: list[str] = []
         limitations: list[str] = []
         if result is None:
             return ActiveExecutionResult(
+                intent=intent,
                 validation_id=record.validation_id,
                 task_id=record.runtime_task_id,
                 execution_id=record.execution_id,
@@ -725,7 +776,28 @@ class ActiveValidationEngine:
             evidence_valid = False
             limitations.append("Canonical Script Evidence ref is missing or belongs to another execution")
         matching_observations = 0
-        if evidence is not None and script_identity_valid:
+        if intent:
+            if task_status == TaskStatus.TIMED_OUT:
+                intent.dispatch_status = "TIMEOUT"
+            elif task_status == TaskStatus.CANCELLED:
+                intent.dispatch_status = "CANCELLED"
+            elif task_status in {TaskStatus.FAILED, TaskStatus.STOP_UNCONFIRMED}:
+                blocked = evidence and evidence.error and evidence.error.error_code == "ACTIVE_RECHECK_BLOCKED"
+                intent.dispatch_status = "BLOCKED" if blocked or result.errors else "FAILED"
+            else:
+                intent.dispatch_status = "SUBMITTED"
+            if (evidence_valid and script_identity_valid and script_ref in result.evidence_refs
+                    and evidence.script_hash == compute_script_hash(delivery.source(
+                        record.intent, record.validation_id, record.runtime_task_id, record.session_id))):
+                matching_observations = int(delivery.read_events(record, result, evidence, intent, observation_refs))
+                refs.extend(observation_refs)
+            if not matching_observations and task_status == TaskStatus.SUCCEEDED:
+                limitations.append("Incomplete or inconsistent fixture evidence")
+                if not intent.dispatched_at:
+                    intent.dispatch_status = "FAILED"
+            if not intent.events and intent.dispatched_at:
+                limitations.append("Submission alone does not prove receipt or handling")
+        elif evidence is not None and script_identity_valid:
             canonical_observation_refs = set(evidence.observation_refs)
             for observation in result.observations:
                 value = observation.data.get("payload", observation.data)
@@ -783,6 +855,8 @@ class ActiveValidationEngine:
                 else EvidenceChainStatus.INSUFFICIENT_EVIDENCE
             )
             failure_reason = result.errors[-1].error_message if result.errors else f"Runtime Task ended in {task_status.value}"
+            if intent and script_identity_valid and evidence.error:
+                failure_reason = evidence.error.error_message
         elif task_status in {TaskStatus.PENDING, TaskStatus.VALIDATING}:
             status = ActiveValidationStatus.READY
             evidence_status = EvidenceChainStatus.INSUFFICIENT_EVIDENCE
@@ -794,6 +868,7 @@ class ActiveValidationEngine:
         if record.cancellation_requested and status == ActiveValidationStatus.RUNNING:
             limitations.append("Cancellation was requested; final Runtime Task state is still pending")
         return ActiveExecutionResult(
+            intent=intent,
             validation_id=record.validation_id,
             task_id=result.task_id,
             execution_id=execution_id,
@@ -858,10 +933,15 @@ class ActiveValidationEngine:
         raise AssertionError("unreachable")
 
     def get_status(self, validation_id: str) -> ActiveValidationResponse:
-        record = self.store.get(validation_id)
-        return self._refresh(record, self._task_or_none(record.runtime_task_id))
+        with self._lifecycle:
+            record = self.store.get(validation_id)
+            return self._refresh(record, self._task_or_none(record.runtime_task_id))
 
     def cancel(self, validation_id: str) -> ActiveValidationResponse:
+        with self._lifecycle:
+            return self._cancel(validation_id)
+
+    def _cancel(self, validation_id: str) -> ActiveValidationResponse:
         for attempt in range(2):
             record = self.store.get(validation_id)
             try:

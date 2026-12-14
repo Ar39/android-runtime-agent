@@ -22,6 +22,7 @@ from .candidate_models import (
     IntentValidationPlanStatus,
 )
 from .correlation import correlate_observation
+from .fixture import SCOPE, fixture_kind
 from .models import (
     DeepLinkRoute,
     IntentComponent,
@@ -729,9 +730,15 @@ def _plan(
         blocked.append("A unique package/component correlation is unavailable")
     if not candidate.evidence_refs:
         blocked.append("No resolvable source Evidence references are available")
-    if candidate.exported_status is None:
+    all_inputs = [_route_input(route) for route in work.routes]
+    all_inputs.extend(_observation_input(record) for record in work.observations)
+    fixture = fixture_kind(candidate, all_inputs) if (
+        all(not route.mime_types and route.port is None for route in work.routes)
+        and all(record.payload.mime_type is None and not record.payload.exception for record in work.observations)
+    ) else None
+    if not fixture and candidate.exported_status is None:
         review.append("Exported state requires declaration evidence before access-control validation")
-    if candidate.permission_requirement is None:
+    if not fixture and candidate.permission_requirement is None:
         review.append("Permission requirement and effective enforcement remain unknown")
     if not candidate.observation_ids:
         review.append("No linked runtime Observation is available")
@@ -744,8 +751,6 @@ def _plan(
             "Surface dimensions were truncated and require review: "
             + ", ".join(surface_truncated_fields)
         )
-    all_inputs = [_route_input(route) for route in work.routes]
-    all_inputs.extend(_observation_input(record) for record in work.observations)
     inputs = all_inputs[:16]
     inputs_omitted = len(all_inputs) - len(inputs)
     input_unavailable: list[str] = []
@@ -758,7 +763,7 @@ def _plan(
     else:
         if any(route.path_pattern for route in work.routes):
             input_unavailable.append("Some Surface Route pathPattern semantics require separate runtime evidence")
-        if any(not route.parameter_names for route in work.routes):
+        if not fixture and any(not route.parameter_names for route in work.routes):
             input_unavailable.append("Some Surface Route parameter names are not declared")
         if any(
             record.payload.action is None
@@ -822,8 +827,7 @@ def _plan(
         ],
         safety_constraints=[
             "PLAN_ONLY_NO_EXECUTION",
-            "NO_ACTIVE_INTENT_DISPATCH",
-            "NO_COMPONENT_START",
+            *([SCOPE, "REQUIRES_SEPARATE_OPERATOR_APPROVAL"] if fixture else ["NO_ACTIVE_INTENT_DISPATCH", "NO_COMPONENT_START"]),
             "NO_DESTRUCTIVE_BUSINESS_ACTION",
             "NO_SENSITIVE_FILE_ACCESS",
             "NO_UNKNOWN_FIELD_INFERENCE",

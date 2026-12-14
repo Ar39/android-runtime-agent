@@ -12,6 +12,7 @@ from ..core.session_manager import SessionManager
 from ..errors import RuntimeEngineError, conflict
 from ..models import FridaSessionState, RuntimeSession, SessionState
 from ..intents.candidate_models import IntentCandidateAnalysisParameters
+from ..intents.fixture import PACKAGE
 from ..intents.models import IntentObservationTaskParameters
 from ..intents.script_generator import IntentScriptGenerator
 from ..scripts.models import FridaScriptContract, FridaScriptInput, compute_script_hash
@@ -253,43 +254,33 @@ class TaskValidator:
                 )
         return referenced
 
+    def validate_attached_target(self, session_id: str, target: TaskTarget) -> RuntimeSession:
+        session = self.sessions.get_session(session_id, refresh=True)
+        self._validate_target(session, target)
+        if session.session_id != session_id or (target.package_name == PACKAGE and session.last_error):
+            raise conflict("ACTIVE_SESSION_INVALID", "Session identity or liveness could not be verified", {})
+        if session.status != SessionState.ATTACHED or not session.frida_attachment_id:
+            raise conflict("SESSION_NOT_ATTACHED", "This Task requires a live ATTACHED Session",
+                           {"session_id": session.session_id, "status": session.status.value})
+        attachment = self.devices.get_frida_session_status(session.frida_attachment_id)
+        if (attachment.status != FridaSessionState.ATTACHED or attachment.device_serial != session.device_serial
+                or attachment.pid != session.pid or attachment.attachment_id != session.frida_attachment_id):
+            raise conflict("FRIDA_ATTACHMENT_MISMATCH", "Attachment does not belong to the validated Session target",
+                           {"session_id": session.session_id, "frida_attachment_id": session.frida_attachment_id})
+        if not session.process_identity or not target.process_identity:
+            raise conflict("PROCESS_IDENTITY_UNAVAILABLE", "Dynamic Scripts require start-time identity",
+                           {"session_id": session.session_id})
+        return session
+
     def validate(self, task: RuntimeTask) -> ValidatedTask:
         self._validate_metadata_size(task)
         parameters = self.registry.validate_parameters(task.task_type, task.parameters)
-        refresh = task.task_type not in {
-            TaskType.FRIDA_SCRIPT_STOP,
-            TaskType.INTENT_CANDIDATE_ANALYSIS,
-        }
-        session = self.sessions.get_session(task.session_id, refresh=refresh)
-        self._validate_target(session, task.target)
-        registration = self.registry.get(task.task_type)
-        if registration.requires_attached:
-            if session.status != SessionState.ATTACHED or not session.frida_attachment_id:
-                raise conflict(
-                    "SESSION_NOT_ATTACHED",
-                    "This Task requires an ATTACHED Session with a live Frida attachment",
-                    {"session_id": session.session_id, "status": session.status.value},
-                )
-            attachment = self.devices.get_frida_session_status(session.frida_attachment_id)
-            if (
-                attachment.status != FridaSessionState.ATTACHED
-                or attachment.device_serial != session.device_serial
-                or attachment.pid != session.pid
-            ):
-                raise conflict(
-                    "FRIDA_ATTACHMENT_MISMATCH",
-                    "The current Frida attachment does not belong to the validated Session target",
-                    {
-                        "session_id": session.session_id,
-                        "frida_attachment_id": session.frida_attachment_id,
-                    },
-                )
-            if not session.process_identity or not task.target.process_identity:
-                raise conflict(
-                    "PROCESS_IDENTITY_UNAVAILABLE",
-                    "Dynamic Scripts require a start-time process_identity on both Session and Task target",
-                    {"session_id": session.session_id},
-                )
+        if self.registry.get(task.task_type).requires_attached:
+            session = self.validate_attached_target(task.session_id, task.target)
+        else:
+            refresh = task.task_type not in {TaskType.FRIDA_SCRIPT_STOP, TaskType.INTENT_CANDIDATE_ANALYSIS}
+            session = self.sessions.get_session(task.session_id, refresh=refresh)
+            self._validate_target(session, task.target)
         script_contract = None
         referenced_results: dict[str, TaskResult] = {}
         if task.task_type == TaskType.FRIDA_SCRIPT_EXECUTE:
@@ -303,6 +294,8 @@ class TaskValidator:
                         {"task_id": task.task_id},
                     )
                 self.active_validation.validate_execution_task(task, parameters, session)
+            elif PACKAGE in (task.target.package_name, task.target.process_name):
+                raise conflict("ACTIVE_FIXTURE_SCRIPT_BLOCKED", "Private fixture forbids custom Scripts", {})
         elif task.task_type == TaskType.INTENT_RUNTIME_OBSERVATION:
             assert isinstance(parameters, IntentObservationTaskParameters)
             self._validate_surface_reference(task, parameters)

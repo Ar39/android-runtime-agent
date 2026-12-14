@@ -334,7 +334,7 @@ ANDROID_GET_WEBVIEW_TEST_REPORT = _schema(
 _ACTIVE_VALIDATION_ID = {"type": "string", "pattern": "^VAL_[a-f0-9]{32}$"}
 _ACTIVE_CAPABILITIES = {
     "type": "array",
-    "items": {"type": "string", "enum": ["RUNTIME_PROBE"]},
+    "items": {"type": "string", "enum": ["RUNTIME_PROBE", "INTENT_DELIVERY_PROBE"]},
     "minItems": 1,
     "maxItems": 4,
     "uniqueItems": True,
@@ -362,7 +362,7 @@ _ACTIVE_ACTIONS = {
     "items": {
         "type": "object",
         "properties": {
-            "action": {"type": "string", "enum": ["RUNTIME_PROBE"]},
+            "action": _ACTIVE_CAPABILITIES["items"],
             "payload": {
                 "type": "object",
                 "maxProperties": 8,
@@ -371,19 +371,21 @@ _ACTIVE_ACTIONS = {
             },
         },
         "required": ["action"],
+        "if": {"properties": {"action": {"const": "INTENT_DELIVERY_PROBE"}}},
+        "then": {"properties": {"payload": {"maxProperties": 0}}},
         "additionalProperties": False,
     },
 }
 ANDROID_PREPARE_ACTIVE_VALIDATION = _schema(
     "android_prepare_active_validation",
-    "Prepare a governed RUNTIME_PROBE from a persisted Candidate and READY Validation Plan. Python derives the exact Target and registers a server-owned Script Artifact; this does not execute an Intent or accept custom active Script source.",
+    "Prepare RUNTIME_PROBE or private fixture INTENT_DELIVERY_PROBE from a persisted Candidate and READY Plan. Omit payload for fixture tests. Python derives the Target and route. No execution at prepare.",
     {
         "type": "object",
         "properties": {
             "analysis_task_id": _TASK_ID,
             "candidate_id": {"type": "string", "pattern": "^CAND_[a-f0-9]{24}$"},
             "validation_plan_id": {"type": "string", "pattern": "^IVP_[a-f0-9]{24}$"},
-            "validation_type": {"type": "string", "enum": ["RUNTIME_PROBE"]},
+            "validation_type": _ACTIVE_CAPABILITIES["items"],
             "execution_policy": _ACTIVE_POLICY,
             "requested_actions": _ACTIVE_ACTIONS,
         },

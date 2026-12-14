@@ -17,6 +17,7 @@ from .models import (
     ActiveValidation,
     ApprovalRequestStatus,
     AuthorizationLevel,
+    IntentBinding,
 )
 
 _DIGEST_RE = re.compile(r"^[a-f0-9]{64}$")
@@ -109,6 +110,7 @@ class ApprovalContext:
     script_hash: str
     expires_at: datetime
     context_hash: str
+    intent: IntentBinding | None = None
 
 
 class TokenStatus(str, Enum):
@@ -173,6 +175,9 @@ def build_approval_context(record: ActiveValidation, expires_at: datetime) -> Ap
         "script_hash": record.script_artifact.script_hash,
         "expires_at": expiry.isoformat(),
     }
+    if record.intent:
+        values["intent"] = record.intent.model_dump(mode="json")
+        values["policy"] = record.execution_policy.model_dump(mode="json")
     context_hash = _digest("android-runtime/operator-context/v1", canonical_json(values))
     return ApprovalContext(
         validation_id=record.validation_id,
@@ -191,6 +196,7 @@ def build_approval_context(record: ActiveValidation, expires_at: datetime) -> Ap
         script_hash=record.script_artifact.script_hash,
         expires_at=expiry,
         context_hash=context_hash,
+        intent=record.intent.model_copy(deep=True) if record.intent else None,
     )
 
 
@@ -215,6 +221,7 @@ def approval_request_view(entry: ApprovalRequestEntry, now: datetime) -> ActiveA
         target_hash=entry.context.target_hash,
         context_hash=entry.context.context_hash,
         script_hash=entry.context.script_hash,
+        intent=entry.context.intent.model_copy(deep=True) if entry.context.intent else None,
         status=status,
         requested_at=entry.requested_at,
         expires_at=entry.context.expires_at,

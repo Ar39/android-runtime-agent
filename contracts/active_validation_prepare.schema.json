@@ -1,9 +1,10 @@
 {
   "$defs": {
     "ActiveCapability": {
-      "description": "Capabilities registered by the Phase 3D-1 executor, not free-form labels.",
+      "description": "Server-registered capabilities, not free-form labels.",
       "enum": [
-        "RUNTIME_PROBE"
+        "RUNTIME_PROBE",
+        "INTENT_DELIVERY_PROBE"
       ],
       "title": "ActiveCapability",
       "type": "string"
@@ -81,6 +82,13 @@
     },
     "ActiveValidationAction": {
       "additionalProperties": false,
+      "if": {
+        "properties": {
+          "action": {
+            "const": "INTENT_DELIVERY_PROBE"
+          }
+        }
+      },
       "properties": {
         "action": {
           "$ref": "#/$defs/ActiveCapability"
@@ -112,12 +120,20 @@
       "required": [
         "action"
       ],
+      "then": {
+        "properties": {
+          "payload": {
+            "maxProperties": 0
+          }
+        }
+      },
       "title": "ActiveValidationAction",
       "type": "object"
     },
     "ActiveValidationType": {
       "enum": [
-        "RUNTIME_PROBE"
+        "RUNTIME_PROBE",
+        "INTENT_DELIVERY_PROBE"
       ],
       "title": "ActiveValidationType",
       "type": "string"

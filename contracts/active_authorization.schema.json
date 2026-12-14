@@ -1,9 +1,10 @@
 {
   "$defs": {
     "ActiveCapability": {
-      "description": "Capabilities registered by the Phase 3D-1 executor, not free-form labels.",
+      "description": "Server-registered capabilities, not free-form labels.",
       "enum": [
-        "RUNTIME_PROBE"
+        "RUNTIME_PROBE",
+        "INTENT_DELIVERY_PROBE"
       ],
       "title": "ActiveCapability",
       "type": "string"
@@ -25,6 +26,119 @@
       ],
       "title": "AuthorizationLevel",
       "type": "string"
+    },
+    "IntentBinding": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "const": "android.intent.action.VIEW",
+          "default": "android.intent.action.VIEW",
+          "title": "Action",
+          "type": "string"
+        },
+        "candidate_id": {
+          "pattern": "^CAND_[a-f0-9]{24}$",
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "categories": {
+          "default": [
+            "android.intent.category.DEFAULT"
+          ],
+          "maxItems": 1,
+          "minItems": 1,
+          "prefixItems": [
+            {
+              "const": "android.intent.category.DEFAULT",
+              "type": "string"
+            }
+          ],
+          "title": "Categories",
+          "type": "array"
+        },
+        "component": {
+          "enum": [
+            "org.example.runtimefixture.EchoActivity",
+            "org.example.runtimefixture.LinkActivity"
+          ],
+          "title": "Component",
+          "type": "string"
+        },
+        "data_uri": {
+          "anyOf": [
+            {
+              "const": "fixture://local.invalid/echo",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Data Uri"
+        },
+        "device_id": {
+          "title": "Device Id",
+          "type": "string"
+        },
+        "dispatch_id": {
+          "pattern": "^DSP_[a-f0-9]{32}$",
+          "title": "Dispatch Id",
+          "type": "string"
+        },
+        "input_hash": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Input Hash",
+          "type": "string"
+        },
+        "intent_type": {
+          "enum": [
+            "EXPLICIT_ACTIVITY",
+            "DEEP_LINK"
+          ],
+          "title": "Intent Type",
+          "type": "string"
+        },
+        "mime_type": {
+          "default": null,
+          "title": "Mime Type",
+          "type": "null"
+        },
+        "package_name": {
+          "const": "org.example.runtimefixture",
+          "default": "org.example.runtimefixture",
+          "title": "Package Name",
+          "type": "string"
+        },
+        "plan_id": {
+          "pattern": "^IVP_[a-f0-9]{24}$",
+          "title": "Plan Id",
+          "type": "string"
+        },
+        "process_id": {
+          "minimum": 1,
+          "title": "Process Id",
+          "type": "integer"
+        },
+        "target_id": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Target Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "candidate_id",
+        "plan_id",
+        "device_id",
+        "process_id",
+        "dispatch_id",
+        "target_id",
+        "input_hash",
+        "component",
+        "intent_type"
+      ],
+      "title": "IntentBinding",
+      "type": "object"
     }
   },
   "$id": "https://local.android-runtime/contracts/active_authorization.schema.json",
@@ -104,6 +218,17 @@
       "format": "date-time",
       "title": "Expires At",
       "type": "string"
+    },
+    "intent": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/IntentBinding"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "level": {
       "$ref": "#/$defs/AuthorizationLevel"

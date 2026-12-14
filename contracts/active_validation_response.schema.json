@@ -77,6 +77,17 @@
           "title": "Expires At",
           "type": "string"
         },
+        "intent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IntentBinding"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "level": {
           "$ref": "#/$defs/AuthorizationLevel"
         },
@@ -127,9 +138,10 @@
       "type": "object"
     },
     "ActiveCapability": {
-      "description": "Capabilities registered by the Phase 3D-1 executor, not free-form labels.",
+      "description": "Server-registered capabilities, not free-form labels.",
       "enum": [
-        "RUNTIME_PROBE"
+        "RUNTIME_PROBE",
+        "INTENT_DELIVERY_PROBE"
       ],
       "title": "ActiveCapability",
       "type": "string"
@@ -270,6 +282,17 @@
           ],
           "default": null,
           "title": "Finished At"
+        },
+        "intent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IntentDispatchObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "limitations": {
           "items": {
@@ -626,6 +649,17 @@
           "default": null,
           "title": "Finished At"
         },
+        "intent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IntentBinding"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "limitations": {
           "items": {
             "type": "string"
@@ -737,6 +771,13 @@
     },
     "ActiveValidationAction": {
       "additionalProperties": false,
+      "if": {
+        "properties": {
+          "action": {
+            "const": "INTENT_DELIVERY_PROBE"
+          }
+        }
+      },
       "properties": {
         "action": {
           "$ref": "#/$defs/ActiveCapability"
@@ -768,6 +809,13 @@
       "required": [
         "action"
       ],
+      "then": {
+        "properties": {
+          "payload": {
+            "maxProperties": 0
+          }
+        }
+      },
       "title": "ActiveValidationAction",
       "type": "object"
     },
@@ -788,7 +836,8 @@
     },
     "ActiveValidationType": {
       "enum": [
-        "RUNTIME_PROBE"
+        "RUNTIME_PROBE",
+        "INTENT_DELIVERY_PROBE"
       ],
       "title": "ActiveValidationType",
       "type": "string"
@@ -849,6 +898,833 @@
       ],
       "title": "EvidenceChainStatus",
       "type": "string"
+    },
+    "FindingConfidence": {
+      "enum": [
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+        "UNKNOWN"
+      ],
+      "title": "FindingConfidence",
+      "type": "string"
+    },
+    "IntentBinding": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "const": "android.intent.action.VIEW",
+          "default": "android.intent.action.VIEW",
+          "title": "Action",
+          "type": "string"
+        },
+        "candidate_id": {
+          "pattern": "^CAND_[a-f0-9]{24}$",
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "categories": {
+          "default": [
+            "android.intent.category.DEFAULT"
+          ],
+          "maxItems": 1,
+          "minItems": 1,
+          "prefixItems": [
+            {
+              "const": "android.intent.category.DEFAULT",
+              "type": "string"
+            }
+          ],
+          "title": "Categories",
+          "type": "array"
+        },
+        "component": {
+          "enum": [
+            "org.example.runtimefixture.EchoActivity",
+            "org.example.runtimefixture.LinkActivity"
+          ],
+          "title": "Component",
+          "type": "string"
+        },
+        "data_uri": {
+          "anyOf": [
+            {
+              "const": "fixture://local.invalid/echo",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Data Uri"
+        },
+        "device_id": {
+          "title": "Device Id",
+          "type": "string"
+        },
+        "dispatch_id": {
+          "pattern": "^DSP_[a-f0-9]{32}$",
+          "title": "Dispatch Id",
+          "type": "string"
+        },
+        "input_hash": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Input Hash",
+          "type": "string"
+        },
+        "intent_type": {
+          "enum": [
+            "EXPLICIT_ACTIVITY",
+            "DEEP_LINK"
+          ],
+          "title": "Intent Type",
+          "type": "string"
+        },
+        "mime_type": {
+          "default": null,
+          "title": "Mime Type",
+          "type": "null"
+        },
+        "package_name": {
+          "const": "org.example.runtimefixture",
+          "default": "org.example.runtimefixture",
+          "title": "Package Name",
+          "type": "string"
+        },
+        "plan_id": {
+          "pattern": "^IVP_[a-f0-9]{24}$",
+          "title": "Plan Id",
+          "type": "string"
+        },
+        "process_id": {
+          "minimum": 1,
+          "title": "Process Id",
+          "type": "integer"
+        },
+        "target_id": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Target Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "candidate_id",
+        "plan_id",
+        "device_id",
+        "process_id",
+        "dispatch_id",
+        "target_id",
+        "input_hash",
+        "component",
+        "intent_type"
+      ],
+      "title": "IntentBinding",
+      "type": "object"
+    },
+    "IntentCallerIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "component_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Component Name"
+        },
+        "package_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Package Name"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
+        },
+        "status": {
+          "enum": [
+            "REPORTED",
+            "UNAVAILABLE",
+            "UNVERIFIED"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "verified": {
+          "const": false,
+          "default": false,
+          "title": "Verified",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "title": "IntentCallerIdentity",
+      "type": "object"
+    },
+    "IntentDeliveryStage": {
+      "enum": [
+        "CREATED",
+        "SENT",
+        "RECEIVED",
+        "PROCESSING",
+        "ACCESSED",
+        "CURRENT_STATE"
+      ],
+      "title": "IntentDeliveryStage",
+      "type": "string"
+    },
+    "IntentDispatchObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "const": "android.intent.action.VIEW",
+          "default": "android.intent.action.VIEW",
+          "title": "Action",
+          "type": "string"
+        },
+        "candidate_id": {
+          "pattern": "^CAND_[a-f0-9]{24}$",
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "capability": {
+          "const": "INTENT_DELIVERY_PROBE",
+          "default": "INTENT_DELIVERY_PROBE",
+          "title": "Capability",
+          "type": "string"
+        },
+        "categories": {
+          "default": [
+            "android.intent.category.DEFAULT"
+          ],
+          "maxItems": 1,
+          "minItems": 1,
+          "prefixItems": [
+            {
+              "const": "android.intent.category.DEFAULT",
+              "type": "string"
+            }
+          ],
+          "title": "Categories",
+          "type": "array"
+        },
+        "component": {
+          "enum": [
+            "org.example.runtimefixture.EchoActivity",
+            "org.example.runtimefixture.LinkActivity"
+          ],
+          "title": "Component",
+          "type": "string"
+        },
+        "data_uri": {
+          "anyOf": [
+            {
+              "const": "fixture://local.invalid/echo",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Data Uri"
+        },
+        "device_id": {
+          "title": "Device Id",
+          "type": "string"
+        },
+        "dispatch_id": {
+          "pattern": "^DSP_[a-f0-9]{32}$",
+          "title": "Dispatch Id",
+          "type": "string"
+        },
+        "dispatch_status": {
+          "enum": [
+            "PREPARED",
+            "AUTHORIZED",
+            "SUBMITTED",
+            "SENT",
+            "BLOCKED",
+            "FAILED",
+            "TIMEOUT",
+            "CANCELLED"
+          ],
+          "title": "Dispatch Status",
+          "type": "string"
+        },
+        "dispatched_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dispatched At"
+        },
+        "events": {
+          "items": {
+            "$ref": "#/$defs/IntentObservationPayload"
+          },
+          "maxItems": 3,
+          "title": "Events",
+          "type": "array"
+        },
+        "input_hash": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Input Hash",
+          "type": "string"
+        },
+        "intent_type": {
+          "enum": [
+            "EXPLICIT_ACTIVITY",
+            "DEEP_LINK"
+          ],
+          "title": "Intent Type",
+          "type": "string"
+        },
+        "mime_type": {
+          "default": null,
+          "title": "Mime Type",
+          "type": "null"
+        },
+        "observation_source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Observation Source"
+        },
+        "observation_status": {
+          "default": "INSUFFICIENT_EVIDENCE",
+          "enum": [
+            "INSUFFICIENT_EVIDENCE",
+            "RECEIVED",
+            "PROCESSING",
+            "HANDLED"
+          ],
+          "title": "Observation Status",
+          "type": "string"
+        },
+        "observed_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Observed At"
+        },
+        "package_name": {
+          "const": "org.example.runtimefixture",
+          "default": "org.example.runtimefixture",
+          "title": "Package Name",
+          "type": "string"
+        },
+        "plan_id": {
+          "pattern": "^IVP_[a-f0-9]{24}$",
+          "title": "Plan Id",
+          "type": "string"
+        },
+        "process_id": {
+          "minimum": 1,
+          "title": "Process Id",
+          "type": "integer"
+        },
+        "target_id": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Target Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "candidate_id",
+        "plan_id",
+        "device_id",
+        "process_id",
+        "dispatch_id",
+        "target_id",
+        "input_hash",
+        "component",
+        "intent_type",
+        "dispatch_status"
+      ],
+      "title": "IntentDispatchObservation",
+      "type": "object"
+    },
+    "IntentEventType": {
+      "enum": [
+        "INTENT_CREATED",
+        "ACTIVITY_INTENT_SENT",
+        "CONTEXT_INTENT_SENT",
+        "ACTIVITY_INTENT_RECEIVED",
+        "ACTIVITY_NEW_INTENT_RECEIVED",
+        "ACTIVITY_INTENT_ACCESSED",
+        "ACTIVITY_CURRENT_INTENT",
+        "SERVICE_START_REQUESTED",
+        "SERVICE_INTENT_RECEIVED",
+        "SERVICE_BIND_REQUESTED",
+        "SERVICE_BIND_RECEIVED",
+        "BROADCAST_SENT",
+        "BROADCAST_RECEIVED"
+      ],
+      "title": "IntentEventType",
+      "type": "string"
+    },
+    "IntentExtraValue": {
+      "additionalProperties": false,
+      "properties": {
+        "filtered": {
+          "default": false,
+          "title": "Filtered",
+          "type": "boolean"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "truncated": {
+          "default": false,
+          "title": "Truncated",
+          "type": "boolean"
+        },
+        "value": {
+          "default": null,
+          "title": "Value"
+        },
+        "value_available": {
+          "default": false,
+          "title": "Value Available",
+          "type": "boolean"
+        },
+        "value_type": {
+          "title": "Value Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "value_type"
+      ],
+      "title": "IntentExtraValue",
+      "type": "object"
+    },
+    "IntentExtrasSnapshot": {
+      "additionalProperties": false,
+      "properties": {
+        "filtered": {
+          "default": false,
+          "title": "Filtered",
+          "type": "boolean"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/IntentExtraValue"
+          },
+          "maxItems": 64,
+          "title": "Items",
+          "type": "array"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "status": {
+          "enum": [
+            "COMPLETE",
+            "PARTIAL",
+            "UNAVAILABLE"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "total_count": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Total Count"
+        },
+        "truncated": {
+          "default": false,
+          "title": "Truncated",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "title": "IntentExtrasSnapshot",
+      "type": "object"
+    },
+    "IntentObservationPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Action"
+        },
+        "callback_completed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Callback Completed"
+        },
+        "caller_identity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IntentCallerIdentity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "categories": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Categories"
+        },
+        "confidence": {
+          "$ref": "#/$defs/FindingConfidence"
+        },
+        "data_uri": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IntentUriSnapshot"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "delivery_stage": {
+          "$ref": "#/$defs/IntentDeliveryStage"
+        },
+        "event_type": {
+          "$ref": "#/$defs/IntentEventType"
+        },
+        "evidence_refs": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "exception": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exception"
+        },
+        "extras": {
+          "$ref": "#/$defs/IntentExtrasSnapshot"
+        },
+        "flags": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Flags"
+        },
+        "hook_name": {
+          "title": "Hook Name",
+          "type": "string"
+        },
+        "intent_target_package": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Intent Target Package"
+        },
+        "limitations": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 64,
+          "title": "Limitations",
+          "type": "array"
+        },
+        "mime_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mime Type"
+        },
+        "observation_source": {
+          "title": "Observation Source",
+          "type": "string"
+        },
+        "package_name": {
+          "title": "Package Name",
+          "type": "string"
+        },
+        "runtime_behavior": {
+          "title": "Runtime Behavior",
+          "type": "string"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "source_component": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Component"
+        },
+        "target_component": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target Component"
+        },
+        "task_id": {
+          "pattern": "^TASK_[a-f0-9]{32}$",
+          "title": "Task Id",
+          "type": "string"
+        },
+        "timestamp": {
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        },
+        "type": {
+          "const": "intent_observation",
+          "default": "intent_observation",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event_type",
+        "delivery_stage",
+        "task_id",
+        "session_id",
+        "package_name",
+        "extras",
+        "observation_source",
+        "hook_name",
+        "runtime_behavior",
+        "confidence"
+      ],
+      "title": "IntentObservationPayload",
+      "type": "object"
+    },
+    "IntentUriSnapshot": {
+      "additionalProperties": false,
+      "properties": {
+        "host": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Host"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Path"
+        },
+        "port": {
+          "anyOf": [
+            {
+              "maximum": 65535,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Port"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "redacted": {
+          "default": false,
+          "title": "Redacted",
+          "type": "boolean"
+        },
+        "scheme": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Scheme"
+        },
+        "truncated": {
+          "default": false,
+          "title": "Truncated",
+          "type": "boolean"
+        },
+        "uri": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Uri"
+        }
+      },
+      "required": [
+        "uri",
+        "scheme",
+        "host",
+        "path"
+      ],
+      "title": "IntentUriSnapshot",
+      "type": "object"
     },
     "ScriptArtifactStatus": {
       "enum": [

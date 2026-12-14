@@ -450,6 +450,7 @@ class ActiveValidationStore:
                 process_identity=record.target.process_identity,
                 candidate_id=record.candidate_id,
                 validation_plan_id=record.validation_plan_id,
+                intent=record.intent,
                 allowed_capabilities=list(context.allowed_capabilities),
                 expires_at=expiry,
                 approval_reference=token.approval_request_id,

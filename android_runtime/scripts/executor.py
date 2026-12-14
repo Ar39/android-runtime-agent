@@ -8,7 +8,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any
+from typing import Any, Callable
 
 from ..core.device_manager import DeviceManager
 from ..core.session_manager import SessionManager
@@ -288,6 +288,7 @@ class ScriptExecutor:
         execution_id: str,
         cancel_event: threading.Event | None = None,
         cancellation_status: ScriptExecutionStatus | None = None,
+        before_load: Callable[[], None] | None = None,
     ) -> ScriptExecutionRecord:
         record = ScriptExecutionRecord(
             execution_id=execution_id,
@@ -347,6 +348,11 @@ class ScriptExecutor:
                 with self._lock:
                     record.status = ScriptExecutionStatus.SCRIPT_READY
                     self._persist(execution_id)
+                if before_load:
+                    try:
+                        before_load()
+                    except RuntimeEngineError as exc:
+                        raise self._error("ACTIVE_RECHECK_BLOCKED", f"{exc.error_code}: {exc.detail.error_message}", execution_id) from exc
                 if cancel_event and cancel_event.is_set():
                     raise self._error("SCRIPT_CANCELLED", "Script was cancelled before load", execution_id)
                 self.devices.load_script(execution_id)

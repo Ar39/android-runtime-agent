@@ -221,6 +221,8 @@ def create_app(config: RuntimeConfig | None = None, service: RuntimeService | No
 
     @app.post("/api/v1/tasks", response_model=TaskResult, status_code=status.HTTP_202_ACCEPTED)
     def submit_task(task: RuntimeTask) -> TaskResult:
+        if "active_validation_id" in task.metadata:
+            raise RuntimeEngineError("ACTIVE_SUBMIT_REQUIRED", "Use Active Validation submit", http_status=403)
         return get_service().tasks.submit_task(task)
 
     @app.get("/api/v1/tasks/{task_id}", response_model=TaskResult)

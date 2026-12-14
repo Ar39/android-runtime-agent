@@ -210,7 +210,7 @@ class TaskManager:
 
     @contextmanager
     def _intent_observation_operation(self, task: RuntimeTask) -> Iterator[None]:
-        """Serialize observation-only hooks across Sessions targeting one PID."""
+        """Serialize observation and private delivery across Sessions targeting one PID."""
         with self._session_operation(task.session_id):
             key = (task.target.device_serial, task.target.pid)
             with self._lock:
@@ -346,7 +346,8 @@ class TaskManager:
             nullcontext()
             if task.task_type == TaskType.FRIDA_SCRIPT_STOP
             else self._intent_observation_operation(task)
-            if task.task_type == TaskType.INTENT_RUNTIME_OBSERVATION
+            if (task.task_type == TaskType.INTENT_RUNTIME_OBSERVATION
+                or task.metadata.get("capability") == "INTENT_DELIVERY_PROBE")
             else self._session_operation(task.session_id)
         )
         with operation:
@@ -390,6 +391,7 @@ class TaskManager:
                         result.script_execution_id,
                         cancel_event=self._cancel_events[task_id],
                         cancellation_status=cancellation_status,
+                        before_load=(lambda: self.validator.validate(task)) if task.metadata.get("active_validation_id") else None,
                     )
                     outcome = HandlerOutcome(
                         result={
@@ -480,7 +482,7 @@ class TaskManager:
             result.result.update(outcome.result)
             result.observations = outcome.observations[:128]
             evidence_refs = [*result.evidence_refs, *outcome.evidence_refs]
-            if result.task_type == TaskType.INTENT_RUNTIME_OBSERVATION:
+            if result.task_type == TaskType.INTENT_RUNTIME_OBSERVATION or self._tasks[task_id].metadata.get("active_validation_id"):
                 evidence_refs.extend(
                     item.evidence_ref for item in result.observations if item.evidence_ref
                 )
@@ -590,7 +592,7 @@ class TaskManager:
                     result = self._get_result(task_id)
                     result.observations = execution.observations[:128]
                     evidence_refs = [*result.evidence_refs, *execution.evidence_refs]
-                    if result.task_type == TaskType.INTENT_RUNTIME_OBSERVATION:
+                    if result.task_type == TaskType.INTENT_RUNTIME_OBSERVATION or self._tasks[task_id].metadata.get("active_validation_id"):
                         evidence_refs.extend(
                             item.evidence_ref for item in result.observations if item.evidence_ref
                         )

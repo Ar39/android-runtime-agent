@@ -1,4 +1,4 @@
-# Android Runtime Agent — Phase 3A
+# Android Runtime Agent
 
 Hermes Agent + local Python 3.12 Runtime Engine for **authorized runtime reconnaissance and governed dynamic security testing of an explicitly selected, running Android app**.
 
@@ -36,6 +36,8 @@ FastAPI on 127.0.0.1:8765
 Hermes never receives a general shell, arbitrary ADB command, ungoverned Frida execution route, or Frida Session object. Dynamic JavaScript is accepted only as a `FRIDA_SCRIPT_EXECUTE` Runtime Task and passes through Script Governance. The Runtime Engine makes no LLM decisions.
 
 Active Validation additionally requires a one-time, context-bound Operator Approval Token generated only by the Runtime controlling-TTY console. Hermes may request approval and forward a human-supplied Token but cannot mint or self-approve one. Authorization is limited to 600 seconds and revalidated by the TaskManager worker. See [Trusted Operator Approval recovery](docs/phase3d1_recovery_approval_ttl.md).
+
+**Phase 3D-2 (fixture QA only):** `INTENT_DELIVERY_PROBE` runs one self-test of a private Activity in `org.example.runtimefixture`. The Runtime derives the route from a matched Candidate and a READY fixture Plan. No caller URI, component, MIME type, extras, custom script or external app is supported. The existing status tool returns `execution.intent` alongside Task and Script evidence. `SENT` alone never proves receipt; even `HANDLED` is not a security finding. See the [implementation and verification report](docs/phase3d2_fixture_delivery.md).
 
 ## Implemented boundaries
 

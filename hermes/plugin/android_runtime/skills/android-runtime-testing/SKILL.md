@@ -68,6 +68,10 @@ Poll with `operation=EVALUATE` using the same selectors and `proposal_id`. Repea
 
 Optional PREPARE suggestions may contain only `decision` and `reasoning`. A conflicting, malformed, or unavailable LLM suggestion cannot authorize execution or change Python's target, Decision, TaskType, or Evidence. If a Proposal is BLOCKED or FAILED, preserve its `failure_reason` and collect the missing Evidence instead of retrying blindly.
 
+### Phase 3D-2 private fixture delivery
+
+Use the same six Active Validation tools and controlling-TTY console workflow as below. Only a READY `SAME_PROCESS_FIXTURE_ONLY` plan for `org.example.runtimefixture` can request `INTENT_DELIVERY_PROBE`. Supply the three persisted selectors and validation type only; do not supply an action payload or use a custom Script. Request and forward approval for this capability only. Read `execution.intent` from status. Distinguish SENT, RECEIVED, PROCESSING and HANDLED. Missing callbacks are insufficient evidence; no stage is a finding or verifies business impact. Stop on refusal, cancellation or timeout.
+
 ### Phase 3D-1 explicitly authorized Active Validation
 
 Phase 3D-1 adds only the governed `RUNTIME_PROBE` capability. It emits one runtime message through the existing Frida Task/Script lifecycle and does not dispatch Intents, start components, mutate app business state, access files/network, or execute the Validation Plan's Intent test steps. It proves the authorization and execution chain, not a vulnerability.

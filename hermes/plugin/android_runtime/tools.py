@@ -23,6 +23,7 @@ _TASK_RE = re.compile(r"^TASK_[a-f0-9]{32}$")
 _EXECUTION_RE = re.compile(r"^EXE_[a-f0-9]{32}$")
 _WEBVIEW_RUN_RE = re.compile(r"^WVR_[a-f0-9]{32}$")
 _VALIDATION_RE = re.compile(r"^VAL_[a-f0-9]{32}$")
+_ACTIVE_TYPES = ("RUNTIME_PROBE", "INTENT_DELIVERY_PROBE")
 _SECRET_RE = re.compile(r"(?i)(token|password|secret|api[_-]?key|authorization)(\s*[:=]\s*)([^\s,;]+)")
 
 
@@ -439,6 +440,9 @@ def android_execute_frida_script(args: dict, **kwargs: Any) -> str:
         allowed = {"session_id", "target", "source", "purpose", "capabilities", "script_version", "script_id", "expected_observations", "timeout", "metadata"}
         required = {"session_id", "target", "source", "purpose", "capabilities", "script_version"}
         _validate_keys(args, allowed, required)
+        target = _task_target(args)
+        if "org.example.runtimefixture" in (target["package_name"], target["process_name"]):
+            raise ToolFailure("ACTIVE_FIXTURE_SCRIPT_BLOCKED", "Private fixture requires Active Validation")
         source = args.get("source")
         purpose = args.get("purpose")
         version = args.get("script_version")
@@ -716,9 +720,9 @@ def _active_capabilities(value: Any) -> list[str]:
         not isinstance(value, list)
         or not 1 <= len(value) <= 4
         or len(set(value)) != len(value)
-        or any(item != "RUNTIME_PROBE" for item in value)
+        or any(item not in _ACTIVE_TYPES for item in value)
     ):
-        raise ToolFailure("INVALID_TOOL_ARGUMENTS", "Only unique RUNTIME_PROBE Capabilities are available")
+        raise ToolFailure("INVALID_TOOL_ARGUMENTS", "Only unique registered capabilities are available")
     return value
 
 
@@ -762,8 +766,8 @@ def _active_actions(value: Any) -> list[dict[str, Any]]:
     result = []
     for item in value:
         _validate_keys(item, {"action", "payload"}, {"action"})
-        if item["action"] != "RUNTIME_PROBE":
-            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "Only the RUNTIME_PROBE action is registered")
+        if item["action"] not in _ACTIVE_TYPES or (item["action"] == "INTENT_DELIVERY_PROBE" and item.get("payload")):
+            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "Unsupported action or fixture input")
         payload = item.get("payload", {})
         if not isinstance(payload, dict) or len(payload) > 8:
             raise ToolFailure("INVALID_TOOL_ARGUMENTS", "Action payload must be an object with at most 8 fields")
@@ -774,7 +778,7 @@ def _active_actions(value: Any) -> list[dict[str, Any]]:
                 raise ToolFailure("INVALID_TOOL_ARGUMENTS", "Action payload values must be JSON scalars")
             if isinstance(entry, float) and not math.isfinite(entry):
                 raise ToolFailure("INVALID_TOOL_ARGUMENTS", "Action payload numbers must be finite")
-        result.append({"action": "RUNTIME_PROBE", "payload": payload})
+        result.append({"action": item["action"], "payload": payload})
     return result
 
 
@@ -795,9 +799,9 @@ def android_prepare_active_validation(args: dict, **kwargs: Any) -> str:
             if not isinstance(value, str) or not pattern.fullmatch(value):
                 raise ToolFailure("INVALID_TOOL_ARGUMENTS", f"{key} has an invalid format")
             identifiers[key] = value
-        if args.get("validation_type") != "RUNTIME_PROBE":
-            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "Only RUNTIME_PROBE validation is available")
-        body: dict[str, Any] = {**identifiers, "validation_type": "RUNTIME_PROBE"}
+        if args.get("validation_type") not in _ACTIVE_TYPES:
+            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "Unsupported validation type")
+        body: dict[str, Any] = {**identifiers, "validation_type": args["validation_type"]}
         if "execution_policy" in args:
             body["execution_policy"] = _active_policy(args["execution_policy"])
         if "requested_actions" in args:
