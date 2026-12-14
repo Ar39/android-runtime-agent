@@ -1,0 +1,472 @@
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
+import json
+import re
+
+import pytest
+
+from android_runtime.active.store import ActiveValidationStore
+from android_runtime.installed_apps import DEFAULT_INSECURESHOP_PACKAGE as PACKAGE
+from android_runtime.models import FridaScriptRuntimeStatus, ProcessInfo, utc_now
+from android_runtime.scripts.models import compute_script_hash
+from tests.integration.test_active_validation_api import (
+    authorize_validation, issue_operator_token, wait_validation,
+)
+from tests.integration.test_runtime_api import (
+    ATTACHMENT_ID, PID, SERIAL, client, orchestration_selectors, runtime,
+    submit_surface_for_candidate, submit_task, wait_for_task,
+)
+
+BASE = "/api/v1/active-validations"
+CAP = "INTENT_DELIVERY_PROBE"
+EXPLICIT = PACKAGE + ".ExplicitActivity"
+LINK = PACKAGE + ".DiscoveredLinkActivity"
+NOFILTER = PACKAGE + ".NoFilterActivity"
+SCHEME = "actualscheme"
+HOST = "actual.invalid"
+PATH = "/actual-path"
+URI = f"{SCHEME}://{HOST}{PATH}"
+DUMP = f'''Activity Resolver Table:
+  Non-Data Actions:
+      android.intent.action.VIEW:
+        abc {PACKAGE}/.ExplicitActivity filter 111 exported=true
+          Action: "android.intent.action.VIEW"
+          Category: "android.intent.category.DEFAULT"
+  Schemes:
+      {SCHEME}:
+        def {PACKAGE}/.DiscoveredLinkActivity filter 222 exported=true
+          Action: "android.intent.action.VIEW"
+          Category: "android.intent.category.DEFAULT"
+          Category: "android.intent.category.BROWSABLE"
+          Scheme: "{SCHEME}"
+          Host: "{HOST}"
+          Path: "{PATH}"
+Receiver Resolver Table:
+Service Resolver Table:
+Packages:
+  Package [{PACKAGE}]:
+    versionCode=42
+    versionName=4.2-device
+    requested permissions:
+      android.permission.INTERNET: granted=true
+    activities:
+      {PACKAGE}/.ExplicitActivity
+      {PACKAGE}/.DiscoveredLinkActivity
+      {PACKAGE}/.NoFilterActivity
+Compiler stats:
+  [{PACKAGE}]
+    base.apk - 1
+'''
+
+
+@pytest.fixture
+def installed_case(request, client, runtime, monkeypatch):
+    service, _, adb, frida = runtime
+    adb.installed_apk_hash.return_value = "b" * 64
+    adb.dump_package.return_value = DUMP
+    adb.list_installed_packages.return_value = [PACKAGE]
+    process = ProcessInfo(pid=PID, name=PACKAGE, uid=10001)
+    adb.list_running_processes.return_value = [process]
+    adb.list_running_processes_with_uid.return_value = [process]
+    frida.enumerate_processes.return_value = [process]
+    frida.attach_process.return_value.process_name = PACKAGE
+    session = client.post("/api/v1/sessions", json={
+        "device_serial": SERIAL, "package_name": PACKAGE, "pid": PID,
+    }).json()
+    surface = submit_surface_for_candidate(client, session)
+    assert client.post(f"/api/v1/sessions/{session['session_id']}/attach").is_success
+    job = submit_task(client, session, "INTENT_CANDIDATE_ANALYSIS", {
+        "surface_task_ids": [surface["task_id"]],
+    })
+    analysis = wait_for_task(client, job.json()["task_id"])
+    assert analysis["status"] == "SUCCEEDED", analysis.get("errors")
+    component = getattr(request, "param", EXPLICIT)
+    candidate = next(item for item in analysis["result"]["candidates"] if item["component_name"] == component)
+    plan = next(item for item in analysis["result"]["validation_plans"] if item["candidate_id"] == candidate["candidate_id"])
+    assert plan["status"] == "READY", (plan["blocked_reasons"], candidate)
+    body = dict(
+        analysis_task_id=analysis["result"]["analysis_task_id"],
+        candidate_id=candidate["candidate_id"],
+        validation_plan_id=plan["plan_id"],
+        validation_type=CAP,
+    )
+    sent = []
+    sources = []
+    options = {"receive": True, "webview": True, "complete": True}
+    scripts = {}
+
+    def create(attachment, execution, source, handler):
+        match = re.search(r"^const binding = (.+);$", source, re.MULTILINE)
+        assert match
+        binding = json.loads(match.group(1))
+        scripts[execution] = {"binding": binding, "handler": handler, "attachment": attachment}
+        sources.append(source)
+        if options.get("before_load"):
+            options["before_load"]()
+        return FridaScriptRuntimeStatus(execution_id=execution, attachment_id=attachment, loaded=False, destroyed=False)
+
+    def load(execution):
+        state = scripts[execution]
+        binding = state["binding"]
+        if options.get("fail"):
+            raise RuntimeError("Injected Runtime failure")
+        def emit(kind, **extra):
+            payload = {"type": kind, "binding": binding, **extra}
+            if options.get("foreign_binding") and kind == "activity_received":
+                payload["binding"] = {**binding, "session_id": "SES_" + "0" * 32}
+            state["handler"]({"type": "send", "payload": payload})
+        emit("hooks_installed", installed=["Activity.onCreate", "Activity.onNewIntent", "WebView.loadUrl"], unavailable=[])
+        if binding["intent_type"] == "DEEP_LINK":
+            resolver = options.get("resolver", "RESOLVER_MATCHED")
+            if resolver == "AMBIGUOUS":
+                candidates = [f"{PACKAGE}/{LINK}", "com.other.browser/com.other.browser.Browser"]
+                selected = None
+            elif resolver == "NO_MATCH":
+                candidates, selected = [], None
+            elif resolver == "OTHER_TARGET":
+                candidates, selected = ["com.other.browser/com.other.browser.Browser"], "com.other.browser/com.other.browser.Browser"
+                resolver = "RESOLVER_MATCHED"
+            else:
+                candidates = [f"{PACKAGE}/{LINK}"]
+                selected = candidates[0]
+            emit("resolver_result", status=resolver, candidates=candidates, selected_component=selected)
+        should_send = binding["intent_type"] == "EXPLICIT_ACTIVITY" or options.get("resolver", "RESOLVER_MATCHED") == "RESOLVER_MATCHED" and options.get("resolver") != "OTHER_TARGET"
+        if options.get("resolver") == "OTHER_TARGET":
+            should_send = False
+        if should_send:
+            emit("intent_sent")
+            sent.append(binding)
+            if options["receive"]:
+                emit("activity_received", component=component, action=binding["action"],
+                     data_uri=binding["data_uri"], hook="Activity.onCreate", pid=PID)
+            if options["webview"]:
+                emit("webview_invocation", webview_instance="wv-1", context_class=component,
+                     hook="WebView.loadUrl", method="loadUrl", observed_url=binding["data_uri"] or "about:blank")
+        if options["complete"]:
+            emit("runtime_task_complete", sent=bool(sent))
+        return FridaScriptRuntimeStatus(execution_id=execution, attachment_id=state["attachment"], loaded=True, destroyed=False)
+
+    frida.create_script.side_effect = create
+    frida.load_script.side_effect = load
+    frida.unload_script.side_effect = lambda execution: FridaScriptRuntimeStatus(
+        execution_id=execution, attachment_id=ATTACHMENT_ID, loaded=False, destroyed=True)
+    frida.get_script_runtime_status.side_effect = lambda execution: FridaScriptRuntimeStatus(
+        execution_id=execution, attachment_id=ATTACHMENT_ID, loaded=True, destroyed=False)
+    return body, sent, options, session, sources
+
+
+def prepare(client, body, authorized=True):
+    response = client.post(BASE + "/prepare", json=body)
+    assert response.status_code == 201, response.text
+    result = response.json()
+    assert result["execution"]["intent"]["dispatch_status"] == "PREPARED"
+    validation = result["validation"]["validation_id"]
+    if authorized:
+        response = authorize_validation(client, validation, capabilities=[CAP], seconds=60)
+        assert response.is_success, response.text
+        assert response.json()["execution"]["intent"]["dispatch_status"] == "AUTHORIZED"
+    return validation
+
+
+def submit(client, validation):
+    return client.post(f"{BASE}/{validation}/submit")
+
+
+def assert_no_delivery(client, validation, sent, status):
+    state = client.get(f"{BASE}/{validation}").json()["execution"]
+    assert not sent and not state["observation_refs"] and not state["intent"]["events"]
+    assert not state["intent"]["dispatched_at"] and state["intent"]["dispatch_status"] == status
+
+
+@pytest.mark.parametrize("installed_case", [EXPLICIT, LINK], indirect=True)
+def test_discovered_delivery_activity_and_webview(client, installed_case):
+    body, sent, _, session, sources = installed_case
+    validation = prepare(client, body)
+    assert submit(client, validation).is_success
+    result = wait_validation(client, validation)
+    execution = result["execution"]
+    report = execution["intent"]
+    assert execution["execution_status"] == "COMPLETED", (execution, result["runtime_result"]["errors"])
+    assert execution["evidence_chain_status"] == "COMPLETE"
+    assert execution["security_outcome"] == "NOT_EVALUATED" and not execution["business_outcome_verified"]
+    assert report["dispatch_status"] == "SENT" and report["observation_status"] == "RECEIVED"
+    assert report["received_at"] and not report["handled_at"]
+    assert report["package_name"] == PACKAGE and report["apk_sha256"] == "b" * 64
+    assert report["candidate_id"] == body["candidate_id"] and report["plan_id"] == body["validation_plan_id"]
+    assert report["hook_statuses"]["WebView.loadUrl"] == "INSTALLED"
+    methods = {item["method_invocation"] for item in report["runtime_events"]}
+    assert "loadUrl" in methods and "Activity.onCreate" in methods
+    assert all(item["artifact_hash"] == execution["script_hash"] for item in report["runtime_events"])
+    assert len(sent) == 1 and sent[0]["session_id"] == session["session_id"]
+    if body["candidate_id"] and report["intent_type"] == "DEEP_LINK":
+        assert report["data_uri"] == URI and report["resolver_status"] == "RESOLVER_MATCHED"
+        assert report["resolved_component"] == LINK
+        assert "setPackage" not in sources[0]
+    else:
+        assert report["resolver_status"] == "NOT_REQUIRED"
+    assert submit(client, validation).json()["execution"]["execution_id"] == execution["execution_id"]
+    assert len(sent) == 1
+
+
+@pytest.mark.parametrize("installed_case", [LINK], indirect=True)
+def test_sent_is_not_received_and_hook_install_is_not_invocation(client, installed_case):
+    body, sent, options, _, _ = installed_case
+    options.update(receive=False, webview=False)
+    validation = prepare(client, body)
+    submit(client, validation)
+    execution = wait_validation(client, validation)["execution"]
+    assert execution["execution_status"] == "COMPLETED"
+    assert execution["intent"]["dispatch_status"] == "SENT"
+    assert execution["intent"]["observation_status"] == "INSUFFICIENT_EVIDENCE"
+    assert not execution["intent"]["received_at"] and not execution["intent"]["runtime_events"]
+    assert execution["intent"]["hook_statuses"]["WebView.loadUrl"] == "INSTALLED"
+    assert execution["evidence_chain_status"] == "INSUFFICIENT_EVIDENCE"
+    assert len(sent) == 1
+
+
+@pytest.mark.parametrize("resolver", ["AMBIGUOUS", "NO_MATCH", "OTHER_TARGET"])
+@pytest.mark.parametrize("installed_case", [LINK], indirect=True)
+def test_implicit_resolver_never_falls_back_to_explicit(client, installed_case, resolver):
+    body, sent, options, _, _ = installed_case
+    options["resolver"] = resolver
+    validation = prepare(client, body)
+    submit(client, validation)
+    execution = wait_validation(client, validation)["execution"]
+    report = execution["intent"]
+    assert execution["execution_status"] == "COMPLETED", execution
+    assert report["dispatch_status"] == "BLOCKED" and not report["dispatched_at"]
+    assert report["observation_status"] == "INSUFFICIENT_EVIDENCE"
+    assert report["resolver_status"] == ("RESOLVER_MATCHED" if resolver == "OTHER_TARGET" else resolver)
+    assert not sent
+
+
+def test_unapproved_delivery_and_ttl_limit(client, installed_case):
+    body, sent, _, _, _ = installed_case
+    validation = prepare(client, body, authorized=False)
+    assert submit(client, validation).status_code == 403
+    assert_no_delivery(client, validation, sent, "PREPARED")
+    response, token = issue_operator_token(client, validation, utc_now() + timedelta(seconds=610))
+    assert token is None and response.json()["error_code"] == "ACTIVE_AUTHORIZATION_TTL_EXCEEDED"
+    response, token = issue_operator_token(client, validation, utc_now() - timedelta(seconds=1))
+    assert token is None and response.json()["error_code"] == "ACTIVE_AUTHORIZATION_EXPIRED"
+    assert_no_delivery(client, validation, sent, "PREPARED")
+
+
+def test_token_replay_cannot_dispatch(client, installed_case):
+    body, sent, _, _, _ = installed_case
+    validation = prepare(client, body, authorized=False)
+    expiry = utc_now() + timedelta(seconds=60)
+    _, token = issue_operator_token(client, validation, expiry)
+    request = {"level": "ACTIVE_VALIDATION", "allowed_capabilities": [CAP],
+               "expires_at": expiry.isoformat(), "approval_token": token}
+    assert client.post(f"{BASE}/{validation}/authorize", json=request).is_success
+    replay = client.post(f"{BASE}/{validation}/authorize", json=request)
+    assert replay.status_code == 409
+    submit(client, validation)
+    wait_validation(client, validation)
+    assert len(sent) == 1
+
+
+@pytest.mark.parametrize("change", ["apk", "device", "session", "candidate", "plan"])
+def test_binding_change_invalidates_approval(client, installed_case, runtime, monkeypatch, change):
+    body, sent, _, session, _ = installed_case
+    validation = prepare(client, body, authorized=False)
+    service = runtime[0]
+    record = service.active_validation.store.get(validation)
+    if change == "apk":
+        runtime[2].installed_apk_hash.return_value = "c" * 64
+    else:
+        context, candidate, plan = service.intent_orchestrator.load_candidate_plan(
+            body["analysis_task_id"], body["candidate_id"], body["validation_plan_id"])
+        if change == "device":
+            record.target.device_serial = "other-device"
+            service.active_validation.store.save(record)
+        elif change == "session":
+            record.session_id = "SES_" + "0" * 32
+            service.active_validation.store.save(record)
+        elif change == "candidate":
+            candidate.component_name = PACKAGE + ".MissingActivity"
+            monkeypatch.setattr(service.intent_orchestrator, "load_candidate_plan", lambda *_: (context, candidate, plan))
+        else:
+            plan.test_inputs = []
+            if record.intent.intent_type == "EXPLICIT_ACTIVITY":
+                plan.safety_constraints = ["NO_ACTIVE_INTENT_DISPATCH"]
+            monkeypatch.setattr(service.intent_orchestrator, "load_candidate_plan", lambda *_: (context, candidate, plan))
+    response, token = issue_operator_token(client, validation, utc_now() + timedelta(seconds=45))
+    assert token is None and response.status_code in {403, 409}
+    assert not sent
+
+
+def test_worker_reauthorization_rechecks_apk(client, installed_case, runtime):
+    body, sent, options, _, _ = installed_case
+    options["before_load"] = lambda: setattr(runtime[2].installed_apk_hash, "return_value", "c" * 64)
+    validation = prepare(client, body)
+    submit(client, validation)
+    result = wait_validation(client, validation)
+    assert result["execution"]["execution_status"] == "FAILED"
+    assert result["execution"]["failure_reason"].startswith("ACTIVE_INTENT_BINDING_MISMATCH"), result
+    assert not sent
+
+
+def test_arbitrary_script_and_direct_task_cannot_bypass(client, installed_case, runtime):
+    body, sent, _, session, _ = installed_case
+    validation = prepare(client, body)
+    task = runtime[0].active_validation._build_task(runtime[0].active_validation.store.get(validation))
+    direct = client.post("/api/v1/tasks", json=task.model_dump(mode="json"))
+    assert direct.status_code == 403 and direct.json()["error_code"] == "ACTIVE_SUBMIT_REQUIRED"
+    raw = submit_task(client, session, "FRIDA_SCRIPT_EXECUTE", {
+        "source": "send({});", "purpose": "ungoverned", "script_version": 1,
+        "capabilities": ["JAVA_HOOK"],
+    })
+    result = wait_for_task(client, raw.json()["task_id"])
+    assert result["status"] == "FAILED" and result["errors"][-1]["error_code"] == "ACTIVE_INSTALLED_APP_SCRIPT_BLOCKED"
+    assert_no_delivery(client, validation, sent, "AUTHORIZED")
+
+
+def test_foreign_evidence_does_not_upgrade_sent(client, installed_case):
+    body, sent, options, _, _ = installed_case
+    options["foreign_binding"] = True
+    validation = prepare(client, body)
+    submit(client, validation)
+    execution = wait_validation(client, validation)["execution"]
+    assert execution["execution_status"] == "FAILED"
+    assert execution["intent"]["dispatch_status"] == "SENT"
+    assert execution["intent"]["observation_status"] == "INSUFFICIENT_EVIDENCE"
+    assert not execution["intent"]["received_at"]
+    assert len(sent) == 1
+
+
+def test_artifact_replacement_before_approval(client, installed_case, runtime):
+    body, sent, _, _, _ = installed_case
+    validation = prepare(client, body, authorized=False)
+    store = runtime[0].active_validation.store
+    record = store.get(validation)
+    replacement = "send({});"
+    record.script_artifact = record.script_artifact.model_copy(update={
+        "source": replacement, "script_hash": compute_script_hash(replacement)})
+    store.save(record)
+    response, token = issue_operator_token(client, validation, utc_now() + timedelta(seconds=45))
+    assert not token and response.json()["error_code"] == "ACTIVE_SCRIPT_BINDING_MISMATCH"
+    assert_no_delivery(client, validation, sent, "PREPARED")
+
+
+def test_concurrent_submission_is_idempotent(client, installed_case):
+    body, sent, _, _, _ = installed_case
+    validation = prepare(client, body)
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        responses = list(pool.map(lambda _: submit(client, validation), range(3)))
+    assert len({item.json()["execution"]["execution_id"] for item in responses}) == 1
+    assert wait_validation(client, validation)["execution"]["intent"]["dispatch_status"] == "SENT"
+    assert len(sent) == 1
+
+
+def test_cancel_queued(client, installed_case, runtime):
+    body, sent, _, session, _ = installed_case
+    validation = prepare(client, body)
+    with runtime[0].tasks._session_operation(session["session_id"]):
+        assert submit(client, validation).is_success
+        result = client.post(f"{BASE}/{validation}/cancel").json()
+        assert result["execution"]["failure_reason"]
+    assert_no_delivery(client, validation, sent, "CANCELLED")
+
+
+def test_detached_at_prepare(client, installed_case, runtime):
+    body, sent, _, session, _ = installed_case
+    runtime[0].sessions.detach_session(session["session_id"])
+    response = client.post(BASE + "/prepare", json=body)
+    assert response.status_code == 409 and response.json()["error_code"] == "SESSION_NOT_ATTACHED"
+    assert not sent and not runtime[0].active_validation.store._records
+
+
+def test_persisted_report_is_simulated_not_device_live(client, installed_case, runtime):
+    body, sent, _, _, _ = installed_case
+    validation = prepare(client, body)
+    submit(client, validation)
+    response = wait_validation(client, validation)
+    restored = ActiveValidationStore(runtime[0].active_validation.store.state_dir).get(validation)
+    assert restored.intent.apk_sha256 == "b" * 64
+    assert response["execution"]["intent"]["observation_status"] == "RECEIVED"
+    assert "DEVICE_LIVE" not in json.dumps(response)
+    assert len(sent) == 1
+
+
+def test_timeout_preserves_partial_evidence_without_completion_claim(client, installed_case):
+    body, sent, options, _, _ = installed_case
+    body["execution_policy"] = {"max_execution_time": 0.2, "max_script_size": 32768}
+    options["complete"] = False
+    validation = prepare(client, body)
+    submit(client, validation)
+    result = wait_validation(client, validation)
+    assert result["execution"]["execution_status"] == "FAILED"
+    assert result["execution"]["task_status"] == "TIMED_OUT"
+    assert result["execution"]["intent"]["dispatch_status"] == "SENT"
+    assert result["execution"]["intent"]["observation_status"] == "RECEIVED"
+    assert result["execution"]["evidence_chain_status"] == "NEEDS_REVIEW"
+    assert len(sent) == 1
+
+
+def test_approval_expires_before_submit(client, installed_case):
+    import time
+    body, sent, _, _, _ = installed_case
+    validation = prepare(client, body, authorized=False)
+    response = authorize_validation(client, validation, capabilities=[CAP], seconds=0.2)
+    assert response.is_success, response.text
+    time.sleep(0.3)
+    expired = submit(client, validation)
+    assert expired.status_code == 403 and expired.json()["error_code"] == "ACTIVE_AUTHORIZATION_EXPIRED"
+    assert not sent
+
+
+
+@pytest.mark.parametrize("installed_case", [NOFILTER], indirect=True)
+def test_no_filter_activity_uses_null_action_not_historical_assumption(client, installed_case):
+    body, sent, _, _, sources = installed_case
+    validation = prepare(client, body)
+    submit(client, validation)
+    execution = wait_validation(client, validation)["execution"]
+    assert execution["execution_status"] == "COMPLETED"
+    assert execution["intent"]["action"] is None
+    assert execution["intent"]["data_uri"] is None
+    assert execution["intent"]["observation_status"] == "RECEIVED"
+    assert "if (binding.action !== null) value.setAction" in sources[0]
+    assert len(sent) == 1
+
+
+@pytest.mark.parametrize("installed_case", [NOFILTER], indirect=True)
+def test_activity_removed_from_fresh_manifest_cannot_execute(client, installed_case, runtime):
+    body, sent, _, _, _ = installed_case
+    validation = prepare(client, body)
+    runtime[2].dump_package.return_value = DUMP.replace(f"      {PACKAGE}/.NoFilterActivity\n", "")
+    response = submit(client, validation)
+    assert response.status_code == 403 and response.json()["error_code"] == "ACTIVE_INTENT_BINDING_MISMATCH"
+    assert not sent
+
+
+@pytest.mark.parametrize("change", ["apk", "device", "session", "candidate", "plan"])
+def test_issued_approval_is_invalid_after_context_change(client, installed_case, runtime, monkeypatch, change):
+    body, sent, _, session, _ = installed_case
+    validation = prepare(client, body)
+    service = runtime[0]
+    if change == "session":
+        record = service.active_validation.store.get(validation)
+        record.session_id = "SES_" + "0" * 32
+        service.active_validation.store.save(record)
+        response = submit(client, validation)
+        assert response.status_code in {403, 409}, response.text
+    else:
+        if change == "apk":
+            runtime[2].installed_apk_hash.return_value = "c" * 64
+        elif change == "device":
+            service.sessions._sessions[session["session_id"]].device_serial = "other-device"
+        else:
+            context, candidate, plan = service.intent_orchestrator.load_candidate_plan(
+                body["analysis_task_id"], body["candidate_id"], body["validation_plan_id"])
+            if change == "candidate":
+                candidate.component_name = PACKAGE + ".MissingActivity"
+            else:
+                plan.safety_constraints = ["NO_ACTIVE_INTENT_DISPATCH"]
+            monkeypatch.setattr(service.intent_orchestrator, "load_candidate_plan", lambda *_: (context, candidate, plan))
+        response = submit(client, validation)
+        assert response.status_code in {403, 409}, response.text
+    state = client.get(f"{BASE}/{validation}").json()["execution"]
+    assert not sent and not state["intent"]["dispatched_at"] and not state["intent"]["events"]

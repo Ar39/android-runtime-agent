@@ -65,44 +65,90 @@ class ActiveValidationType(str, Enum):
 class IntentBinding(ContractModel):
     candidate_id: CandidateId
     plan_id: ValidationPlanId
-    package_name: Literal["org.example.runtimefixture"] = "org.example.runtimefixture"
+    package_name: str
     device_id: str
     process_id: int = Field(ge=1)
     dispatch_id: str = Field(pattern=r"^DSP_[a-f0-9]{32}$")
     target_id: str = Field(pattern=r"^[a-f0-9]{64}$")
     input_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
-    component: Literal["org.example.runtimefixture.EchoActivity", "org.example.runtimefixture.LinkActivity"]
-    action: Literal["android.intent.action.VIEW"] = "android.intent.action.VIEW"
-    categories: tuple[Literal["android.intent.category.DEFAULT"]] = ("android.intent.category.DEFAULT",)
-    data_uri: Literal["fixture://local.invalid/echo"] | None = None
+    component: str = Field(min_length=3, max_length=512)
+    action: str | None = Field(default=None, max_length=255)
+    categories: tuple[str, ...] = Field(default_factory=tuple, max_length=16)
+    data_uri: str | None = Field(default=None, max_length=4096)
     mime_type: None = None
     intent_type: Literal["EXPLICIT_ACTIVITY", "DEEP_LINK"]
     resolver_required: bool = False
-    apk_sha256: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+    apk_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+    @field_validator("package_name")
+    @classmethod
+    def _package(cls, value: str) -> str:
+        return validate_package_name(value)
+
+    @field_validator("device_id")
+    @classmethod
+    def _device(cls, value: str) -> str:
+        return validate_serial(value)
+
+    @field_validator("component")
+    @classmethod
+    def _component(cls, value: str) -> str:
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_$]*)+", value):
+            raise ValueError("component must be a discovered qualified Activity class")
+        return value
+
+    @field_validator("action", "categories")
+    @classmethod
+    def _intent_names(cls, value):
+        if value is None:
+            return None
+        values = value if isinstance(value, tuple) else (value,)
+        if len(set(values)) != len(values) or any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]{0,254}", item) for item in values):
+            raise ValueError("Intent action/categories must be bounded discovered Android identifiers")
+        return value
 
     @model_validator(mode="after")
-    def _registered_route(self):
+    def _route_is_coherent(self):
         linked = self.intent_type == "DEEP_LINK"
-        if linked != (self.data_uri is not None) or linked != self.component.endswith(".LinkActivity"):
-            raise ValueError("Component and data must match the registered fixture route")
+        if linked != (self.data_uri is not None) or linked != self.resolver_required:
+            raise ValueError("Deep Link delivery requires a URI and the system Resolver; Explicit delivery forbids both")
+        if linked and "android.intent.category.DEFAULT" not in self.categories:
+            raise ValueError("Deep Link Resolver queries require the discovered DEFAULT category")
+        if self.data_uri is not None and any(ord(char) < 32 for char in self.data_uri):
+            raise ValueError("Intent URI contains control characters")
         return self
 
 
+class RuntimeObservationEvidence(ContractModel):
+    process_identity: str = Field(min_length=1, max_length=80)
+    activity: str | None = Field(default=None, max_length=512)
+    context_class: str | None = Field(default=None, max_length=512)
+    webview_instance: str | None = Field(default=None, max_length=128)
+    hook_name: str = Field(min_length=1, max_length=255)
+    hook_status: Literal["INVOKED", "UNAVAILABLE", "FAILED"]
+    method_invocation: str | None = Field(default=None, max_length=255)
+    observed_url: str | None = Field(default=None, max_length=4096)
+    timestamp: datetime
+    source: Literal["FRIDA_RUNTIME"] = "FRIDA_RUNTIME"
+    artifact_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
+    evidence_ref: str = Field(pattern=r"^script://EXE_[a-f0-9]{32}/message/[0-9]+$")
+    detail: str | None = Field(default=None, max_length=1000)
+
+
 class IntentDispatchObservation(IntentBinding):
-    fixture_event_id: str | None = None
     resolved_component: str | None = None
-    device_dispatch_ms: int | None = None
-    activity_started_ms: int | None = None
-    received_ms: int | None = None
-    processing_ms: int | None = None
-    handled_ms: int | None = None
-    receipt_hash: str | None = None
-    events: list[IntentObservationPayload] = Field(default_factory=list, max_length=3)
+    resolver_status: Literal["NOT_REQUIRED", "PENDING", "RESOLVER_MATCHED", "AMBIGUOUS", "NO_MATCH", "FAILED"] = "PENDING"
+    resolver_candidates: list[str] = Field(default_factory=list, max_length=32)
+    hook_statuses: dict[str, Literal["INSTALLED", "UNAVAILABLE", "FAILED"]] = Field(default_factory=dict)
+    events: list[IntentObservationPayload] = Field(default_factory=list, max_length=16)
+    runtime_events: list[RuntimeObservationEvidence] = Field(default_factory=list, max_length=64)
     capability: Literal["INTENT_DELIVERY_PROBE"] = "INTENT_DELIVERY_PROBE"
     dispatch_status: Literal["PREPARED", "AUTHORIZED", "SUBMITTED", "SENT", "BLOCKED", "FAILED", "TIMEOUT", "CANCELLED"]
     observation_status: Literal["INSUFFICIENT_EVIDENCE", "RECEIVED", "PROCESSING", "HANDLED"] = "INSUFFICIENT_EVIDENCE"
     dispatched_at: datetime | None = None
     observed_at: datetime | None = None
+    received_at: datetime | None = None
+    handled_at: datetime | None = None
     observation_source: str | None = None
 
 
@@ -152,7 +198,7 @@ class ActiveValidationAction(ContractModel):
     @model_validator(mode="after")
     def _fixed_intent(self):
         if self.action == ActiveCapability.INTENT_DELIVERY_PROBE and self.payload:
-            raise ValueError("Fixture delivery accepts no caller payload")
+            raise ValueError("Installed-app Intent delivery accepts no caller payload")
         return self
 
 
@@ -204,6 +250,8 @@ class ActiveValidationPrepareRequest(ContractModel):
                 self.requested_actions = [ActiveValidationAction(action=capability)]
             if "allowed_capabilities" not in self.execution_policy.model_fields_set:
                 self.execution_policy.allowed_capabilities = [capability]
+            if "max_script_size" not in self.execution_policy.model_fields_set:
+                self.execution_policy.max_script_size = 32768
         return self
 
 

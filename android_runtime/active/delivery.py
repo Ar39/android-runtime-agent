@@ -1,180 +1,516 @@
-"""In-process QA for two private fixture activities. No caller-defined Intent data."""
+"""Governed Intent delivery and Activity/WebView observation for installed apps."""
+
+from __future__ import annotations
 
 import hashlib
 import re
 
 from ..errors import RuntimeEngineError
 from ..intents.candidate_models import IntentSecurityCandidate, IntentValidationPlan
-from ..intents.fixture import PACKAGE, SCOPE, URI, build_metadata, fixture_kind
+from ..intents.installed import SCOPE, installed_intent_kind
 from ..intents.models import IntentObservationPayload
 from ..scripts.models import ScriptCapability, ScriptEvidence
 from ..tasks.models import TaskResult, TaskTarget
 from .approval import canonical_json
-from .models import ActiveValidation, IntentBinding, IntentDispatchObservation
+from .models import (
+    ActiveValidation,
+    IntentBinding,
+    IntentDispatchObservation,
+    RuntimeObservationEvidence,
+)
+
+_COMPONENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_$]*)+")
 
 
 def _target_id(target: TaskTarget) -> str:
     return hashlib.sha256(canonical_json(target.model_dump(mode="json")).encode()).hexdigest()
 
 
-def binding(target: TaskTarget, candidate: IntentSecurityCandidate, plan: IntentValidationPlan,
-            dispatch_id: str, installed_hash: str) -> IntentBinding:
-    kind = fixture_kind(candidate, plan.test_inputs)
-    if (not kind or SCOPE not in plan.safety_constraints or plan.candidate_id != candidate.candidate_id
-            or {"NO_ACTIVE_INTENT_DISPATCH", "NO_COMPONENT_START"}.intersection(plan.safety_constraints)
-            or target.package_name != PACKAGE or target.process_name != PACKAGE):
-        raise RuntimeEngineError("ACTIVE_INTENT_BLOCKED", "Only matched private fixture routes are supported", http_status=403)
-    if build_metadata()["sha256"] != installed_hash:
-        raise RuntimeEngineError("ACTIVE_FIXTURE_APK_MISMATCH", "Installed APK differs from the local build", http_status=403)
+def binding(
+    target: TaskTarget,
+    candidate: IntentSecurityCandidate,
+    plan: IntentValidationPlan,
+    dispatch_id: str,
+    installed_hash: str,
+) -> IntentBinding:
+    route = installed_intent_kind(candidate, plan.test_inputs)
+    if (
+        not route or SCOPE not in plan.safety_constraints
+        or plan.candidate_id != candidate.candidate_id
+        or {"NO_ACTIVE_INTENT_DISPATCH", "NO_COMPONENT_START"}.intersection(plan.safety_constraints)
+        or target.package_name != candidate.package_name
+    ):
+        raise RuntimeEngineError(
+            "ACTIVE_INTENT_BLOCKED",
+            "Only a complete discovered installed-app Candidate and governed observation Plan are supported",
+            http_status=403,
+        )
     inputs = [candidate.model_dump(mode="json"), plan.model_dump(mode="json")]
     return IntentBinding(
-        candidate_id=candidate.candidate_id, plan_id=plan.plan_id, device_id=target.device_serial, process_id=target.pid,
+        candidate_id=candidate.candidate_id,
+        plan_id=plan.plan_id,
+        package_name=target.package_name,
+        device_id=target.device_serial,
+        process_id=target.pid,
         dispatch_id=dispatch_id,
         target_id=_target_id(target),
         input_hash=hashlib.sha256(canonical_json(inputs).encode()).hexdigest(),
-        component=candidate.component_name, data_uri=URI if kind == "DEEP_LINK" else None, intent_type=kind,
-        resolver_required=kind == "DEEP_LINK",
+        component=candidate.component_name,
+        action=route.action,
+        categories=route.categories,
+        data_uri=route.data_uri,
+        intent_type=route.kind,
+        resolver_required=route.kind == "DEEP_LINK",
         apk_sha256=installed_hash,
     )
 
 
 def envelope(intent: IntentBinding, validation_id: str, task_id: str, session_id: str) -> dict:
-    return {"validation_id": validation_id, "task_id": task_id, "session_id": session_id,
-            **intent.model_dump(mode="json")}
+    return {
+        "validation_id": validation_id,
+        "task_id": task_id,
+        "session_id": session_id,
+        **intent.model_dump(mode="json"),
+    }
 
 
 def source(intent: IntentBinding, validation_id: str, task_id: str, session_id: str) -> str:
     document = canonical_json(envelope(intent, validation_id, task_id, session_id))
     return "'use strict';\nconst binding = " + document + ";\n" + r"""Java.performNow(function () {
   const app = Java.use('android.app.ActivityThread').currentApplication();
-  if (!app || String(app.getPackageName()) !== 'org.example.runtimefixture' || Process.id !== binding.process_id) throw Error('Wrong fixture');
-  const fixture = Java.ClassFactory.get(app.getClassLoader()).use('org.example.runtimefixture.SelfTest');
-  const id = binding.dispatch_id;
-  fixture.runOnceV3(id, binding.resolver_required);
-  send({type:'fixture_sent', binding:binding});
+  if (!app || String(app.getPackageName()) !== binding.package_name || Process.id !== binding.process_id) {
+    throw Error('Installed-app Target or process identity changed');
+  }
+  const Activity = Java.use('android.app.Activity');
+  const Intent = Java.use('android.content.Intent');
+  const Uri = Java.use('android.net.Uri');
+  const installed = [];
+  const unavailable = [];
+  let sent = false;
+  let finished = false;
+
+  function emit(type, extra) {
+    const value = extra || {};
+    value.type = type;
+    value.binding = binding;
+    send(value);
+  }
+  function componentName(value) {
+    return value === null ? null : String(value);
+  }
+  function intentMatches(value) {
+    if (value === null) return false;
+    const action = value.getAction();
+    const data = value.getDataString();
+    return String(action) === binding.action && String(data) === String(binding.data_uri);
+  }
+  function receive(receiver, value, hook) {
+    const component = String(receiver.getClass().getName());
+    if (component !== binding.component || !intentMatches(value)) return;
+    emit('activity_received', {
+      component: component,
+      action: String(value.getAction()),
+      data_uri: value.getDataString(),
+      hook: hook,
+      pid: Process.id
+    });
+  }
+  function installActivityHooks() {
+    Activity.onCreate.overload('android.os.Bundle').implementation = function (bundle) {
+      const result = this.onCreate(bundle);
+      try { receive(this, this.getIntent(), 'Activity.onCreate'); } catch (error) {
+        emit('observation_error', {hook:'Activity.onCreate', detail:String(error)});
+      }
+      return result;
+    };
+    installed.push('Activity.onCreate');
+    Activity.onNewIntent.overload('android.content.Intent').implementation = function (value) {
+      const result = this.onNewIntent(value);
+      try { receive(this, value, 'Activity.onNewIntent'); } catch (error) {
+        emit('observation_error', {hook:'Activity.onNewIntent', detail:String(error)});
+      }
+      return result;
+    };
+    installed.push('Activity.onNewIntent');
+  }
+  function contextClass(view) {
+    try {
+      const context = view.getContext();
+      return context === null ? null : String(context.getClass().getName());
+    } catch (_) { return null; }
+  }
+  function instanceId(view) {
+    return String(Java.cast(view, Java.use('java.lang.Object')).hashCode());
+  }
+  function webviewEvent(view, hook, method, url) {
+    emit('webview_invocation', {
+      webview_instance: instanceId(view),
+      context_class: contextClass(view),
+      hook: hook,
+      method: method,
+      observed_url: url === undefined || url === null ? null : String(url)
+    });
+  }
+  function optionalHook(name, install) {
+    try { install(); installed.push(name); }
+    catch (error) { unavailable.push({hook:name, detail:String(error)}); }
+  }
+  function installWebViewHooks() {
+    optionalHook('WebView.$init', function () {
+      const WebView = Java.use('android.webkit.WebView');
+      WebView.$init.overloads.forEach(function (overload) {
+        overload.implementation = function () {
+          const result = overload.apply(this, arguments);
+          try { webviewEvent(this, 'WebView.$init', '$init', null); } catch (_) {}
+          return result;
+        };
+      });
+    });
+    optionalHook('WebView.loadUrl', function () {
+      const WebView = Java.use('android.webkit.WebView');
+      WebView.loadUrl.overloads.forEach(function (overload) {
+        overload.implementation = function () {
+          const args = arguments;
+          const result = overload.apply(this, args);
+          try { webviewEvent(this, 'WebView.loadUrl', 'loadUrl', args.length ? args[0] : null); } catch (_) {}
+          return result;
+        };
+      });
+    });
+    ['loadData', 'loadDataWithBaseURL'].forEach(function (method) {
+      optionalHook('WebView.' + method, function () {
+        const WebView = Java.use('android.webkit.WebView');
+        WebView[method].overloads.forEach(function (overload) {
+          overload.implementation = function () {
+            const args = arguments;
+            const result = overload.apply(this, args);
+            try {
+              const url = method === 'loadDataWithBaseURL' && args.length ? args[0] : null;
+              webviewEvent(this, 'WebView.' + method, method, url);
+            } catch (_) {}
+            return result;
+          };
+        });
+      });
+    });
+    ['setWebViewClient', 'addJavascriptInterface'].forEach(function (method) {
+      optionalHook('WebView.' + method, function () {
+        const WebView = Java.use('android.webkit.WebView');
+        WebView[method].overloads.forEach(function (overload) {
+          overload.implementation = function () {
+            const result = overload.apply(this, arguments);
+            try { webviewEvent(this, 'WebView.' + method, method, null); } catch (_) {}
+            return result;
+          };
+        });
+      });
+    });
+    optionalHook('WebViewClient.shouldOverrideUrlLoading', function () {
+      const Client = Java.use('android.webkit.WebViewClient');
+      Client.shouldOverrideUrlLoading.overloads.forEach(function (overload) {
+        overload.implementation = function () {
+          const args = arguments;
+          const result = overload.apply(this, args);
+          try {
+            let url = null;
+            if (args.length > 1 && args[1] !== null) {
+              try { url = args[1].getUrl().toString(); } catch (_) { url = String(args[1]); }
+            }
+            emit('webview_client_invocation', {hook:'WebViewClient.shouldOverrideUrlLoading', observed_url:url});
+          } catch (_) {}
+          return result;
+        };
+      });
+    });
+  }
+
+  installActivityHooks();
+  installWebViewHooks();
+  emit('hooks_installed', {installed:installed, unavailable:unavailable});
+
+  const value = Intent.$new();
+  if (binding.action !== null) value.setAction(binding.action);
+  binding.categories.forEach(function (category) { value.addCategory(category); });
+  if (binding.data_uri !== null) value.setData(Uri.parse(binding.data_uri));
+  value.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK.value);
+
+  let resolverMatched = false;
+  if (binding.intent_type === 'DEEP_LINK') {
+    // No Component and no Package are set on this implicit Intent.
+    const manager = app.getPackageManager();
+    const matches = manager.queryIntentActivities(value, 0);
+    const candidates = [];
+    for (let index = 0; index < matches.size(); index += 1) {
+      const info = matches.get(index).activityInfo;
+      candidates.push(String(info.packageName) + '/' + String(info.name));
+    }
+    let status = 'NO_MATCH';
+    let selected = null;
+    if (candidates.length === 1) {
+      status = 'RESOLVER_MATCHED';
+      selected = candidates[0];
+      resolverMatched = selected === binding.package_name + '/' + binding.component;
+    } else if (candidates.length > 1) {
+      status = 'AMBIGUOUS';
+    }
+    emit('resolver_result', {status:status, candidates:candidates, selected_component:selected});
+  } else {
+    value.setClassName(binding.package_name, binding.component);
+  }
+
+  if (binding.intent_type === 'EXPLICIT_ACTIVITY' || resolverMatched) {
+    try {
+      app.startActivity(value);
+      sent = true;
+      emit('intent_sent', {});
+    } catch (error) {
+      emit('dispatch_failed', {detail:String(error)});
+    }
+  }
+
   let count = 0;
   const timer = setInterval(function () {
-    Java.performNow(function () {
-      const events = JSON.parse(String(fixture.drain(id)));
-      for (const event of events) send({type:'fixture_callback', binding:binding, event:event});
-      if (++count >= 20 || events.some(event => event.stage === 'HANDLED')) {
-        clearInterval(timer);
-        send({type:'runtime_task_complete', binding:binding});
-      }
-    });
+    count += 1;
+    if (count >= 20 && !finished) {
+      finished = true;
+      clearInterval(timer);
+      emit('runtime_task_complete', {sent:sent});
+    }
   }, 50);
 });"""
 
 
 def summary(record: ActiveValidation) -> IntentDispatchObservation:
-    states = {"PENDING_AUTHORIZATION": "PREPARED", "AUTHORIZED": "AUTHORIZED", "READY": "SUBMITTED",
-              "RUNNING": "SUBMITTED", "CANCELLED": "CANCELLED", "FAILED": "FAILED"}
+    states = {
+        "PENDING_AUTHORIZATION": "PREPARED",
+        "AUTHORIZED": "AUTHORIZED",
+        "READY": "SUBMITTED",
+        "RUNNING": "SUBMITTED",
+        "CANCELLED": "CANCELLED",
+        "FAILED": "FAILED",
+    }
     return IntentDispatchObservation(
-        **record.intent.model_dump(), dispatch_status=states.get(record.status.value, "BLOCKED"),
+        **record.intent.model_dump(),
+        dispatch_status=states.get(record.status.value, "BLOCKED"),
+        resolver_status="NOT_REQUIRED" if record.intent.intent_type == "EXPLICIT_ACTIVITY" else "PENDING",
     )
 
 
-def _accept_callback(report: IntentDispatchObservation, event: dict, stage: str) -> bool:
-    if not isinstance(event, dict) or report.resolver_required != (report.intent_type == "DEEP_LINK"):
-        return False
-    event_id = event.get("fixture_event_id")
-    if not isinstance(event_id, str) or not re.fullmatch(r"[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}", event_id):
-        return False
-    sent, started, current = (event.get(key) for key in ("dispatch_time_ms", "activity_started_at", "event_time_ms"))
-    if not all(type(value) is int for value in (sent, started, current)) or not 0 < sent <= started <= current <= sent + 5000:
-        return False
-    if report.fixture_event_id and (
-        (event_id, sent, started) != (report.fixture_event_id, report.device_dispatch_ms, report.activity_started_ms)
-        or current < (report.processing_ms or report.received_ms)
+def _valid_component(value: object) -> bool:
+    return isinstance(value, str) and bool(_COMPONENT_RE.fullmatch(value))
+
+
+def read_events(
+    record: ActiveValidation,
+    result: TaskResult,
+    evidence: ScriptEvidence,
+    report: IntentDispatchObservation,
+    refs: list[str],
+) -> bool:
+    expected = envelope(record.intent, record.validation_id, record.runtime_task_id, record.session_id)
+    if (
+        report.candidate_id != record.candidate_id
+        or report.plan_id != record.validation_plan_id
+        or report.device_id != record.device_id
+        or report.process_id != record.target.pid
+        or report.package_name != record.target_package
+        or not record.authorization
+        or record.authorization.intent != record.intent
+        or report.target_id != _target_id(record.target)
+        or evidence.script_id != record.script_artifact.script_id
+        or evidence.script_version != 1
+        or result.result.get("script_hash") != evidence.script_hash
+        or result.result.get("script_id") != evidence.script_id
+        or evidence.capabilities != [ScriptCapability.JAVA_HOOK]
+        or not evidence.execution_source_hash
+        or evidence.execution_source_hash != result.result.get("execution_source_hash")
+        or evidence.message_count != len(evidence.frida_messages)
+        or evidence.dropped_message_count
+        or len(evidence.frida_messages) != len(result.observations)
+        or len(evidence.frida_messages) > 24
     ):
         return False
-    resolved = report.component if report.resolver_required else None
-    expected = {"stage": stage, "dispatch_id": report.dispatch_id, "component": report.component,
-                "action": report.action, "data_uri": report.data_uri, "package_name": PACKAGE,
-                "category": report.categories[0], "pid": report.process_id, "process_name": PACKAGE,
-                "fixture_event_id": event_id, "activity_started_at": started, "dispatch_time_ms": sent,
-                "event_time_ms": current, "resolved_component": resolved, "component_specified": not report.resolver_required,
-                "mime_type": None, "extras_summary": "dispatch_id:String"}
-    if stage == "HANDLED":
-        digest = event.get("receipt_hash")
-        if not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest):
-            return False
-        expected["receipt_hash"] = digest
-    if event != expected or type(event["component_specified"]) is not bool or type(event["pid"]) is not int:
-        return False
-    report.fixture_event_id = event_id
-    report.resolved_component = resolved
-    report.device_dispatch_ms = sent
-    report.activity_started_ms = started
-    if stage == "RECEIVED":
-        report.received_ms = current
-    elif stage == "PROCESSING":
-        report.processing_ms = current
-    else:
-        report.handled_ms = current
-        report.receipt_hash = digest
-    return True
 
-
-def read_events(record: ActiveValidation, result: TaskResult, evidence: ScriptEvidence,
-                report: IntentDispatchObservation, refs: list[str]) -> bool:
-    expected = envelope(record.intent, record.validation_id, record.runtime_task_id, record.session_id)
-    if (report.candidate_id != record.candidate_id or report.plan_id != record.validation_plan_id
-            or report.device_id != record.device_id or report.process_id != record.target.pid
-            or report.package_name != record.target_package or not record.authorization
-            or record.authorization.intent != record.intent
-            or report.target_id != _target_id(record.target)
-            or evidence.script_id != record.script_artifact.script_id or evidence.script_version != 1
-            or result.result.get("script_hash") != evidence.script_hash
-            or result.result.get("script_id") != evidence.script_id
-            or evidence.capabilities != [ScriptCapability.JAVA_HOOK]
-            or not evidence.execution_source_hash or evidence.execution_source_hash != result.result.get("execution_source_hash")
-            or evidence.message_count != len(evidence.frida_messages) or evidence.dropped_message_count
-            or len(evidence.frida_messages) != len(result.observations)):
-        return False
-    stages = ("RECEIVED", "PROCESSING", "HANDLED")
     complete = False
+    hooks_seen = False
+    resolver_seen = False
     for index, (message, observation) in enumerate(zip(evidence.frida_messages, result.observations), 1):
         ref = f"script://{evidence.execution_id}/message/{index}"
         payload = message.payload
-        if (complete or message.sequence != index or message.evidence_ref != ref or message.message_type != "send"
-                or not message.timestamp.tzinfo or not result.started_at or not result.started_at.tzinfo
-                or message.timestamp < result.started_at or (report.observed_at and message.timestamp < report.observed_at)
-                or (report.dispatched_at and message.timestamp < report.dispatched_at)
-                or (result.completed_at and (not result.completed_at.tzinfo or message.timestamp > result.completed_at))
-                or ref not in evidence.observation_refs or ref not in result.evidence_refs
-                or observation.evidence_ref != ref or observation.source != f"frida://{evidence.execution_id}"
-                or observation.target != record.target or observation.observation_type != "FRIDA_MESSAGE"
-                or observation.data != {"message_type": "send", "payload": payload}
-                or not isinstance(payload, dict) or payload.get("binding") != expected):
+        if (
+            complete or message.sequence != index or message.evidence_ref != ref
+            or message.message_type != "send" or not message.timestamp.tzinfo
+            or not result.started_at or not result.started_at.tzinfo
+            or message.timestamp < result.started_at
+            or (report.observed_at and message.timestamp < report.observed_at)
+            or (report.dispatched_at and message.timestamp < report.dispatched_at)
+            or (result.completed_at and (not result.completed_at.tzinfo or message.timestamp > result.completed_at))
+            or ref not in evidence.observation_refs or ref not in result.evidence_refs
+            or observation.evidence_ref != ref
+            or observation.source != f"frida://{evidence.execution_id}"
+            or observation.target != record.target
+            or observation.observation_type != "FRIDA_MESSAGE"
+            or observation.data != {"message_type": "send", "payload": payload}
+            or not isinstance(payload, dict) or payload.get("binding") != expected
+            or not isinstance(payload.get("type"), str)
+        ):
             return False
-        if index == 1 and payload == {"type": "fixture_sent", "binding": expected}:
+        kind = payload["type"]
+        common = {"type", "binding"}
+        if kind == "hooks_installed" and index == 1 and not hooks_seen:
+            if set(payload) != common | {"installed", "unavailable"}:
+                return False
+            installed = payload["installed"]
+            unavailable = payload["unavailable"]
+            if (not isinstance(installed, list) or not isinstance(unavailable, list)
+                    or any(not isinstance(item, str) for item in installed)):
+                return False
+            if not {"Activity.onCreate", "Activity.onNewIntent"}.issubset(installed):
+                return False
+            for name in installed:
+                report.hook_statuses[name] = "INSTALLED"
+            for item in unavailable:
+                if not isinstance(item, dict) or not isinstance(item.get("hook"), str):
+                    return False
+                report.hook_statuses[item["hook"]] = "UNAVAILABLE"
+            hooks_seen = True
+        elif kind == "resolver_result" and hooks_seen and not resolver_seen and not report.dispatched_at:
+            if (record.intent.intent_type != "DEEP_LINK"
+                    or set(payload) != common | {"status", "candidates", "selected_component"}):
+                return False
+            status = payload["status"]
+            candidates = payload["candidates"]
+            selected = payload["selected_component"]
+            if (status not in {"RESOLVER_MATCHED", "AMBIGUOUS", "NO_MATCH"}
+                    or not isinstance(candidates, list) or len(candidates) > 32
+                    or len(set(candidates)) != len(candidates)
+                    or any(not isinstance(item, str) or "/" not in item for item in candidates)):
+                return False
+            names = [item.rsplit("/", 1)[1] for item in candidates]
+            if ((status == "RESOLVER_MATCHED" and (len(candidates) != 1 or selected != candidates[0]))
+                    or (status == "AMBIGUOUS" and (len(candidates) < 2 or selected is not None))
+                    or (status == "NO_MATCH" and (candidates or selected is not None))
+                    or any(not _valid_component(item) for item in names)):
+                return False
+            report.resolver_status = status
+            report.resolver_candidates = candidates
+            report.resolved_component = selected.rsplit("/", 1)[1] if isinstance(selected, str) else None
+            if status != "RESOLVER_MATCHED" or report.resolved_component != record.intent.component:
+                report.dispatch_status = "BLOCKED"
+            resolver_seen = True
+        elif kind == "intent_sent" and hooks_seen and not report.dispatched_at:
+            if set(payload) != common or (record.intent.intent_type == "DEEP_LINK" and (
+                not resolver_seen or report.resolver_status != "RESOLVER_MATCHED"
+                or report.resolved_component != record.intent.component
+            )):
+                return False
             report.dispatch_status = "SENT"
             report.dispatched_at = message.timestamp
-        elif index > 1 and payload == {"type": "runtime_task_complete", "binding": expected}:
-            complete = True
-        elif 2 <= index <= 4 and payload.get("type") == "fixture_callback" and set(payload) == {"type", "binding", "event"}:
-            stage = stages[index - 2]
-            event = payload.get("event")
-            if not _accept_callback(report, event, stage):
+        elif kind == "activity_received" and report.dispatched_at:
+            if set(payload) != common | {"component", "action", "data_uri", "hook", "pid"}:
+                return False
+            if len(report.events) >= 16:
+                return False
+            if (payload["component"] != record.intent.component
+                    or payload["action"] != record.intent.action
+                    or payload["data_uri"] != record.intent.data_uri
+                    or payload["hook"] not in {"Activity.onCreate", "Activity.onNewIntent"}
+                    or payload["pid"] != record.target.pid):
                 return False
             normalized = IntentObservationPayload(
-                task_id=record.runtime_task_id, session_id=record.session_id, package_name=PACKAGE,
-                event_type="ACTIVITY_INTENT_RECEIVED", delivery_stage="RECEIVED" if index == 2 else "PROCESSING",
-                target_component=event["component"], intent_target_package=event["package_name"],
-                action=event["action"], categories=[event["category"]], timestamp=message.timestamp,
-                data_uri={"uri": report.data_uri, "scheme": "fixture", "host": "local.invalid", "path": "/echo"}
-                if report.data_uri else None, extras={"status": "COMPLETE", "total_count": 1,
-                    "items": [{"name": "dispatch_id", "value_type": "String", "value_available": True,
-                               "value": report.dispatch_id}]}, observation_source="fixture_activity",
-                hook_name="onCreate", runtime_behavior=stage, callback_completed=stage == "HANDLED",
-                evidence_refs=[ref], confidence="MEDIUM",
+                task_id=record.runtime_task_id,
+                session_id=record.session_id,
+                package_name=record.target_package,
+                event_type="ACTIVITY_INTENT_RECEIVED",
+                delivery_stage="RECEIVED",
+                target_component=payload["component"],
+                intent_target_package=record.target_package,
+                action=payload["action"],
+                categories=list(record.intent.categories),
+                timestamp=message.timestamp,
+                data_uri={
+                    "uri": record.intent.data_uri,
+                    "scheme": record.intent.data_uri.split(":", 1)[0],
+                    "host": record.intent.data_uri.split("://", 1)[1].split("/", 1)[0] if "://" in record.intent.data_uri else None,
+                    "path": "/" + record.intent.data_uri.split("://", 1)[1].split("/", 1)[1] if "://" in record.intent.data_uri and "/" in record.intent.data_uri.split("://", 1)[1] else None,
+                } if record.intent.data_uri else None,
+                extras={"status": "UNAVAILABLE", "total_count": 0, "items": []},
+                observation_source="frida_activity_hook",
+                hook_name=payload["hook"],
+                runtime_behavior="RECEIVED",
+                callback_completed=False,
+                evidence_refs=[ref],
+                confidence="HIGH",
             )
             report.events.append(normalized)
             report.observed_at = message.timestamp
+            report.received_at = report.received_at or message.timestamp
             report.observation_source = normalized.observation_source
-            report.observation_status = stage
+            report.observation_status = "RECEIVED"
+            report.runtime_events.append(RuntimeObservationEvidence(
+                process_identity=record.target.process_identity,
+                activity=payload["component"],
+                hook_name=payload["hook"],
+                hook_status="INVOKED",
+                method_invocation=payload["hook"],
+                observed_url=payload["data_uri"],
+                timestamp=message.timestamp,
+                artifact_hash=evidence.script_hash,
+                evidence_ref=ref,
+            ))
+        elif kind in {"webview_invocation", "webview_client_invocation"} and hooks_seen:
+            allowed = common | {"hook", "observed_url"}
+            if kind == "webview_invocation":
+                allowed |= {"webview_instance", "context_class", "method"}
+            if (set(payload) != allowed or not isinstance(payload.get("hook"), str)
+                    or len(payload["hook"]) > 255
+                    or (payload.get("context_class") is not None and len(payload["context_class"]) > 512)
+                    or (payload.get("webview_instance") is not None and len(payload["webview_instance"]) > 128)):
+                return False
+            method = payload.get("method") or payload["hook"]
+            if not isinstance(method, str) or len(method) > 255:
+                return False
+            url = payload.get("observed_url")
+            if url is not None and (not isinstance(url, str) or len(url) > 4096):
+                return False
+            if kind == "webview_invocation" and not isinstance(payload.get("webview_instance"), str):
+                return False
+            report.runtime_events.append(RuntimeObservationEvidence(
+                process_identity=record.target.process_identity,
+                context_class=payload.get("context_class"),
+                webview_instance=payload.get("webview_instance"),
+                hook_name=payload["hook"],
+                hook_status="INVOKED",
+                method_invocation=method,
+                observed_url=url,
+                timestamp=message.timestamp,
+                artifact_hash=evidence.script_hash,
+                evidence_ref=ref,
+            ))
+            report.observed_at = message.timestamp
+        elif kind == "observation_error" and hooks_seen:
+            if set(payload) != common | {"hook", "detail"} or not isinstance(payload["hook"], str):
+                return False
+            report.runtime_events.append(RuntimeObservationEvidence(
+                process_identity=record.target.process_identity,
+                hook_name=payload["hook"],
+                hook_status="FAILED",
+                timestamp=message.timestamp,
+                artifact_hash=evidence.script_hash,
+                evidence_ref=ref,
+                detail=str(payload["detail"])[:1000],
+            ))
+        elif kind == "dispatch_failed" and hooks_seen and not report.dispatched_at:
+            if set(payload) != common | {"detail"}:
+                return False
+            report.dispatch_status = "FAILED"
+        elif kind == "runtime_task_complete" and hooks_seen:
+            if set(payload) != common | {"sent"} or payload["sent"] != bool(report.dispatched_at):
+                return False
+            complete = True
         else:
             return False
         refs.append(ref)
-    return complete and report.dispatched_at is not None
+    if record.intent.intent_type == "DEEP_LINK" and not resolver_seen:
+        return False
+    return complete and hooks_seen

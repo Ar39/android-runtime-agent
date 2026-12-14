@@ -326,18 +326,43 @@ class ADBAdapter:
                 continue
         return sorted(packages)
 
-    def fixture_apk_hash(self, serial: str) -> str:
-        from ..intents.fixture import PACKAGE
+    def installed_apk_paths(self, serial: str, package_name: str) -> list[str]:
+        serial = self._serial(serial)
+        try:
+            package_name = validate_package_name(package_name)
+        except ValueError as exc:
+            raise invalid_argument("package_name", exc, value=package_name) from exc
+        result = self._run(["shell", "pm", "path", package_name], serial=serial)
+        paths: list[str] = []
+        for line in result.stdout.splitlines():
+            if not line.startswith("package:"):
+                if line.strip():
+                    raise conflict("INSTALLED_APK_PATH_INVALID", "Package Manager returned an unrecognized APK path row", {})
+                continue
+            path = line.removeprefix("package:").strip()
+            if (not path.startswith("/") or not path.endswith(".apk") or "\x00" in path
+                    or any(part in {"", ".", ".."} for part in path.split("/")[1:])):
+                raise conflict("INSTALLED_APK_PATH_INVALID", "Package Manager returned an unsafe or incomplete APK path", {})
+            paths.append(path)
+        if not paths or len(set(paths)) != len(paths):
+            raise not_found("INSTALLED_APP_NOT_FOUND", "The selected package has no unambiguous installed APK path", {"package_name": package_name})
+        if sum(path.endswith("/base.apk") for path in paths) != 1:
+            raise conflict("INSTALLED_BASE_APK_UNKNOWN", "Exactly one installed base APK is required for Target Binding", {})
+        return paths
 
-        result = self._run(["shell", "pm", "path", PACKAGE], serial=self._serial(serial))
-        path = result.stdout.strip().removeprefix("package:")
-        pattern = rf"/data/app/(?:~~[a-zA-Z0-9_=-]+/)?{re.escape(PACKAGE)}-[a-zA-Z0-9_=-]+/base\.apk"
-        if not re.fullmatch(pattern, path):
-            raise conflict("FIXTURE_PATH_INVALID", "Expected a single installed private fixture APK", {})
-        digest = self._run(["shell", "sha256sum", path], serial=serial).stdout.split()
-        if len(digest) != 2 or digest[1] != path or not re.fullmatch(r"[a-f0-9]{64}", digest[0]):
-            raise conflict("FIXTURE_HASH_UNAVAILABLE", "Cannot verify installed fixture APK", {})
-        return digest[0]
+    def installed_apk_identity(self, serial: str, package_name: str) -> dict[str, Any]:
+        paths = self.installed_apk_paths(serial, package_name)
+        base = next(path for path in paths if path.endswith("/base.apk"))
+        output = self._run(["shell", "sha256sum", base], serial=serial).stdout.strip()
+        match = re.fullmatch(r"([a-f0-9]{64})\s+\*?(.+)", output)
+        if not match or match.group(2) != base:
+            raise conflict("INSTALLED_APK_HASH_UNAVAILABLE", "Cannot verify the installed base APK SHA-256", {})
+        if self.installed_apk_paths(serial, package_name) != paths:
+            raise conflict("INSTALLED_APK_CHANGED", "Installed APK paths changed during Target Discovery", {})
+        return {"path": base, "paths": paths, "sha256": match.group(1)}
+
+    def installed_apk_hash(self, serial: str, package_name: str) -> str:
+        return self.installed_apk_identity(serial, package_name)["sha256"]
 
     def dump_package(
         self,

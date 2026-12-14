@@ -913,15 +913,9 @@
       "additionalProperties": false,
       "properties": {
         "action": {
-          "const": "android.intent.action.VIEW",
-          "default": "android.intent.action.VIEW",
-          "title": "Action",
-          "type": "string"
-        },
-        "apk_sha256": {
           "anyOf": [
             {
-              "pattern": "^[a-f0-9]{64}$",
+              "maxLength": 255,
               "type": "string"
             },
             {
@@ -929,7 +923,12 @@
             }
           ],
           "default": null,
-          "title": "Apk Sha256"
+          "title": "Action"
+        },
+        "apk_sha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Apk Sha256",
+          "type": "string"
         },
         "candidate_id": {
           "pattern": "^CAND_[a-f0-9]{24}$",
@@ -937,32 +936,23 @@
           "type": "string"
         },
         "categories": {
-          "default": [
-            "android.intent.category.DEFAULT"
-          ],
-          "maxItems": 1,
-          "minItems": 1,
-          "prefixItems": [
-            {
-              "const": "android.intent.category.DEFAULT",
-              "type": "string"
-            }
-          ],
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 16,
           "title": "Categories",
           "type": "array"
         },
         "component": {
-          "enum": [
-            "org.example.runtimefixture.EchoActivity",
-            "org.example.runtimefixture.LinkActivity"
-          ],
+          "maxLength": 512,
+          "minLength": 3,
           "title": "Component",
           "type": "string"
         },
         "data_uri": {
           "anyOf": [
             {
-              "const": "fixture://local.invalid/echo",
+              "maxLength": 4096,
               "type": "string"
             },
             {
@@ -1000,8 +990,6 @@
           "type": "null"
         },
         "package_name": {
-          "const": "org.example.runtimefixture",
-          "default": "org.example.runtimefixture",
           "title": "Package Name",
           "type": "string"
         },
@@ -1029,13 +1017,15 @@
       "required": [
         "candidate_id",
         "plan_id",
+        "package_name",
         "device_id",
         "process_id",
         "dispatch_id",
         "target_id",
         "input_hash",
         "component",
-        "intent_type"
+        "intent_type",
+        "apk_sha256"
       ],
       "title": "IntentBinding",
       "type": "object"
@@ -1117,27 +1107,9 @@
       "additionalProperties": false,
       "properties": {
         "action": {
-          "const": "android.intent.action.VIEW",
-          "default": "android.intent.action.VIEW",
-          "title": "Action",
-          "type": "string"
-        },
-        "activity_started_ms": {
           "anyOf": [
             {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Activity Started Ms"
-        },
-        "apk_sha256": {
-          "anyOf": [
-            {
-              "pattern": "^[a-f0-9]{64}$",
+              "maxLength": 255,
               "type": "string"
             },
             {
@@ -1145,7 +1117,12 @@
             }
           ],
           "default": null,
-          "title": "Apk Sha256"
+          "title": "Action"
+        },
+        "apk_sha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Apk Sha256",
+          "type": "string"
         },
         "candidate_id": {
           "pattern": "^CAND_[a-f0-9]{24}$",
@@ -1159,32 +1136,23 @@
           "type": "string"
         },
         "categories": {
-          "default": [
-            "android.intent.category.DEFAULT"
-          ],
-          "maxItems": 1,
-          "minItems": 1,
-          "prefixItems": [
-            {
-              "const": "android.intent.category.DEFAULT",
-              "type": "string"
-            }
-          ],
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 16,
           "title": "Categories",
           "type": "array"
         },
         "component": {
-          "enum": [
-            "org.example.runtimefixture.EchoActivity",
-            "org.example.runtimefixture.LinkActivity"
-          ],
+          "maxLength": 512,
+          "minLength": 3,
           "title": "Component",
           "type": "string"
         },
         "data_uri": {
           "anyOf": [
             {
-              "const": "fixture://local.invalid/echo",
+              "maxLength": 4096,
               "type": "string"
             },
             {
@@ -1193,18 +1161,6 @@
           ],
           "default": null,
           "title": "Data Uri"
-        },
-        "device_dispatch_ms": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Device Dispatch Ms"
         },
         "device_id": {
           "title": "Device Id",
@@ -1246,13 +1202,14 @@
           "items": {
             "$ref": "#/$defs/IntentObservationPayload"
           },
-          "maxItems": 3,
+          "maxItems": 16,
           "title": "Events",
           "type": "array"
         },
-        "fixture_event_id": {
+        "handled_at": {
           "anyOf": [
             {
+              "format": "date-time",
               "type": "string"
             },
             {
@@ -1260,19 +1217,19 @@
             }
           ],
           "default": null,
-          "title": "Fixture Event Id"
+          "title": "Handled At"
         },
-        "handled_ms": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Handled Ms"
+        "hook_statuses": {
+          "additionalProperties": {
+            "enum": [
+              "INSTALLED",
+              "UNAVAILABLE",
+              "FAILED"
+            ],
+            "type": "string"
+          },
+          "title": "Hook Statuses",
+          "type": "object"
         },
         "input_hash": {
           "pattern": "^[a-f0-9]{64}$",
@@ -1329,8 +1286,6 @@
           "title": "Observed At"
         },
         "package_name": {
-          "const": "org.example.runtimefixture",
-          "default": "org.example.runtimefixture",
           "title": "Package Name",
           "type": "string"
         },
@@ -1344,21 +1299,10 @@
           "title": "Process Id",
           "type": "integer"
         },
-        "processing_ms": {
+        "received_at": {
           "anyOf": [
             {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Processing Ms"
-        },
-        "receipt_hash": {
-          "anyOf": [
-            {
+              "format": "date-time",
               "type": "string"
             },
             {
@@ -1366,19 +1310,7 @@
             }
           ],
           "default": null,
-          "title": "Receipt Hash"
-        },
-        "received_ms": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Received Ms"
+          "title": "Received At"
         },
         "resolved_component": {
           "anyOf": [
@@ -1392,10 +1324,39 @@
           "default": null,
           "title": "Resolved Component"
         },
+        "resolver_candidates": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Resolver Candidates",
+          "type": "array"
+        },
         "resolver_required": {
           "default": false,
           "title": "Resolver Required",
           "type": "boolean"
+        },
+        "resolver_status": {
+          "default": "PENDING",
+          "enum": [
+            "NOT_REQUIRED",
+            "PENDING",
+            "RESOLVER_MATCHED",
+            "AMBIGUOUS",
+            "NO_MATCH",
+            "FAILED"
+          ],
+          "title": "Resolver Status",
+          "type": "string"
+        },
+        "runtime_events": {
+          "items": {
+            "$ref": "#/$defs/RuntimeObservationEvidence"
+          },
+          "maxItems": 64,
+          "title": "Runtime Events",
+          "type": "array"
         },
         "target_id": {
           "pattern": "^[a-f0-9]{64}$",
@@ -1406,6 +1367,7 @@
       "required": [
         "candidate_id",
         "plan_id",
+        "package_name",
         "device_id",
         "process_id",
         "dispatch_id",
@@ -1413,6 +1375,7 @@
         "input_hash",
         "component",
         "intent_type",
+        "apk_sha256",
         "dispatch_status"
       ],
       "title": "IntentDispatchObservation",
@@ -1856,6 +1819,141 @@
         "path"
       ],
       "title": "IntentUriSnapshot",
+      "type": "object"
+    },
+    "RuntimeObservationEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "activity": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Activity"
+        },
+        "artifact_hash": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Artifact Hash",
+          "type": "string"
+        },
+        "context_class": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Context Class"
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detail"
+        },
+        "evidence_ref": {
+          "pattern": "^script://EXE_[a-f0-9]{32}/message/[0-9]+$",
+          "title": "Evidence Ref",
+          "type": "string"
+        },
+        "hook_name": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Hook Name",
+          "type": "string"
+        },
+        "hook_status": {
+          "enum": [
+            "INVOKED",
+            "UNAVAILABLE",
+            "FAILED"
+          ],
+          "title": "Hook Status",
+          "type": "string"
+        },
+        "method_invocation": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Method Invocation"
+        },
+        "observed_url": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Observed Url"
+        },
+        "process_identity": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Process Identity",
+          "type": "string"
+        },
+        "source": {
+          "const": "FRIDA_RUNTIME",
+          "default": "FRIDA_RUNTIME",
+          "title": "Source",
+          "type": "string"
+        },
+        "timestamp": {
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        },
+        "webview_instance": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Webview Instance"
+        }
+      },
+      "required": [
+        "process_identity",
+        "hook_name",
+        "hook_status",
+        "timestamp",
+        "artifact_hash",
+        "evidence_ref"
+      ],
+      "title": "RuntimeObservationEvidence",
       "type": "object"
     },
     "ScriptArtifactStatus": {

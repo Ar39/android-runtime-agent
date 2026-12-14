@@ -1,0 +1,27 @@
+{
+  "$id": "https://local.android-runtime/contracts/installed_target_binding.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "apk_sha256": {
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Apk Sha256",
+      "type": "string"
+    },
+    "device_serial": {
+      "title": "Device Serial",
+      "type": "string"
+    },
+    "package_name": {
+      "title": "Package Name",
+      "type": "string"
+    }
+  },
+  "required": [
+    "device_serial",
+    "package_name",
+    "apk_sha256"
+  ],
+  "title": "InstalledTargetBinding",
+  "type": "object"
+}

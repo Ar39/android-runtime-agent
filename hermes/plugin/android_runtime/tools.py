@@ -441,8 +441,8 @@ def android_execute_frida_script(args: dict, **kwargs: Any) -> str:
         required = {"session_id", "target", "source", "purpose", "capabilities", "script_version"}
         _validate_keys(args, allowed, required)
         target = _task_target(args)
-        if "org.example.runtimefixture" in (target["package_name"], target["process_name"]):
-            raise ToolFailure("ACTIVE_FIXTURE_SCRIPT_BLOCKED", "Private fixture requires Active Validation")
+        if "com.insecureshop" in (target["package_name"], target["process_name"]):
+            raise ToolFailure("ACTIVE_INSTALLED_APP_SCRIPT_BLOCKED", "InsecureShop requires governed Active Validation")
         source = args.get("source")
         purpose = args.get("purpose")
         version = args.get("script_version")
@@ -767,7 +767,7 @@ def _active_actions(value: Any) -> list[dict[str, Any]]:
     for item in value:
         _validate_keys(item, {"action", "payload"}, {"action"})
         if item["action"] not in _ACTIVE_TYPES or (item["action"] == "INTENT_DELIVERY_PROBE" and item.get("payload")):
-            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "Unsupported action or fixture input")
+            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "Unsupported action or installed-app input")
         payload = item.get("payload", {})
         if not isinstance(payload, dict) or len(payload) > 8:
             raise ToolFailure("INVALID_TOOL_ARGUMENTS", "Action payload must be an object with at most 8 fields")

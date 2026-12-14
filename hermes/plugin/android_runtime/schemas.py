@@ -378,7 +378,7 @@ _ACTIVE_ACTIONS = {
 }
 ANDROID_PREPARE_ACTIVE_VALIDATION = _schema(
     "android_prepare_active_validation",
-    "Prepare RUNTIME_PROBE or private fixture INTENT_DELIVERY_PROBE from a persisted Candidate and READY Plan. Omit payload for fixture tests. Python derives the Target and route. No execution at prepare.",
+    "Prepare RUNTIME_PROBE or discovered InsecureShop INTENT_DELIVERY_PROBE from a persisted Candidate and READY Plan. Omit Intent payloads. Python derives the Target, installed APK binding and route. No execution at prepare.",
     {
         "type": "object",
         "properties": {

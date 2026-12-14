@@ -30,7 +30,7 @@ _RESOLVER_ENTRY_RE = re.compile(
 )
 _INVENTORY_ENTRY_RE = re.compile(r"^\s{6}(\S+/\S+)\s*$")
 _FILTER_FIELD_RE = re.compile(
-    r"^\s+(Action|Category|Scheme|Host|Port|Path|PathPrefix|PathPattern|Type|MimeType|StaticType|AutoVerify):\s*(.*)$"
+    r"^\s+(Action|Category|Scheme|Host|Port|Path|PathPrefix|PathPattern|Type|MimeType|StaticType|AutoVerify|Authority):\s*(.*)$"
 )
 _PERMISSION_RE = re.compile(r"(?:^|\s)permission\s+([A-Za-z_][A-Za-z0-9_.]*)")
 _PROTECTION_RE = re.compile(r"protectionLevel=([A-Za-z_|]+)")
@@ -97,10 +97,12 @@ _DUMP_INCOMPLETE_MARKERS = (
 )
 _REQUIRED_DUMP_SECTIONS = (
     "Activity Resolver Table:",
-    "Receiver Resolver Table:",
-    "Service Resolver Table:",
     "Packages:",
 )
+# Android 13 omits empty Receiver/Service resolver tables for a package-scoped
+# dump.  Complete package details plus the terminal compiler record establish
+# completeness; omitted empty tables are not evidence of absent declarations.
+_OPTIONAL_EMPTY_DUMP_SECTIONS = ("Receiver Resolver Table:", "Service Resolver Table:")
 
 
 def _dump_error(code: str, message: str, package_name: str, device_serial: str | None, *, status: int = 502) -> RuntimeEngineError:
@@ -211,7 +213,7 @@ def validate_package_dump(package_name: str, text: str, *, device_serial: str | 
         raise _dump_error("INTENT_PACKAGE_DUMP_INCOMPLETE", "Package dump ends before the expected compiler-stats record", package_name, device_serial)
     if f"[{package_name}]" not in terminal:
         raise _dump_error("INTENT_PACKAGE_DUMP_COMPLETENESS_UNKNOWN", "The package-specific compiler-stats section is missing", package_name, device_serial)
-    if not re.search(r"\s+-\s+\d+\s*$", last_line):
+    if last_line != "(No recorded stats)" and not re.search(r"\s+-\s+\d+\s*$", last_line):
         raise _dump_error("INTENT_PACKAGE_DUMP_INCOMPLETE", "Package dump ends before the expected compiler-stats record", package_name, device_serial)
 
 
@@ -249,6 +251,7 @@ class _ResolverEntry:
     permission: str | None = None
     values: dict[str, list[str]] = field(default_factory=lambda: {key: [] for key in _LIST_FIELDS})
     auto_verify: bool | None = None
+    exported: bool | None = None
 
 
 def _unquote(value: str) -> str:
@@ -428,6 +431,10 @@ def parse_package_dump(
                 component_type=current_type,
                 filter_id=entry_match.group(2),
                 permission=permission_match.group(1) if permission_match else None,
+                exported=(
+                    True if re.search(r"(?:^|\s)exported=true(?:$|\s)", entry_match.group(3) or "") else
+                    False if re.search(r"(?:^|\s)exported=false(?:$|\s)", entry_match.group(3) or "") else None
+                ),
             )
             entries.append(current_entry)
             continue
@@ -449,6 +456,12 @@ def parse_package_dump(
             if name == "AutoVerify":
                 normalized = value.lower()
                 current_entry.auto_verify = True if normalized == "true" else False if normalized == "false" else None
+            elif name == "Authority":
+                authority = re.fullmatch(r"\s*\"?([^\s\"]+?)\"?:\s*(-1|[0-9]{1,5})\s*", raw_value)
+                if authority:
+                    _add_value(current_entry.values["hosts"], authority.group(1))
+                    if authority.group(2) != "-1":
+                        _add_value(current_entry.values["ports"], authority.group(2))
             elif name in _FIELD_MAP:
                 _add_value(current_entry.values[_FIELD_MAP[name]], value)
             continue
@@ -483,18 +496,26 @@ def parse_package_dump(
     component_models: list[IntentComponent] = []
     routes: OrderedDict[str, DeepLinkRoute] = OrderedDict()
     permission_conflicts = 0
+    exported_conflicts = 0
+    exported_by_component: dict[tuple[IntentComponentType, str], set[bool]] = {}
+    for entry in entries:
+        if entry.exported is not None:
+            exported_by_component.setdefault((entry.component_type, entry.component_name), set()).add(entry.exported)
     for (component_type, name), value in components.items():
         filters = list(value["filters"].values())
         permissions = {item.required_permission for item in filters if item.required_permission}
         if len(permissions) > 1:
             permission_conflicts += 1
         required_permission = next(iter(permissions)) if len(permissions) == 1 else None
+        exported_values = exported_by_component.get((component_type, name), set())
+        if len(exported_values) > 1:
+            exported_conflicts += 1
         component = IntentComponent(
             component_id=component_identifier(package_name, name, component_type),
             package_name=package_name,
             component_name=name,
             component_type=component_type,
-            exported=None,
+            exported=next(iter(exported_values)) if len(exported_values) == 1 else None,
             required_permission=required_permission,
             permission_protection_level=levels.get(required_permission) if required_permission else None,
             intent_filters=filters,
@@ -516,6 +537,8 @@ def parse_package_dump(
     route_models = route_models[: parameters.max_routes]
     limitations = [
         "Package Manager rows are declaration evidence; exported state, runtime delivery and caller identity are not inferred",
+        *(f"Package Manager omitted {section} empty resolver tables are not treated as proof of absent components"
+          for section in _OPTIONAL_EMPTY_DUMP_SECTIONS if section not in text),
         "Null exported or permission values are unknown, not proof that no protection exists",
         "Deep Link routes remain runtime_unverified until a matching runtime Intent is observed",
     ]
@@ -525,6 +548,8 @@ def parse_package_dump(
         limitations.append(f"{skipped_rows} resolver or inventory rows could not be parsed and were not guessed")
     if permission_conflicts:
         limitations.append(f"{permission_conflicts} components have different permissions across filters; component-level permission is null and filter-level evidence is required")
+    if exported_conflicts:
+        limitations.append(f"{exported_conflicts} components have conflicting exported declarations; exported state remains unknown")
     if not parameters.include_deep_links:
         limitations.append("Deep Link discovery was disabled by request")
     if components_truncated or routes_truncated:

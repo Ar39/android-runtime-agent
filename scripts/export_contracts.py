@@ -19,6 +19,7 @@ from android_runtime.active.models import (
     ActiveValidationPrepareRequest,
     ActiveValidationResponse,
 )
+from android_runtime.installed_apps import InstalledAppTarget, InstalledTargetBinding
 from android_runtime.intents.candidate_models import (
     IntentCandidateAnalysisResult,
     IntentRiskAssessment,
@@ -67,6 +68,8 @@ def main() -> None:
     project = Path(__file__).resolve().parents[1]
     documents = {
         "runtime_observation.schema.json": RuntimeObservation.model_json_schema(),
+        "installed_app_target.schema.json": InstalledAppTarget.model_json_schema(),
+        "installed_target_binding.schema.json": InstalledTargetBinding.model_json_schema(),
         "runtime_task.schema.json": _runtime_task_schema(),
         "frida_script.schema.json": FridaScriptContract.model_json_schema(),
         "intent_component.schema.json": IntentComponent.model_json_schema(),

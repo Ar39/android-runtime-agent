@@ -37,9 +37,9 @@ Hermes never receives a general shell, arbitrary ADB command, ungoverned Frida e
 
 Active Validation additionally requires a one-time, context-bound Operator Approval Token generated only by the Runtime controlling-TTY console. Hermes may request approval and forward a human-supplied Token but cannot mint or self-approve one. Authorization is limited to 600 seconds and revalidated by the TaskManager worker. See [Trusted Operator Approval recovery](docs/phase3d1_recovery_approval_ttl.md).
 
-**Phase 3D-2 (fixture QA only):** `INTENT_DELIVERY_PROBE` runs one self-test of a private Activity in `org.example.runtimefixture`. The Runtime derives the route from a matched Candidate and a READY fixture Plan. No caller URI, component, MIME type, extras, custom script or external app is supported. The existing status tool returns `execution.intent` alongside Task and Script evidence. `SENT` alone never proves receipt; even `HANDLED` is not a security finding. See the [implementation and verification report](docs/phase3d2_fixture_delivery.md).
+**Phase 3D-2 delivery governance:** `INTENT_DELIVERY_PROBE` retains the governed Task, one-time Approval, Worker reauthorization and Evidence chain. The former private self-test APK has been retired; Phase 3D-3 now derives a bounded route from actual installed-app Manifest Evidence. `SENT` never proves receipt and WebView invocation never proves page-load success or a vulnerability.
 
-**Phase 3D-3 (private fixture only):** [Build and device QA](docs/phase3d3_real_android_fixture_live_validation.md) uses a verified local APK and separate TTY approvals. The explicit test must pass before the package-scoped resolver test. Current device acceptance is **BLOCKED**, not a live pass.
+**Phase 3D-3 (InsecureShop):** [Installed-app discovery and device QA](docs/phase3d3_insecureshop_live_validation.md) uses the actual device APK hash, Package Manager Activities/Intent Filters, the Android Resolver, and governed Activity/WebView Frida observation. No Fixture build is required. Use `scripts/insecureshop_live.py` for separate preflight, discovery, optional explicit local-APK installation, and TTY-approved Live runs. Simulated tests are never reported as `DEVICE_LIVE`.
 
 ## Implemented boundaries
 

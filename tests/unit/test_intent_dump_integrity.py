@@ -214,3 +214,12 @@ def test_punctuation_boundary_does_not_reject_ordinary_text(description):
         return_value=completed(REAL_DUMP, description),
     ):
         assert ADBAdapter().dump_package("emulator-5554", "com.google.android.apps.nexuslauncher") == REAL_DUMP
+
+
+def test_android13_no_compiler_stats_and_authority_are_complete_declaration_evidence():
+    text = REAL_DUMP.replace("    base.apk - 1", "    (No recorded stats)")
+    validate_package_dump("com.google.android.apps.nexuslauncher", text)
+    text = text.replace('Host: "example.test"', 'Authority: "example.test": -1') if 'Host: "example.test"' in text else text
+    if 'Authority:' in text:
+        result = parse_package_dump("com.google.android.apps.nexuslauncher", text)
+        assert result.deep_links[0].host == "example.test"

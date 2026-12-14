@@ -15,8 +15,9 @@ from pydantic import SecretStr
 
 from ..errors import RuntimeEngineError
 from ..intents.candidate_models import IntentValidationPlanStatus
-from ..intents.fixture import PACKAGE
+from ..installed_apps import DEFAULT_INSECURESHOP_PACKAGE
 from ..intents.orchestration import IntentTaskOrchestrator
+from ..intents.discovery import parse_package_dump
 from ..models import RuntimeSession, utc_now
 from ..scripts.models import (
     FridaScriptInput,
@@ -146,7 +147,7 @@ class ActiveValidationEngine:
         if registered == ActiveCapability.INTENT_DELIVERY_PROBE and (
             policy.max_actions != 1 or policy.max_execution_time > 5 or actions[0].payload
         ):
-            raise _error("ACTIVE_INTENT_POLICY_BLOCKED", "One fixed fixture action, no input, maximum five seconds", status=403)
+            raise _error("ACTIVE_INTENT_POLICY_BLOCKED", "One discovered installed-app action, no caller input, maximum five seconds", status=403)
         if len(actions) > policy.max_actions:
             raise _error(
                 "ACTIVE_ACTION_LIMIT_EXCEEDED",
@@ -200,11 +201,27 @@ class ActiveValidationEngine:
                 context={"script_bytes": size, "max_script_size": record.execution_policy.max_script_size},
             )
 
-    def _fixture_binding(self, target, candidate, plan, dispatch_id):
-        if target.package_name != PACKAGE or target.process_name != PACKAGE:
-            raise _error("ACTIVE_INTENT_BLOCKED", "Only the private fixture is supported", status=403)
-        installed = self.tasks.devices.adb.fixture_apk_hash(target.device_serial)
-        return delivery.binding(target, candidate, plan, dispatch_id, installed)
+    def _intent_binding(self, target, candidate, plan, dispatch_id):
+        if (target.package_name != DEFAULT_INSECURESHOP_PACKAGE
+                or target.process_name != target.package_name):
+            raise _error(
+                "ACTIVE_INTENT_BLOCKED",
+                "Phase 3D-3 supports only the discovered InsecureShop main process",
+                status=403,
+            )
+        installed = self.tasks.devices.adb.installed_apk_hash(target.device_serial, target.package_name)
+        result = delivery.binding(target, candidate, plan, dispatch_id, installed)
+        dump = self.tasks.devices.adb.dump_package(target.device_serial, target.package_name)
+        fresh = parse_package_dump(target.package_name, dump)
+        component = next((item for item in fresh.components if item.component_id == candidate.component_id), None)
+        fresh_routes = {item.route_id for item in fresh.deep_links if item.component_id == candidate.component_id}
+        if component is None or any(route_id not in fresh_routes for route_id in candidate.route_ids):
+            raise _error(
+                "ACTIVE_INTENT_BINDING_MISMATCH",
+                "The Activity or Deep Link is absent from fresh Package Manager discovery",
+                status=403,
+            )
+        return result
 
     def _candidate_binding(self, record: ActiveValidation) -> None:
         context, candidate, plan = self.intents.load_candidate_plan(
@@ -226,11 +243,11 @@ class ActiveValidationEngine:
                 "Candidate or Validation Plan is not READY and bound to the Active Validation Target",
             )
         if record.validation_type == ActiveValidationType.INTENT_DELIVERY_PROBE:
-            if not record.intent or self._fixture_binding(record.target, candidate, plan, record.intent.dispatch_id) != record.intent:
-                raise _error("ACTIVE_INTENT_BINDING_MISMATCH", "The fixture candidate or route changed", status=403)
+            if not record.intent or self._intent_binding(record.target, candidate, plan, record.intent.dispatch_id) != record.intent:
+                raise _error("ACTIVE_INTENT_BINDING_MISMATCH", "The discovered Candidate, Plan, route, or installed APK changed", status=403)
             if (record.target_process != record.target.process_name or record.device_id != record.target.device_serial
                     or record.runtime_task_id != _runtime_task_id(record.validation_id)):
-                raise _error("ACTIVE_TARGET_MISMATCH", "The registered fixture target changed", status=403)
+                raise _error("ACTIVE_TARGET_MISMATCH", "The registered installed-app Target changed", status=403)
         elif record.intent:
             raise _error("ACTIVE_INTENT_BINDING_MISMATCH", "Runtime probes cannot carry Intent bindings", status=403)
 
@@ -387,7 +404,7 @@ class ActiveValidationEngine:
         task_id = _runtime_task_id(validation_id)
         intent = None
         if request.validation_type == ActiveValidationType.INTENT_DELIVERY_PROBE:
-            intent = self._fixture_binding(target, candidate, plan, f"DSP_{uuid.uuid4().hex}")
+            intent = self._intent_binding(target, candidate, plan, f"DSP_{uuid.uuid4().hex}")
         if intent:
             source = delivery.source(intent, validation_id, task_id, context.definition.session_id)
         else:
@@ -405,8 +422,8 @@ class ActiveValidationEngine:
             capabilities=list(request.execution_policy.allowed_capabilities),
             source=source,
             script_hash=script_hash,
-            purpose="One private fixture delivery" if intent else "Emit one governed runtime probe without Intent dispatch or app state mutation",
-            expected_observations=["fixture_sent", "fixture_callback"] if intent else ["active_validation_probe"],
+            purpose="One governed installed-app Intent delivery with Activity/WebView observation" if intent else "Emit one governed runtime probe without Intent dispatch or app state mutation",
+            expected_observations=["hooks_installed", "resolver_result", "intent_sent", "activity_received", "webview_invocation"] if intent else ["active_validation_probe"],
             metadata={
                 "active_validation_id": validation_id,
                 "analysis_task_id": request.analysis_task_id,
@@ -803,16 +820,20 @@ class ActiveValidationEngine:
                 except (RuntimeEngineError, UnicodeError):
                     evidence_valid = False
                 if not evidence_valid:
-                    limitations.append("Fixture artifact archive missing or inconsistent")
+                    limitations.append("Installed-app Artifact archive missing or inconsistent")
             if (evidence_valid and script_identity_valid and script_ref in result.evidence_refs
                     and evidence.script_hash == compute_script_hash(delivery.source(
                         record.intent, record.validation_id, record.runtime_task_id, record.session_id))):
                 matching_observations = int(delivery.read_events(record, result, evidence, intent, observation_refs))
                 refs.extend(observation_refs)
             if not matching_observations and task_status == TaskStatus.SUCCEEDED:
-                limitations.append("Incomplete or inconsistent fixture evidence")
+                limitations.append("Incomplete or inconsistent installed-app runtime Evidence")
                 if not intent.dispatched_at:
                     intent.dispatch_status = "FAILED"
+            elif (task_status == TaskStatus.SUCCEEDED and not intent.dispatched_at
+                    and intent.dispatch_status not in {"BLOCKED", "FAILED"}):
+                intent.dispatch_status = "FAILED"
+                limitations.append("The governed trace completed without Intent delivery")
             if not intent.events and intent.dispatched_at:
                 limitations.append("Submission alone does not prove receipt or handling")
         elif evidence is not None and script_identity_valid:
@@ -849,22 +870,14 @@ class ActiveValidationEngine:
                     refs.append(message_ref)
         if task_status == TaskStatus.SUCCEEDED and matching_observations != 1:
             evidence_valid = False
-            limitations.append("Exactly one bound Active Validation probe Observation is required")
+            limitations.append("Exactly one bound Active Validation completion/probe Observation is required")
         if task_status == TaskStatus.SUCCEEDED and script_status != ScriptExecutionStatus.SCRIPT_COMPLETED:
             evidence_valid = False
             limitations.append("The governed Script did not complete")
-        if intent and intent.observation_status == "HANDLED" and (
-            not matching_observations or not evidence_valid or task_status != TaskStatus.SUCCEEDED
-        ):
-            intent.observation_status = "INSUFFICIENT_EVIDENCE"
-            intent.handled_ms = None
-            intent.receipt_hash = None
-            intent.events = intent.events[:2]
-            intent.observed_at = intent.events[-1].timestamp if intent.events else None
         if task_status == TaskStatus.SUCCEEDED:
             status = ActiveValidationStatus.COMPLETED if evidence_valid else ActiveValidationStatus.FAILED
             evidence_status = EvidenceChainStatus.COMPLETE if evidence_valid else EvidenceChainStatus.INSUFFICIENT_EVIDENCE
-            if intent and intent.observation_status != "HANDLED":
+            if intent and intent.dispatched_at and intent.observation_status == "INSUFFICIENT_EVIDENCE":
                 evidence_status = EvidenceChainStatus.INSUFFICIENT_EVIDENCE
             failure_reason = None if evidence_valid else "Active Validation Evidence chain is incomplete"
         elif task_status == TaskStatus.CANCELLED:

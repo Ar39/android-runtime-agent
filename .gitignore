@@ -26,4 +26,3 @@ artifacts/
 build/
 dist/
 .gradle/
-tests/fixtures/intent/local.properties

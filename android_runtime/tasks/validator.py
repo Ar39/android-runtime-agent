@@ -12,7 +12,7 @@ from ..core.session_manager import SessionManager
 from ..errors import RuntimeEngineError, conflict
 from ..models import FridaSessionState, RuntimeSession, SessionState
 from ..intents.candidate_models import IntentCandidateAnalysisParameters
-from ..intents.fixture import PACKAGE
+from ..installed_apps import DEFAULT_INSECURESHOP_PACKAGE
 from ..intents.models import IntentObservationTaskParameters
 from ..intents.script_generator import IntentScriptGenerator
 from ..scripts.models import FridaScriptContract, FridaScriptInput, compute_script_hash
@@ -257,7 +257,7 @@ class TaskValidator:
     def validate_attached_target(self, session_id: str, target: TaskTarget) -> RuntimeSession:
         session = self.sessions.get_session(session_id, refresh=True)
         self._validate_target(session, target)
-        if session.session_id != session_id or (target.package_name == PACKAGE and session.last_error):
+        if session.session_id != session_id or (target.package_name == DEFAULT_INSECURESHOP_PACKAGE and session.last_error):
             raise conflict("ACTIVE_SESSION_INVALID", "Session identity or liveness could not be verified", {})
         if session.status != SessionState.ATTACHED or not session.frida_attachment_id:
             raise conflict("SESSION_NOT_ATTACHED", "This Task requires a live ATTACHED Session",
@@ -294,8 +294,8 @@ class TaskValidator:
                         {"task_id": task.task_id},
                     )
                 self.active_validation.validate_execution_task(task, parameters, session)
-            elif PACKAGE in (task.target.package_name, task.target.process_name):
-                raise conflict("ACTIVE_FIXTURE_SCRIPT_BLOCKED", "Private fixture forbids custom Scripts", {})
+            elif DEFAULT_INSECURESHOP_PACKAGE in (task.target.package_name, task.target.process_name):
+                raise conflict("ACTIVE_INSTALLED_APP_SCRIPT_BLOCKED", "InsecureShop Active Validation forbids caller-supplied Scripts", {})
         elif task.task_type == TaskType.INTENT_RUNTIME_OBSERVATION:
             assert isinstance(parameters, IntentObservationTaskParameters)
             self._validate_surface_reference(task, parameters)
