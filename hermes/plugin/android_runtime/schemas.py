@@ -391,9 +391,22 @@ ANDROID_PREPARE_ACTIVE_VALIDATION = _schema(
         "additionalProperties": False,
     },
 )
+ANDROID_REQUEST_ACTIVE_VALIDATION_APPROVAL = _schema(
+    "android_request_active_validation_approval",
+    "Request trusted human approval for one prepared Active Validation. This returns only a non-secret approval request view; the Operator must explicitly approve it in the Runtime controlling-TTY console before a one-time Token exists.",
+    {
+        "type": "object",
+        "properties": {
+            "validation_id": _ACTIVE_VALIDATION_ID,
+            "expires_at": {"type": "string", "format": "date-time", "maxLength": 64},
+        },
+        "required": ["validation_id", "expires_at"],
+        "additionalProperties": False,
+    },
+)
 ANDROID_AUTHORIZE_ACTIVE_VALIDATION = _schema(
     "android_authorize_active_validation",
-    "Record explicit human authorization for one prepared Active Validation. Authorization is bound by Python to its Target, Session, Candidate, Plan, Capability, and expiry; destructive action remains forbidden.",
+    "Consume a one-time Approval Token issued to the human Operator on the Runtime controlling TTY. Python verifies authenticity, exact Validation context, single use, and expiry; this tool cannot create approval.",
     {
         "type": "object",
         "properties": {
@@ -401,10 +414,14 @@ ANDROID_AUTHORIZE_ACTIVE_VALIDATION = _schema(
             "level": {"type": "string", "enum": ["READ_ONLY", "PASSIVE_OBSERVATION", "ACTIVE_VALIDATION", "DESTRUCTIVE_ACTION"]},
             "allowed_capabilities": _ACTIVE_CAPABILITIES,
             "expires_at": {"type": "string", "format": "date-time", "maxLength": 64},
-            "approval_reference": {"type": "string", "minLength": 1, "maxLength": 200},
-            "confirmation": {"type": "string", "const": "EXPLICIT_HUMAN_APPROVAL"},
+            "approval_token": {
+                "type": "string",
+                "minLength": 43,
+                "maxLength": 43,
+                "pattern": "^[A-Za-z0-9_-]{43}$",
+            },
         },
-        "required": ["validation_id", "level", "allowed_capabilities", "expires_at", "approval_reference", "confirmation"],
+        "required": ["validation_id", "level", "allowed_capabilities", "expires_at", "approval_token"],
         "additionalProperties": False,
     },
 )
@@ -460,6 +477,7 @@ TOOL_SCHEMAS = {
         ANDROID_GET_SCRIPT_EVIDENCE,
         ANDROID_ORCHESTRATE_INTENT_VALIDATION,
         ANDROID_PREPARE_ACTIVE_VALIDATION,
+        ANDROID_REQUEST_ACTIVE_VALIDATION_APPROVAL,
         ANDROID_AUTHORIZE_ACTIVE_VALIDATION,
         ANDROID_SUBMIT_ACTIVE_VALIDATION,
         ANDROID_GET_ACTIVE_VALIDATION_STATUS,

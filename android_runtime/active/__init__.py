@@ -2,6 +2,8 @@
 
 from .engine import ActiveValidationEngine
 from .models import (
+    ActiveApprovalRequest,
+    ActiveApprovalRequestView,
     ActiveAuthorization,
     ActiveAuthorizationRequest,
     ActiveCapability,
@@ -12,11 +14,15 @@ from .models import (
     ActiveValidationPrepareRequest,
     ActiveValidationResponse,
     ActiveValidationStatus,
+    ApprovalProvenance,
+    ApprovalRequestStatus,
     AuthorizationLevel,
     EvidenceChainStatus,
 )
 
 __all__ = [
+    "ActiveApprovalRequest",
+    "ActiveApprovalRequestView",
     "ActiveAuthorization",
     "ActiveAuthorizationRequest",
     "ActiveCapability",
@@ -28,6 +34,8 @@ __all__ = [
     "ActiveValidationPrepareRequest",
     "ActiveValidationResponse",
     "ActiveValidationStatus",
+    "ApprovalProvenance",
+    "ApprovalRequestStatus",
     "AuthorizationLevel",
     "EvidenceChainStatus",
 ]

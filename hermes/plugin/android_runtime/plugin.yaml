@@ -23,6 +23,7 @@ provides_tools:
   - android_get_script_evidence
   - android_orchestrate_intent_validation
   - android_prepare_active_validation
+  - android_request_active_validation_approval
   - android_authorize_active_validation
   - android_submit_active_validation
   - android_get_active_validation_status

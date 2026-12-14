@@ -12,11 +12,41 @@
           "title": "Allowed Capabilities",
           "type": "array"
         },
+        "approval_context_hash": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Approval Context Hash"
+        },
+        "approval_provenance": {
+          "$ref": "#/$defs/ApprovalProvenance",
+          "default": "LEGACY_UNVERIFIED"
+        },
         "approval_reference": {
           "maxLength": 200,
           "minLength": 1,
           "title": "Approval Reference",
           "type": "string"
+        },
+        "approval_target_hash": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Approval Target Hash"
         },
         "authorization_id": {
           "pattern": "^AUT_[a-f0-9]{32}$",
@@ -761,6 +791,14 @@
         "RUNTIME_PROBE"
       ],
       "title": "ActiveValidationType",
+      "type": "string"
+    },
+    "ApprovalProvenance": {
+      "enum": [
+        "TRUSTED_OPERATOR_CONSOLE",
+        "LEGACY_UNVERIFIED"
+      ],
+      "title": "ApprovalProvenance",
       "type": "string"
     },
     "AuthorizationLevel": {
