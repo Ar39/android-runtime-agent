@@ -56,7 +56,7 @@ The Skill explains how Hermes generates source from authorized goals and prior O
 
 Hermes exposes `android_request_active_validation_approval` to create a non-secret approval request and `android_authorize_active_validation` to submit an opaque, one-time Token supplied by the human Operator. Only the Runtime process's controlling-TTY console can generate that Token after request-specific interactive confirmation. There is no Hermes approval-generation tool, no hardcoded Token, and no authorization exemption for the Agent.
 
-Python verifies Token authenticity, exact context, expiry and atomic single use; the TaskManager worker verifies the consumed grant again. Prompt instructions such as “never fabricate approval” are behavior guidance only, not the security control. See [Trusted Operator Approval recovery](phase3d1_recovery_approval_ttl.md).
+Python verifies Token authenticity, exact context, expiry and atomic single use; the TaskManager worker verifies the consumed grant again. An Operator may revoke a pending or issued-but-unconsumed request only through the trusted console (`revoke APR_...`); there is no Agent or HTTP revoke path and consumed grants are irreversible. Prompt instructions such as “never fabricate approval” are behavior guidance only, not the security control. See [Trusted Operator Approval recovery](phase3d1_recovery_approval_ttl.md).
 
 ## Loopback client behavior
 

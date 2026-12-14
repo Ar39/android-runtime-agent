@@ -250,13 +250,14 @@ def test_active_validation_rejects_expired_and_destructive_authorization(client,
     expired = authorize_validation(client, validation_id, seconds=-1)
     assert expired.status_code == 403
     assert expired.json()["error_code"] == "ACTIVE_AUTHORIZATION_EXPIRED"
-    assert client.get(f"/api/v1/active-validations/{validation_id}").json()["validation"]["status"] == "EXPIRED"
+    assert client.get(f"/api/v1/active-validations/{validation_id}").json()["validation"]["status"] == "PENDING_AUTHORIZATION"
     assert submit_validation(client, validation_id).status_code == 403
     assert not executions
 
     destructive = authorize_validation(client, validation_id, level="DESTRUCTIVE_ACTION")
-    assert destructive.status_code == 409
-    assert destructive.json()["error_code"] == "ACTIVE_AUTHORIZATION_STATE_INVALID"
+    assert destructive.status_code == 403
+    assert destructive.json()["error_code"] == "ACTIVE_DESTRUCTIVE_FORBIDDEN"
+    assert client.get(f"/api/v1/active-validations/{validation_id}").json()["validation"]["status"] == "PENDING_AUTHORIZATION"
 
 
 def test_active_validation_destructive_action_is_rejected_before_execution(client, runtime):
@@ -267,6 +268,6 @@ def test_active_validation_destructive_action_is_rejected_before_execution(clien
     assert response.status_code == 403
     assert response.json()["error_code"] == "ACTIVE_DESTRUCTIVE_FORBIDDEN"
     status = client.get(f"/api/v1/active-validations/{validation_id}").json()
-    assert status["validation"]["status"] == "REJECTED"
+    assert status["validation"]["status"] == "PENDING_AUTHORIZATION"
     assert submit_validation(client, validation_id).status_code == 403
     assert not executions

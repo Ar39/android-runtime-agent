@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import threading
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -331,13 +332,16 @@ def create_app(config: RuntimeConfig | None = None, service: RuntimeService | No
 
 
 _lazy_app: FastAPI | None = None
+_lazy_app_lock = threading.Lock()
 
 
 def __getattr__(name: str) -> Any:
-    """Preserve ASGI ``app`` compatibility without eagerly creating a second RuntimeService."""
+    """Preserve ASGI ``app`` compatibility with one lazy RuntimeService instance."""
     global _lazy_app
     if name == "app":
         if _lazy_app is None:
-            _lazy_app = create_app()
+            with _lazy_app_lock:
+                if _lazy_app is None:
+                    _lazy_app = create_app()
         return _lazy_app
     raise AttributeError(name)

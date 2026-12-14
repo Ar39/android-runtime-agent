@@ -108,6 +108,7 @@ class ActiveValidationEngine:
         self.intents = intents
         self.store = store or ActiveValidationStore(state_dir)
         self._clock = clock
+        self.store.set_approval_context_guard(self._validate_approval_context)
 
     def _now(self) -> datetime:
         return self._clock() if self._clock is not None else utc_now()
@@ -410,20 +411,17 @@ class ActiveValidationEngine:
         self.store.add(record)
         return self._response(record, None)
 
+    def _validate_approval_context(self, record: ActiveValidation) -> None:
+        self._candidate_binding(record)
+        self._require_registered_artifact(record)
+
     def request_approval(
         self,
         validation_id: str,
         request: ActiveApprovalRequest,
     ) -> ActiveApprovalRequestView:
-        if not self.store.operator_console_available:
-            raise _error(
-                "ACTIVE_OPERATOR_APPROVAL_UNAVAILABLE",
-                "Trusted Operator approval requires the Runtime controlling TTY console",
-                status=503,
-            )
         record = self.store.get(validation_id)
-        self._candidate_binding(record)
-        self._require_registered_artifact(record)
+        self._validate_approval_context(record)
         return self.store.create_approval_request(validation_id, request.expires_at, self._now())
 
     def authorize(
@@ -438,18 +436,12 @@ class ActiveValidationEngine:
                 "Only a PENDING_AUTHORIZATION Validation can accept its single authorization record",
             )
         if request.level == AuthorizationLevel.DESTRUCTIVE_ACTION:
-            record.status = ActiveValidationStatus.REJECTED
-            record.failure_reason = "Destructive actions are forbidden"
-            self.store.save(record)
             raise _error(
                 "ACTIVE_DESTRUCTIVE_FORBIDDEN",
                 "Destructive actions are permanently outside Phase 3D-1",
                 status=403,
             )
         if request.level != AuthorizationLevel.ACTIVE_VALIDATION:
-            record.status = ActiveValidationStatus.REJECTED
-            record.failure_reason = "RUNTIME_PROBE requires ACTIVE_VALIDATION authorization"
-            self.store.save(record)
             raise _error(
                 "ACTIVE_AUTHORIZATION_LEVEL_INSUFFICIENT",
                 "READ_ONLY or PASSIVE_OBSERVATION cannot authorize RUNTIME_PROBE",
@@ -826,7 +818,7 @@ class ActiveValidationEngine:
         execution = self._evaluate(record, result)
         return ActiveValidationResponse(validation=record, execution=execution, runtime_result=result)
 
-    def _refresh(self, record: ActiveValidation, result: TaskResult | None) -> ActiveValidationResponse:
+    def _refresh_once(self, record: ActiveValidation, result: TaskResult | None) -> ActiveValidationResponse:
         if result is None:
             if (
                 record.status in {ActiveValidationStatus.PENDING_AUTHORIZATION, ActiveValidationStatus.AUTHORIZED}
@@ -855,29 +847,45 @@ class ActiveValidationEngine:
         self.store.save(record)
         return ActiveValidationResponse(validation=record, execution=execution, runtime_result=result)
 
+    def _refresh(self, record: ActiveValidation, result: TaskResult | None) -> ActiveValidationResponse:
+        for attempt in range(2):
+            try:
+                return self._refresh_once(record, result)
+            except RuntimeEngineError as exc:
+                if exc.error_code != "ACTIVE_AUTHORIZATION_IMMUTABLE" or attempt == 1:
+                    raise
+                record = self.store.get(record.validation_id)
+        raise AssertionError("unreachable")
+
     def get_status(self, validation_id: str) -> ActiveValidationResponse:
         record = self.store.get(validation_id)
         return self._refresh(record, self._task_or_none(record.runtime_task_id))
 
     def cancel(self, validation_id: str) -> ActiveValidationResponse:
-        record = self.store.get(validation_id)
-        result = self._task_or_none(record.runtime_task_id)
-        if result is not None and result.status not in _TERMINAL_TASKS:
-            result = self.tasks.cancel_task(result.task_id)
-            record.cancellation_requested = True
-            record.updated_at = self._now()
-            self.store.save(record)
-        elif result is None and record.status not in {
-            ActiveValidationStatus.COMPLETED,
-            ActiveValidationStatus.FAILED,
-            ActiveValidationStatus.CANCELLED,
-            ActiveValidationStatus.REJECTED,
-            ActiveValidationStatus.EXPIRED,
-        }:
-            record.status = ActiveValidationStatus.CANCELLED
-            record.cancellation_requested = True
-            record.finished_at = self._now()
-            record.failure_reason = "Active Validation was cancelled before Runtime Task submission"
-            record.updated_at = self._now()
-            self.store.save(record)
-        return self._refresh(record, result)
+        for attempt in range(2):
+            record = self.store.get(validation_id)
+            try:
+                result = self._task_or_none(record.runtime_task_id)
+                if result is not None and result.status not in _TERMINAL_TASKS:
+                    result = self.tasks.cancel_task(result.task_id)
+                    record.cancellation_requested = True
+                    record.updated_at = self._now()
+                    self.store.save(record)
+                elif result is None and record.status not in {
+                    ActiveValidationStatus.COMPLETED,
+                    ActiveValidationStatus.FAILED,
+                    ActiveValidationStatus.CANCELLED,
+                    ActiveValidationStatus.REJECTED,
+                    ActiveValidationStatus.EXPIRED,
+                }:
+                    record.status = ActiveValidationStatus.CANCELLED
+                    record.cancellation_requested = True
+                    record.finished_at = self._now()
+                    record.failure_reason = "Active Validation was cancelled before Runtime Task submission"
+                    record.updated_at = self._now()
+                    self.store.save(record)
+                return self._refresh(record, result)
+            except RuntimeEngineError as exc:
+                if exc.error_code != "ACTIVE_AUTHORIZATION_IMMUTABLE" or attempt == 1:
+                    raise
+        raise AssertionError("unreachable")

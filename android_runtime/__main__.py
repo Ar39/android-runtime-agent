@@ -25,8 +25,15 @@ def main() -> None:
     try:
         console = TrustedOperatorConsole.from_controlling_tty(app.state.service.active_validation.store)
         console.start()
-    except RuntimeEngineError as exc:
-        logger.warning("Trusted Operator approval disabled: %s", exc.detail.error_message)
+    except (RuntimeEngineError, RuntimeError, OSError) as exc:
+        if console is not None:
+            try:
+                console.close()
+            except (RuntimeEngineError, OSError):
+                pass
+            console = None
+        detail = exc.detail.error_message if isinstance(exc, RuntimeEngineError) else "console initialization failed"
+        logger.warning("Trusted Operator approval disabled (%s): %s", type(exc).__name__, detail)
     try:
         uvicorn.run(
             app,

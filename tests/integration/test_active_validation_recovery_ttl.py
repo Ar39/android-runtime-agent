@@ -86,9 +86,17 @@ def test_expired_token_at_exact_expiry_is_rejected(client, runtime):
     assert response.status_code == 403
     assert response.json()["error_code"] == "ACTIVE_AUTHORIZATION_EXPIRED"
     record = service.active_validation.store.get(validation_id)
-    assert record.status == ActiveValidationStatus.EXPIRED
+    assert record.status == ActiveValidationStatus.PENDING_AUTHORIZATION
     assert record.authorization is None
     assert not executions
+
+    recovery_expiry = clock() + timedelta(seconds=30)
+    _request, fresh_token = issue_operator_token(client, validation_id, recovery_expiry, clock=clock)
+    recovered = client.post(
+        f"/api/v1/active-validations/{validation_id}/authorize",
+        json=_body(recovery_expiry, fresh_token),
+    )
+    assert recovered.status_code == 200, recovered.text
 
 
 @pytest.mark.parametrize("value", [None, "not-a-datetime", "2026-12-11T12:00:00"])

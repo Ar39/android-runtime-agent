@@ -86,7 +86,21 @@ TTY 是独立 Operator 通道，不是密码学人类身份认证。同 OS 用�
 6. 并发保证覆盖单进程单 Store，不覆盖多进程。
 7. Runtime 重启后未消费 Token 全部失效；已持久化授权在没有进程内 grant 时也不能执行。
 
-## 7. 验证
+## 7. 复审后续修复（2026-12-14）
+
+独立复审后进一步收紧了以下边界：
+
+- **失败审批不污染 Validation**：过去 expiry、伪造/错误/跨上下文 Token、DESTRUCTIVE 或低级别授权均只返回错误，不把 Pending Validation 写成 EXPIRED 或 REJECTED。过期 Token 仅更新进程内 Token/request 状态，Operator 可以重新审批。已有有效授权后的 submit/Worker 过期处理保持原语义。
+- **错误顺序与控制台竞态**：审批请求先解析记录和绑定，再在同一 Store 锁内检查 PENDING 状态、控制台连接、expiry 和上下文。未知 ID 为 404，非 Pending 为 409，控制台断开为 503；不会在控制台断开后创建 stranded request。
+- **Plan/Artifact 重验**：create/issue/activate/consume 均调用 Engine 安装的 Candidate/Plan/Artifact guard，避免在绑定已失效时交付或燃烧 Token。Worker 最终检查不变。
+- **并发初始化与生命周期冲突**：lazy ASGI 首次构造由模块锁保护。普通 `save()` 的授权不可变保护不变；合法 cancel/status 遇到陈旧副本冲突时重新加载并最多重试一次，不合并陈旧授权。
+- **控制台 I/O**：真实 fd 使用 raw 逐字节读取，避免 buffered reader 与 select 不一致；支持 raw/non-canonical TTY，超长行丢弃整行。写入有 5 秒上限并响应关闭，失败或超时立即吊销未交付 Token。线程启动失败回滚 attach 并允许 headless Runtime 继续运行。
+- **Operator revoke**：控制台新增 `revoke APR_...`，可撤销 pending/issuing/issued-but-unconsumed 请求及 Token，并允许新的审批。consumed grant 不可撤销；没有 HTTP 撤销入口。
+- **输入契约**：Token 空白填充和换行被明确拒绝；Hermes expiry 只接受带时区的扩展日期时间格式，basic/week date 不再通过工具层预检。
+
+控制台退出、TTY EOF 或 ssh 断开后，审批保持不可用，直到 Runtime 重启并重新附加可信控制台。已经交付且未消费/未撤销的 Token 在控制台断开后仍按其原 expiry 有效；如需阻止后续消费，Operator 必须先执行 revoke。时钟回拨导致签发时间落在当前时间之后时，Token/grant 继续 fail closed，可能暂时不可用；不会钳制时间戳、改用 monotonic expiry 或放宽原始 TTL 检查来规避该限制。
+
+## 8. 验证
 
 专项测试使用真实 FastAPI、Engine、Store、TaskValidator、TaskManager、ScriptExecutor 和确定性 Frida fake，并使用 OS pseudo-terminal 驱动实际 OperatorConsole。没有使用恒真的 `is_human_approved()` mock。
 
@@ -100,6 +114,8 @@ uv run pytest -q \
   tests/integration/test_active_validation_evidence.py \
   tests/integration/test_active_validation_operator_approval.py \
   tests/integration/test_active_validation_recovery_ttl.py
+  tests/integration/test_active_validation_review_followup.py
+  tests/integration/test_operator_console_lifecycle.py
 uv run python scripts/export_contracts.py
 uv run python -m compileall -q android_runtime hermes scripts tests
 uv run pytest -q
@@ -108,11 +124,11 @@ hermes plugins doctor hermes/plugin/android_runtime --ci
 
 本次实际结果：
 
-- Active Validation + Recovery focused：**95 passed，1 warning**。
+- Active Validation + Recovery focused：**112 passed，1 warning**。
 - Phase 3A focused regression：**90 passed，1 warning**。
 - Phase 3B focused regression：**269 passed，1 warning**。
 - Phase 3C focused regression：**135 passed，1 warning**。
-- 全量 pytest：**585 passed，7 skipped，1 warning**。7 个 skipped 均为未配置显式授权 Android Live 环境的既有 Live 测试；warning 为 Starlette TestClient 第三方弃用提示。
+- 全量 pytest：**602 passed，7 skipped，1 warning**。7 个 skipped 均为未配置显式授权 Android Live 环境的既有 Live 测试；warning 为 Starlette TestClient 第三方弃用提示。
 - Pydantic/JSON Schema parity（含新增 approval request/view）通过；重复运行契约导出后 diff 哈希不变。
 - `compileall`、两个 Node harness 的 `node --check`、`git diff --check` 均通过。
 - Hermes Doctor：discovery/import/registration 通过，**25 tools，0 hooks**。Hermes 另提示 source update 未完成；未运行 update、未修改全局配置，不影响 Doctor 退出码。

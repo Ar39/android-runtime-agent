@@ -230,16 +230,20 @@ def test_approval_requests_are_idempotent_and_conflicts_are_rejected(client, run
     validation_id = prepared["validation"]["validation_id"]
     now = datetime.now(timezone.utc)
     expiry = now + timedelta(seconds=60)
+    console = TrustedOperatorConsole(service.active_validation.store, _TTYBuffer(), _TTYBuffer())
+    console.attach()
+    try:
+        def create():
+            return service.active_validation.store.create_approval_request(validation_id, expiry, now)
 
-    def create():
-        return service.active_validation.store.create_approval_request(validation_id, expiry, now)
-
-    with ThreadPoolExecutor(max_workers=6) as pool:
-        views = list(pool.map(lambda _: create(), range(6)))
-    assert len({view.approval_request_id for view in views}) == 1
-    with pytest.raises(RuntimeEngineError) as caught:
-        service.active_validation.store.create_approval_request(validation_id, expiry + timedelta(seconds=1), now)
-    assert caught.value.error_code == "ACTIVE_APPROVAL_REQUEST_CONFLICT"
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            views = list(pool.map(lambda _: create(), range(6)))
+        assert len({view.approval_request_id for view in views}) == 1
+        with pytest.raises(RuntimeEngineError) as caught:
+            service.active_validation.store.create_approval_request(validation_id, expiry + timedelta(seconds=1), now)
+        assert caught.value.error_code == "ACTIVE_APPROVAL_REQUEST_CONFLICT"
+    finally:
+        console.close()
 
 
 def test_issued_request_cannot_generate_a_second_token(client, runtime):

@@ -68,7 +68,7 @@ def test_read_only_and_passive_levels_cannot_authorize_the_active_probe(client, 
         assert response.status_code == 403
         assert response.json()["error_code"] == "ACTIVE_AUTHORIZATION_LEVEL_INSUFFICIENT"
         status = client.get(f"/api/v1/active-validations/{validation_id}").json()
-        assert status["validation"]["status"] == "REJECTED"
+        assert status["validation"]["status"] == "PENDING_AUTHORIZATION"
     assert not executions
 
 

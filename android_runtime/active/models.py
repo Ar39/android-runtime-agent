@@ -194,11 +194,12 @@ class ActiveAuthorizationRequest(ContractModel):
     approval_reference: str | None = Field(default=None, min_length=1, max_length=200)
     confirmation: Literal["EXPLICIT_HUMAN_APPROVAL"] | None = None
 
-    @field_validator("approval_token")
+    @field_validator("approval_token", mode="before")
     @classmethod
-    def _token_format(cls, value: SecretStr) -> SecretStr:
-        if not re.fullmatch(_APPROVAL_TOKEN_PATTERN, value.get_secret_value()):
-            raise ValueError("approval_token has an invalid format")
+    def _token_format(cls, value: object) -> object:
+        raw = value.get_secret_value() if isinstance(value, SecretStr) else value
+        if not isinstance(raw, str) or not re.fullmatch(_APPROVAL_TOKEN_PATTERN, raw):
+            raise ValueError("approval_token must contain exactly 43 URL-safe characters")
         return value
 
     @field_validator("expires_at")

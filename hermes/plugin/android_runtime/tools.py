@@ -693,6 +693,24 @@ def _active_validation_id(args: dict[str, Any]) -> str:
     return value
 
 
+_ACTIVE_EXPIRY_RE = re.compile(
+    r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})"
+)
+
+
+def _active_expiry(args: dict[str, Any]) -> str:
+    value = args.get("expires_at")
+    if not isinstance(value, str) or not _ACTIVE_EXPIRY_RE.fullmatch(value):
+        raise ToolFailure("INVALID_TOOL_ARGUMENTS", "expires_at must use extended RFC 3339 format with a timezone")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ToolFailure("INVALID_TOOL_ARGUMENTS", "expires_at is not a valid calendar timestamp") from exc
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise ToolFailure("INVALID_TOOL_ARGUMENTS", "expires_at must include a timezone")
+    return value
+
+
 def _active_capabilities(value: Any) -> list[str]:
     if (
         not isinstance(value, list)
@@ -794,13 +812,7 @@ def android_request_active_validation_approval(args: dict, **kwargs: Any) -> str
         allowed = {"validation_id", "expires_at"}
         _validate_keys(args, allowed, allowed)
         validation_id = _active_validation_id(args)
-        expires_at = args.get("expires_at")
-        try:
-            parsed = datetime.fromisoformat(expires_at.replace("Z", "+00:00")) if isinstance(expires_at, str) else None
-        except ValueError:
-            parsed = None
-        if parsed is None or parsed.tzinfo is None or parsed.utcoffset() is None:
-            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "expires_at must be an ISO 8601 timestamp with a timezone")
+        expires_at = _active_expiry(args)
         return _get_client().request(
             "POST",
             f"/api/v1/active-validations/{_quoted(validation_id)}/approval-request",
@@ -817,13 +829,7 @@ def android_authorize_active_validation(args: dict, **kwargs: Any) -> str:
         validation_id = _active_validation_id(args)
         if args.get("level") not in {"READ_ONLY", "PASSIVE_OBSERVATION", "ACTIVE_VALIDATION", "DESTRUCTIVE_ACTION"}:
             raise ToolFailure("INVALID_TOOL_ARGUMENTS", "Authorization level is invalid")
-        expires_at = args.get("expires_at")
-        try:
-            parsed = datetime.fromisoformat(expires_at.replace("Z", "+00:00")) if isinstance(expires_at, str) else None
-        except ValueError:
-            parsed = None
-        if parsed is None or parsed.tzinfo is None or parsed.utcoffset() is None:
-            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "expires_at must be an ISO 8601 timestamp with a timezone")
+        expires_at = _active_expiry(args)
         approval_token = args.get("approval_token")
         if not isinstance(approval_token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", approval_token):
             raise ToolFailure("INVALID_TOOL_ARGUMENTS", "approval_token must be an operator-issued opaque Token")

@@ -81,7 +81,7 @@ def test_operator_token_is_required_urlsafe_and_never_serialized():
     }
     with pytest.raises(ValidationError):
         ActiveAuthorizationRequest(**base)
-    for token in ("short", "A" * 44, "+" * 43):
+    for token in ("short", "A" * 44, "+" * 43, "A" * 43 + "\n", " " + "A" * 43):
         with pytest.raises(ValidationError):
             ActiveAuthorizationRequest(**base, approval_token=token)
     request = ActiveAuthorizationRequest(**base, approval_token="A" * 43)

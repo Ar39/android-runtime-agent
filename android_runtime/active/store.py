@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 import hmac
 import json
 import os
@@ -48,6 +49,7 @@ class ActiveValidationStore:
         self._tokens_by_digest: dict[str, ApprovalTokenEntry] = {}
         self._grants_by_authorization_id: dict[str, ConsumedApprovalGrant] = {}
         self._operator_console_available = False
+        self._approval_context_guard: Callable[[ActiveValidation], None] | None = None
         self._lock = threading.RLock()
         self._restore()
 
@@ -129,12 +131,41 @@ class ActiveValidationStore:
                     entry = self._approval_requests.get(token.approval_request_id)
                     if entry is not None:
                         entry.status = ApprovalRequestStatus.REVOKED
-                        self._live_approval_by_validation.pop(entry.context.validation_id, None)
+                        if self._live_approval_by_validation.get(entry.context.validation_id) == token.approval_request_id:
+                            self._live_approval_by_validation.pop(entry.context.validation_id, None)
 
     @property
     def operator_console_available(self) -> bool:
         with self._lock:
             return self._operator_console_available
+
+    def set_approval_context_guard(self, guard: Callable[[ActiveValidation], None]) -> None:
+        with self._lock:
+            if self._approval_context_guard is not None and self._approval_context_guard != guard:
+                raise _error(
+                    "ACTIVE_APPROVAL_CONTEXT_GUARD_CONFLICT",
+                    "A different approval context guard is already installed",
+                    status=409,
+                )
+            self._approval_context_guard = guard
+
+    def _require_operator_console_locked(self) -> None:
+        if not self._operator_console_available:
+            raise _error(
+                "ACTIVE_OPERATOR_APPROVAL_UNAVAILABLE",
+                "Trusted Operator approval requires an attached controlling TTY console",
+                status=503,
+            )
+
+    def _validate_with_guard_locked(self, record: ActiveValidation) -> None:
+        guard = self._approval_context_guard
+        if guard is None:
+            raise _error(
+                "ACTIVE_APPROVAL_CONTEXT_UNAVAILABLE",
+                "The Runtime approval context guard is unavailable",
+                status=503,
+            )
+        guard(record.model_copy(deep=True))
 
     def add(self, record: ActiveValidation) -> ActiveValidation:
         with self._lock:
@@ -182,24 +213,18 @@ class ActiveValidationStore:
     ) -> ActiveApprovalRequestView:
         with self._lock:
             current = normalize_utc(now, field="now")
-            expiry = normalize_utc(expires_at)
             record = require_record(self._records, validation_id)
-            if (expiry - current).total_seconds() <= 0 and record.status == ActiveValidationStatus.PENDING_AUTHORIZATION:
-                record = record.model_copy(deep=True)
-                record.status = ActiveValidationStatus.EXPIRED
-                record.failure_reason = "Authorization expired before it was recorded"
-                record.finished_at = current
-                record.updated_at = current
-                self.save(record)
-                raise _error("ACTIVE_AUTHORIZATION_EXPIRED", "Authorization expiry must be in the future")
-            validate_authorization_window(expiry, current)
             if record.status != ActiveValidationStatus.PENDING_AUTHORIZATION:
                 raise _error(
                     "ACTIVE_AUTHORIZATION_STATE_INVALID",
                     "Only a PENDING_AUTHORIZATION Validation can request Operator approval",
                     status=409,
                 )
+            self._require_operator_console_locked()
+            expiry = normalize_utc(expires_at)
+            validate_authorization_window(expiry, current)
             context = build_approval_context(record, expiry)
+            self._validate_with_guard_locked(record)
             live_id = self._live_approval_by_validation.get(validation_id)
             if live_id:
                 existing = self._approval_requests[live_id]
@@ -282,6 +307,7 @@ class ActiveValidationStore:
                 "ACTIVE_APPROVAL_CONTEXT_MISMATCH",
                 "The Validation context changed after Operator approval was requested",
             )
+        self._validate_with_guard_locked(record)
         return current
 
     def issue_approval_token(self, request_id: str, token_digest: str, now) -> None:
@@ -289,6 +315,7 @@ class ActiveValidationStore:
         digest = require_token_digest(token_digest)
         with self._lock:
             entry = self._request_for_issuance_locked(request_id)
+            self._require_operator_console_locked()
             current = self._validate_issuance_context_locked(entry, now)
             if digest in self._tokens_by_digest:
                 raise _error("ACTIVE_APPROVAL_TOKEN_INVALID", "Operator Token digest is not unique", status=409)
@@ -316,6 +343,7 @@ class ActiveValidationStore:
                 or token.status != TokenStatus.PENDING_DELIVERY
             ):
                 raise _error("ACTIVE_APPROVAL_TOKEN_INVALID", "Operator Token cannot be activated")
+            self._require_operator_console_locked()
             self._validate_issuance_context_locked(entry, now)
             token.status = TokenStatus.ISSUED
             entry.status = ApprovalRequestStatus.ISSUED
@@ -332,7 +360,33 @@ class ActiveValidationStore:
             entry = self._approval_requests.get(request_id)
             if entry is not None:
                 entry.status = ApprovalRequestStatus.REVOKED
+                if self._live_approval_by_validation.get(entry.context.validation_id) == request_id:
+                    self._live_approval_by_validation.pop(entry.context.validation_id, None)
+
+    def revoke_approval_request(self, request_id: str, now) -> ActiveApprovalRequestView:
+        """Revoke a pending or delivered-but-unconsumed request from the trusted console."""
+        with self._lock:
+            self._require_operator_console_locked()
+            entry = self._approval_requests.get(request_id)
+            if entry is None:
+                raise not_found(
+                    "ACTIVE_APPROVAL_REQUEST_NOT_FOUND",
+                    "The Operator approval request does not exist",
+                    {"approval_request_id": request_id},
+                )
+            token = self._tokens_by_digest.get(entry.token_digest) if entry.token_digest else None
+            if entry.status == ApprovalRequestStatus.CONSUMED or (token and token.status == TokenStatus.CONSUMED):
+                raise _error(
+                    "ACTIVE_APPROVAL_TOKEN_REPLAYED",
+                    "A consumed Operator grant cannot be revoked",
+                    status=409,
+                )
+            entry.status = ApprovalRequestStatus.REVOKED
+            if token is not None:
+                token.status = TokenStatus.REVOKED
+            if self._live_approval_by_validation.get(entry.context.validation_id) == request_id:
                 self._live_approval_by_validation.pop(entry.context.validation_id, None)
+            return approval_request_view(entry, normalize_utc(now, field="now"))
 
     def consume_approval_and_authorize(
         self,
@@ -359,19 +413,6 @@ class ActiveValidationStore:
                     status=409,
                 )
             current = normalize_utc(now, field="now")
-            if (token.context.expires_at - current).total_seconds() <= 0:
-                expired = record.model_copy(deep=True)
-                expired.status = ActiveValidationStatus.EXPIRED
-                expired.failure_reason = "Authorization expired before it was recorded"
-                expired.finished_at = current
-                expired.updated_at = current
-                self.save(expired)
-                token.status = TokenStatus.EXPIRED
-                request_entry = self._approval_requests[token.approval_request_id]
-                request_entry.status = ApprovalRequestStatus.EXPIRED
-                self._live_approval_by_validation.pop(validation_id, None)
-                raise _error("ACTIVE_AUTHORIZATION_EXPIRED", "Authorization expiry must be in the future")
-            validate_original_lifetime(token.issued_at, token.context.expires_at, current)
             expiry, remaining = validate_authorization_window(expires_at, current)
             context = build_approval_context(record, expiry)
             capabilities = tuple(sorted(capability.value for capability in allowed_capabilities))
@@ -386,6 +427,15 @@ class ActiveValidationStore:
                     "ACTIVE_APPROVAL_CONTEXT_MISMATCH",
                     "Operator Approval Token is bound to a different Validation context",
                 )
+            request_entry = self._approval_requests[token.approval_request_id]
+            if (token.context.expires_at - current).total_seconds() <= 0:
+                token.status = TokenStatus.EXPIRED
+                request_entry.status = ApprovalRequestStatus.EXPIRED
+                if self._live_approval_by_validation.get(validation_id) == token.approval_request_id:
+                    self._live_approval_by_validation.pop(validation_id, None)
+                raise _error("ACTIVE_AUTHORIZATION_EXPIRED", "Authorization expiry must be in the future")
+            validate_original_lifetime(token.issued_at, token.context.expires_at, current)
+            self._validate_with_guard_locked(record)
             authorization_id = f"AUT_{uuid.uuid4().hex}"
             while authorization_id in self._grants_by_authorization_id:
                 authorization_id = f"AUT_{uuid.uuid4().hex}"
@@ -424,12 +474,12 @@ class ActiveValidationStore:
                 issued_at=current,
                 consumed_at=current,
             )
-            request_entry = self._approval_requests[token.approval_request_id]
             token.status = TokenStatus.CONSUMED
             token.consumed_at = current
             token.authorization_id = authorization_id
             request_entry.status = ApprovalRequestStatus.CONSUMED
-            self._live_approval_by_validation.pop(validation_id, None)
+            if self._live_approval_by_validation.get(validation_id) == token.approval_request_id:
+                self._live_approval_by_validation.pop(validation_id, None)
             # A persistence failure deliberately leaves the Token burned and installs no grant.
             self._save_locked(updated)
             self._records[validation_id] = committed

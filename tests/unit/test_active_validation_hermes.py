@@ -100,6 +100,8 @@ def test_active_validation_prepare_rejects_unsafe_or_unknown_inputs(mutation, mo
     lambda args: args.update({"confirmation": "EXPLICIT_HUMAN_APPROVAL"}),
     lambda args: args.update({"approval_reference": "self-declared-reference"}),
     lambda args: args.update({"expires_at": "2026-12-10T12:00:00"}),
+    lambda args: args.update({"expires_at": "20261211T120000+00:00"}),
+    lambda args: args.update({"expires_at": "2026-W50-5T12:00:00+00:00"}),
     lambda args: args.update({"allowed_capabilities": ["MEMORY_INSPECTION"]}),
 ])
 def test_active_validation_authorization_requires_explicit_bounded_approval(mutation, monkeypatch):
@@ -128,6 +130,18 @@ def test_active_validation_approval_request_cannot_mint_or_override_credentials(
             field: value,
         }))
         assert result["error_code"] == "INVALID_TOOL_ARGUMENTS"
+    client.request.assert_not_called()
+
+
+@pytest.mark.parametrize("value", ["20261211T120000+00:00", "2026-W50-5T12:00:00+00:00"])
+def test_active_approval_request_rejects_non_extended_datetime(value, monkeypatch):
+    client = Mock()
+    monkeypatch.setattr("hermes.plugin.android_runtime.tools._get_client", lambda: client)
+    result = json.loads(tools.android_request_active_validation_approval({
+        "validation_id": "VAL_" + "a" * 32,
+        "expires_at": value,
+    }))
+    assert result["error_code"] == "INVALID_TOOL_ARGUMENTS"
     client.request.assert_not_called()
 
 

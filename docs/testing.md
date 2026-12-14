@@ -216,6 +216,8 @@ Phase 3D-1 adds one explicitly authorized `RUNTIME_PROBE` Capability over the ex
 - `test_active_validation_evidence.py` — missing Execution ID, Script hash mismatch, cross-Task Observation, cross-Session Evidence, unrelated refs, missing probe, failed partial Evidence, and Candidate/Plan membership.
 - `test_active_validation_operator_approval.py` — real PTY Operator approval, forged/cross-context/replayed Tokens, concurrent consumption, immutable authorization, missing grants, headless/confirmation/write-failure handling, and Token secret hygiene.
 - `test_active_validation_recovery_ttl.py` — exact/over-max TTL, malformed expiry, original-lifetime tampering, Worker expiry/window checks, persistence failure, and restart/legacy behavior.
+- `test_active_validation_review_followup.py` — non-mutating failed approvals, cross-validation expired-token isolation, headless error precedence, issue/consume Plan guards, and stale cancel/status retries.
+- `test_operator_console_lifecycle.py` — raw-mode PTY command loops, overlong input recovery, Operator revoke/replacement, Token write timeout/close, consumed-grant irreversibility, and startup rollback.
 
 ```bash
 uv run pytest -q \
@@ -226,7 +228,9 @@ uv run pytest -q \
   tests/integration/test_active_validation_governance.py \
   tests/integration/test_active_validation_evidence.py \
   tests/integration/test_active_validation_operator_approval.py \
-  tests/integration/test_active_validation_recovery_ttl.py
+  tests/integration/test_active_validation_recovery_ttl.py \
+  tests/integration/test_active_validation_review_followup.py \
+  tests/integration/test_operator_console_lifecycle.py
 ```
 
 Integration uses real FastAPI routing, TaskValidator, TaskManager, ScriptExecutor, JSON persistence, ScriptEvidence, and an OS pseudo-terminal for the actual Operator console, with deterministic Frida adapter fakes. These tests are not real Android Live evidence. No Phase 3D-1 real-device active probe has been run unless a separate explicitly authorized Live result is reported. See `docs/phase3d1_active_validation.md` for the original architecture and `docs/phase3d1_recovery_approval_ttl.md` for the current trusted approval/TTL controls and verification.
