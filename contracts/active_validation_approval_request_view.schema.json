@@ -30,6 +30,19 @@
           "title": "Action",
           "type": "string"
         },
+        "apk_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Apk Sha256"
+        },
         "candidate_id": {
           "pattern": "^CAND_[a-f0-9]{24}$",
           "title": "Candidate Id",
@@ -113,6 +126,11 @@
           "minimum": 1,
           "title": "Process Id",
           "type": "integer"
+        },
+        "resolver_required": {
+          "default": false,
+          "title": "Resolver Required",
+          "type": "boolean"
         },
         "target_id": {
           "pattern": "^[a-f0-9]{64}$",

@@ -1,5 +1,10 @@
 """Closed registry for the in-process, non-exported test activities."""
 
+import hashlib
+import json
+from pathlib import Path
+
+from ..errors import conflict
 from .candidate_models import IntentSecurityCandidate, IntentValidationInput
 from .models import IntentComponentType, component_identifier
 
@@ -10,6 +15,24 @@ ACTION = "android.intent.action.VIEW"
 CATEGORY = "android.intent.category.DEFAULT"
 URI = "fixture://local.invalid/echo"
 SCOPE = "SAME_PROCESS_FIXTURE_ONLY"
+BUILD = Path(__file__).resolve().parents[2] / "tests/fixtures/intent/build/outputs/apk/debug"
+APK = BUILD / "runtimefixture-debug.apk"
+
+
+def build_metadata() -> dict:
+    try:
+        document = json.loads((BUILD / "fixture.json").read_text(encoding="utf-8"))
+        with APK.open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    except (OSError, ValueError) as exc:
+        raise conflict("FIXTURE_BUILD_MISSING", "Build the private fixture with fixtureApk first", {}) from exc
+    expected = {"package_name": PACKAGE, "version": "3.0", "version_code": 3, "variant": "debug",
+                "apk": APK.name, "sha256": digest, "compile_sdk": 34, "target_sdk": 34, "min_sdk": 23,
+                "build_tools": "34.0.0", "agp": "8.3.2"}
+    if (not isinstance(document, dict) or any(document.get(key) != value for key, value in expected.items())
+            or not document.get("java") or not document.get("gradle")):
+        raise conflict("FIXTURE_BUILD_INVALID", "Fixture APK metadata or digest mismatch", {})
+    return document
 
 
 def fixture_kind(candidate: IntentSecurityCandidate, inputs: list[IntentValidationInput]) -> str | None:

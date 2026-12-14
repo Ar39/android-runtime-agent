@@ -326,6 +326,19 @@ class ADBAdapter:
                 continue
         return sorted(packages)
 
+    def fixture_apk_hash(self, serial: str) -> str:
+        from ..intents.fixture import PACKAGE
+
+        result = self._run(["shell", "pm", "path", PACKAGE], serial=self._serial(serial))
+        path = result.stdout.strip().removeprefix("package:")
+        pattern = rf"/data/app/(?:~~[a-zA-Z0-9_=-]+/)?{re.escape(PACKAGE)}-[a-zA-Z0-9_=-]+/base\.apk"
+        if not re.fullmatch(pattern, path):
+            raise conflict("FIXTURE_PATH_INVALID", "Expected a single installed private fixture APK", {})
+        digest = self._run(["shell", "sha256sum", path], serial=serial).stdout.split()
+        if len(digest) != 2 or digest[1] != path or not re.fullmatch(r"[a-f0-9]{64}", digest[0]):
+            raise conflict("FIXTURE_HASH_UNAVAILABLE", "Cannot verify installed fixture APK", {})
+        return digest[0]
+
     def dump_package(
         self,
         serial: str,

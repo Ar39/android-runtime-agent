@@ -77,6 +77,8 @@ class IntentBinding(ContractModel):
     data_uri: Literal["fixture://local.invalid/echo"] | None = None
     mime_type: None = None
     intent_type: Literal["EXPLICIT_ACTIVITY", "DEEP_LINK"]
+    resolver_required: bool = False
+    apk_sha256: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
 
     @model_validator(mode="after")
     def _registered_route(self):
@@ -87,6 +89,14 @@ class IntentBinding(ContractModel):
 
 
 class IntentDispatchObservation(IntentBinding):
+    fixture_event_id: str | None = None
+    resolved_component: str | None = None
+    device_dispatch_ms: int | None = None
+    activity_started_ms: int | None = None
+    received_ms: int | None = None
+    processing_ms: int | None = None
+    handled_ms: int | None = None
+    receipt_hash: str | None = None
     events: list[IntentObservationPayload] = Field(default_factory=list, max_length=3)
     capability: Literal["INTENT_DELIVERY_PROBE"] = "INTENT_DELIVERY_PROBE"
     dispatch_status: Literal["PREPARED", "AUTHORIZED", "SUBMITTED", "SENT", "BLOCKED", "FAILED", "TIMEOUT", "CANCELLED"]

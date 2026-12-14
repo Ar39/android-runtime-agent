@@ -1,10 +1,11 @@
 """In-process QA for two private fixture activities. No caller-defined Intent data."""
 
 import hashlib
+import re
 
 from ..errors import RuntimeEngineError
 from ..intents.candidate_models import IntentSecurityCandidate, IntentValidationPlan
-from ..intents.fixture import PACKAGE, SCOPE, URI, fixture_kind
+from ..intents.fixture import PACKAGE, SCOPE, URI, build_metadata, fixture_kind
 from ..intents.models import IntentObservationPayload
 from ..scripts.models import ScriptCapability, ScriptEvidence
 from ..tasks.models import TaskResult, TaskTarget
@@ -17,12 +18,14 @@ def _target_id(target: TaskTarget) -> str:
 
 
 def binding(target: TaskTarget, candidate: IntentSecurityCandidate, plan: IntentValidationPlan,
-            dispatch_id: str) -> IntentBinding:
+            dispatch_id: str, installed_hash: str) -> IntentBinding:
     kind = fixture_kind(candidate, plan.test_inputs)
     if (not kind or SCOPE not in plan.safety_constraints or plan.candidate_id != candidate.candidate_id
             or {"NO_ACTIVE_INTENT_DISPATCH", "NO_COMPONENT_START"}.intersection(plan.safety_constraints)
             or target.package_name != PACKAGE or target.process_name != PACKAGE):
         raise RuntimeEngineError("ACTIVE_INTENT_BLOCKED", "Only matched private fixture routes are supported", http_status=403)
+    if build_metadata()["sha256"] != installed_hash:
+        raise RuntimeEngineError("ACTIVE_FIXTURE_APK_MISMATCH", "Installed APK differs from the local build", http_status=403)
     inputs = [candidate.model_dump(mode="json"), plan.model_dump(mode="json")]
     return IntentBinding(
         candidate_id=candidate.candidate_id, plan_id=plan.plan_id, device_id=target.device_serial, process_id=target.pid,
@@ -30,6 +33,8 @@ def binding(target: TaskTarget, candidate: IntentSecurityCandidate, plan: Intent
         target_id=_target_id(target),
         input_hash=hashlib.sha256(canonical_json(inputs).encode()).hexdigest(),
         component=candidate.component_name, data_uri=URI if kind == "DEEP_LINK" else None, intent_type=kind,
+        resolver_required=kind == "DEEP_LINK",
+        apk_sha256=installed_hash,
     )
 
 
@@ -45,7 +50,7 @@ def source(intent: IntentBinding, validation_id: str, task_id: str, session_id: 
   if (!app || String(app.getPackageName()) !== 'org.example.runtimefixture' || Process.id !== binding.process_id) throw Error('Wrong fixture');
   const fixture = Java.ClassFactory.get(app.getClassLoader()).use('org.example.runtimefixture.SelfTest');
   const id = binding.dispatch_id;
-  fixture.runOnce(id, binding.intent_type === 'DEEP_LINK');
+  fixture.runOnceV3(id, binding.resolver_required);
   send({type:'fixture_sent', binding:binding});
   let count = 0;
   const timer = setInterval(function () {
@@ -69,6 +74,48 @@ def summary(record: ActiveValidation) -> IntentDispatchObservation:
     )
 
 
+def _accept_callback(report: IntentDispatchObservation, event: dict, stage: str) -> bool:
+    if not isinstance(event, dict) or report.resolver_required != (report.intent_type == "DEEP_LINK"):
+        return False
+    event_id = event.get("fixture_event_id")
+    if not isinstance(event_id, str) or not re.fullmatch(r"[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}", event_id):
+        return False
+    sent, started, current = (event.get(key) for key in ("dispatch_time_ms", "activity_started_at", "event_time_ms"))
+    if not all(type(value) is int for value in (sent, started, current)) or not 0 < sent <= started <= current <= sent + 5000:
+        return False
+    if report.fixture_event_id and (
+        (event_id, sent, started) != (report.fixture_event_id, report.device_dispatch_ms, report.activity_started_ms)
+        or current < (report.processing_ms or report.received_ms)
+    ):
+        return False
+    resolved = report.component if report.resolver_required else None
+    expected = {"stage": stage, "dispatch_id": report.dispatch_id, "component": report.component,
+                "action": report.action, "data_uri": report.data_uri, "package_name": PACKAGE,
+                "category": report.categories[0], "pid": report.process_id, "process_name": PACKAGE,
+                "fixture_event_id": event_id, "activity_started_at": started, "dispatch_time_ms": sent,
+                "event_time_ms": current, "resolved_component": resolved, "component_specified": not report.resolver_required,
+                "mime_type": None, "extras_summary": "dispatch_id:String"}
+    if stage == "HANDLED":
+        digest = event.get("receipt_hash")
+        if not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest):
+            return False
+        expected["receipt_hash"] = digest
+    if event != expected or type(event["component_specified"]) is not bool or type(event["pid"]) is not int:
+        return False
+    report.fixture_event_id = event_id
+    report.resolved_component = resolved
+    report.device_dispatch_ms = sent
+    report.activity_started_ms = started
+    if stage == "RECEIVED":
+        report.received_ms = current
+    elif stage == "PROCESSING":
+        report.processing_ms = current
+    else:
+        report.handled_ms = current
+        report.receipt_hash = digest
+    return True
+
+
 def read_events(record: ActiveValidation, result: TaskResult, evidence: ScriptEvidence,
                 report: IntentDispatchObservation, refs: list[str]) -> bool:
     expected = envelope(record.intent, record.validation_id, record.runtime_task_id, record.session_id)
@@ -78,6 +125,8 @@ def read_events(record: ActiveValidation, result: TaskResult, evidence: ScriptEv
             or record.authorization.intent != record.intent
             or report.target_id != _target_id(record.target)
             or evidence.script_id != record.script_artifact.script_id or evidence.script_version != 1
+            or result.result.get("script_hash") != evidence.script_hash
+            or result.result.get("script_id") != evidence.script_id
             or evidence.capabilities != [ScriptCapability.JAVA_HOOK]
             or not evidence.execution_source_hash or evidence.execution_source_hash != result.result.get("execution_source_hash")
             or evidence.message_count != len(evidence.frida_messages) or evidence.dropped_message_count
@@ -107,9 +156,7 @@ def read_events(record: ActiveValidation, result: TaskResult, evidence: ScriptEv
         elif 2 <= index <= 4 and payload.get("type") == "fixture_callback" and set(payload) == {"type", "binding", "event"}:
             stage = stages[index - 2]
             event = payload.get("event")
-            if event != {"stage": stage, "dispatch_id": report.dispatch_id, "component": report.component,
-                         "action": report.action, "data_uri": report.data_uri, "package_name": PACKAGE,
-                         "category": report.categories[0], "pid": record.target.pid}:
+            if not _accept_callback(report, event, stage):
                 return False
             normalized = IntentObservationPayload(
                 task_id=record.runtime_task_id, session_id=record.session_id, package_name=PACKAGE,

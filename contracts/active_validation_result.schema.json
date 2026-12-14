@@ -116,6 +116,31 @@
           "title": "Action",
           "type": "string"
         },
+        "activity_started_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Activity Started Ms"
+        },
+        "apk_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Apk Sha256"
+        },
         "candidate_id": {
           "pattern": "^CAND_[a-f0-9]{24}$",
           "title": "Candidate Id",
@@ -163,6 +188,18 @@
           "default": null,
           "title": "Data Uri"
         },
+        "device_dispatch_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Device Dispatch Ms"
+        },
         "device_id": {
           "title": "Device Id",
           "type": "string"
@@ -206,6 +243,30 @@
           "maxItems": 3,
           "title": "Events",
           "type": "array"
+        },
+        "fixture_event_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fixture Event Id"
+        },
+        "handled_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Handled Ms"
         },
         "input_hash": {
           "pattern": "^[a-f0-9]{64}$",
@@ -276,6 +337,59 @@
           "minimum": 1,
           "title": "Process Id",
           "type": "integer"
+        },
+        "processing_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Processing Ms"
+        },
+        "receipt_hash": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Receipt Hash"
+        },
+        "received_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Received Ms"
+        },
+        "resolved_component": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resolved Component"
+        },
+        "resolver_required": {
+          "default": false,
+          "title": "Resolver Required",
+          "type": "boolean"
         },
         "target_id": {
           "pattern": "^[a-f0-9]{64}$",

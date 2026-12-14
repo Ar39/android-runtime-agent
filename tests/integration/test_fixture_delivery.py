@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 import json
 import re
+from uuid import uuid4
 from threading import Event
 
 import pytest
@@ -11,6 +12,7 @@ from android_runtime.active.engine import ActiveValidationEngine
 from android_runtime.intents.fixture import EXPLICIT, LINK, PACKAGE, URI
 from android_runtime.models import FridaScriptRuntimeStatus, ProcessInfo, utc_now
 from android_runtime.scripts.models import compute_script_hash
+from scripts.fixture_live import Blocked, live_evidence
 from tests.integration.test_active_validation_api import (
     authorize_validation, issue_operator_token, wait_validation,
 )
@@ -26,8 +28,10 @@ STAGES = ["RECEIVED", "PROCESSING", "HANDLED"]
 
 
 @pytest.fixture
-def fixture_case(request, client, runtime):
+def fixture_case(request, client, runtime, monkeypatch):
     service, _, adb, frida = runtime
+    monkeypatch.setattr("android_runtime.active.delivery.build_metadata", lambda: {"sha256": "b" * 64})
+    adb.fixture_apk_hash.return_value = "b" * 64
     component = getattr(request, "param", EXPLICIT)
     linked = component == LINK
     dump = INTENT_DUMP.replace("com.example.app", PACKAGE).replace("DeepActivity", component.split(".")[-1])
@@ -86,10 +90,18 @@ def fixture_case(request, client, runtime):
         if options.get("foreign"):
             binding[options["foreign"]] = "other"
         send("fixture_sent")
-        for stage in options["stages"]:
-            send("fixture_callback", event={"stage": stage, "dispatch_id": binding["dispatch_id"],
+        event_id = str(uuid4())
+        for index, stage in enumerate(options["stages"]):
+            event = {"stage": stage, "dispatch_id": binding["dispatch_id"],
                  "component": component, "package_name": PACKAGE, "action": binding["action"],
-                 "data_uri": binding["data_uri"], "category": binding["categories"][0], "pid": PID})
+                 "data_uri": binding["data_uri"], "category": binding["categories"][0], "pid": PID,
+                 "fixture_event_id": event_id, "process_name": PACKAGE, "extras_summary": "dispatch_id:String",
+                 "dispatch_time_ms": 1000, "activity_started_at": 1001, "event_time_ms": 1002 + index,
+                 "component_specified": not linked, "resolved_component": LINK if linked else None, "mime_type": None}
+            if stage == "HANDLED":
+                event["receipt_hash"] = "a" * 64
+                event.update(options.get("alter", {}))
+            send("fixture_callback", event=event)
         if options["complete"]:
             send("runtime_task_complete")
         options["emitted"].set()
@@ -140,6 +152,8 @@ def test_fixture_delivery(client, fixture_case, count):
     assert execution["security_outcome"] == "NOT_EVALUATED" and not execution["business_outcome_verified"]
     assert report["dispatch_status"] == "SENT"
     assert report["observation_status"] == (["INSUFFICIENT_EVIDENCE"] + STAGES)[count]
+    assert execution["evidence_chain_status"] == ("COMPLETE" if count == 3 else "INSUFFICIENT_EVIDENCE")
+    assert report["resolver_required"] == (report["component"] == LINK)
     assert report["candidate_id"] == body["candidate_id"] and report["plan_id"] == body["validation_plan_id"]
     assert len(report["events"]) == count and len(execution["observation_refs"]) == count + 2
     assert all(ref in execution["evidence_refs"] for ref in execution["observation_refs"])
@@ -152,6 +166,69 @@ def assert_no_delivery(client, validation, sent, status):
     state = client.get(f"{BASE}/{validation}").json()["execution"]
     assert not sent and not state["observation_refs"] and not state["intent"]["events"]
     assert not state["intent"]["dispatched_at"] and state["intent"]["dispatch_status"] == status
+
+
+def test_fixture_simulation_never_live(client, fixture_case, runtime):
+    body, sent, _, session = fixture_case
+    validation = prepare(client, body)
+    assert submit(client, validation).is_success
+    wait_validation(client, validation)
+    service = runtime[0]
+    response = service.active_validation.get_status(validation)
+    assert response.execution.intent.observation_status == "HANDLED" and len(sent) == 1
+    with pytest.raises(Blocked, match="Simulated adapters"):
+        live_evidence(service, service.sessions.get_session(session["session_id"]), response.validation, response, EXPLICIT)
+
+
+def test_fixture_ttl_limit(client, fixture_case):
+    body, sent, _, _ = fixture_case
+    validation = prepare(client, body, authorized=False)
+    response, token = issue_operator_token(client, validation, utc_now() + timedelta(seconds=610))
+    assert token is None
+    assert response.json()["error_code"] == "ACTIVE_AUTHORIZATION_TTL_EXCEEDED"
+    assert_no_delivery(client, validation, sent, "PREPARED")
+
+
+@pytest.mark.parametrize("case", ["archive", "source", "script_hash", "complete"])
+def test_incomplete_archive_never_handled(client, fixture_case, runtime, monkeypatch, case):
+    body, sent, _, _ = fixture_case
+    validation = prepare(client, body)
+    assert submit(client, validation).is_success
+    execution = wait_validation(client, validation)["execution"]
+    assert execution["intent"]["observation_status"] == "HANDLED"
+    service = runtime[0]
+    if case in {"archive", "source"}:
+        method = "read_source" if case == "source" else "read_execution_source"
+        monkeypatch.setattr(service.script_evidence, method, lambda _: "changed")
+    else:
+        evidence = service.tasks.get_script_evidence(execution["execution_id"])
+        if case == "script_hash":
+            evidence.script_hash = "0" * 64
+        else:
+            evidence.frida_messages[-1].timestamp = utc_now() + timedelta(minutes=1)
+        monkeypatch.setattr(service.tasks, "get_script_evidence", lambda _: evidence)
+    result = service.active_validation.get_status(validation).execution
+    assert len(sent) == 1 and result.execution_status == "FAILED" and result.failure_reason
+    assert result.evidence_chain_status == "INSUFFICIENT_EVIDENCE"
+    assert result.intent.observation_status != "HANDLED" and not result.intent.receipt_hash
+
+
+@pytest.mark.parametrize("fixture_case", [LINK], indirect=True)
+@pytest.mark.parametrize("alter", [
+    {"fixture_event_id": "ce68bd78-4613-41c2-a3e3-63033cb98d3d"}, {"fixture_event_id": None},
+    {"event_time_ms": 1002}, {"event_time_ms": 8000}, {"dispatch_time_ms": 999},
+    {"receipt_hash": None}, {"resolved_component": EXPLICIT}, {"component_specified": True},
+    {"process_name": "other"}, {"stage": "FAILED"}, {"extras_summary": "unexpected"},
+])
+def test_invalid_fixture_completion(client, fixture_case, alter):
+    body, sent, options, _ = fixture_case
+    options["alter"] = alter
+    validation = prepare(client, body)
+    assert submit(client, validation).is_success
+    result = wait_validation(client, validation)["execution"]
+    assert len(sent) == 1 and result["execution_status"] == "FAILED" and result["failure_reason"]
+    assert result["intent"]["observation_status"] == "PROCESSING" and not result["intent"]["receipt_hash"]
+    assert result["evidence_chain_status"] == "INSUFFICIENT_EVIDENCE"
 
 
 @pytest.mark.parametrize("change", [
@@ -252,14 +329,16 @@ def test_submit_binding(client, fixture_case, runtime, case):
     assert_no_delivery(client, validation, sent, expected)
 
 
-@pytest.mark.parametrize("case", ["package", "process", "device", "expiry", "grant"])
+@pytest.mark.parametrize("case", ["package", "process", "device", "expiry", "grant", "apk"])
 def test_final_guard(client, fixture_case, runtime, case):
     body, sent, options, session = fixture_case
     service, _, adb, _ = runtime
     validation = prepare(client, body)
 
     def change():
-        if case == "process":
+        if case == "apk":
+            adb.fixture_apk_hash.return_value = "c" * 64
+        elif case == "process":
             adb.get_process_start_time_ticks.return_value += 1
         elif case == "package":
             service.sessions._sessions[session["session_id"]].package_name = "other.app"

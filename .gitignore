@@ -25,3 +25,5 @@ artifacts/
 # Build outputs
 build/
 dist/
+.gradle/
+tests/fixtures/intent/local.properties

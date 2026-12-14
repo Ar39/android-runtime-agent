@@ -39,6 +39,8 @@ Active Validation additionally requires a one-time, context-bound Operator Appro
 
 **Phase 3D-2 (fixture QA only):** `INTENT_DELIVERY_PROBE` runs one self-test of a private Activity in `org.example.runtimefixture`. The Runtime derives the route from a matched Candidate and a READY fixture Plan. No caller URI, component, MIME type, extras, custom script or external app is supported. The existing status tool returns `execution.intent` alongside Task and Script evidence. `SENT` alone never proves receipt; even `HANDLED` is not a security finding. See the [implementation and verification report](docs/phase3d2_fixture_delivery.md).
 
+**Phase 3D-3 (private fixture only):** [Build and device QA](docs/phase3d3_real_android_fixture_live_validation.md) uses a verified local APK and separate TTY approvals. The explicit test must pass before the package-scoped resolver test. Current device acceptance is **BLOCKED**, not a live pass.
+
 ## Implemented boundaries
 
 - Explicit `device_serial`, `package_name`, and PID binding; no implicit current device or app.

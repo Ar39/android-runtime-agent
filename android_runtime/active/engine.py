@@ -15,6 +15,7 @@ from pydantic import SecretStr
 
 from ..errors import RuntimeEngineError
 from ..intents.candidate_models import IntentValidationPlanStatus
+from ..intents.fixture import PACKAGE
 from ..intents.orchestration import IntentTaskOrchestrator
 from ..models import RuntimeSession, utc_now
 from ..scripts.models import (
@@ -199,6 +200,12 @@ class ActiveValidationEngine:
                 context={"script_bytes": size, "max_script_size": record.execution_policy.max_script_size},
             )
 
+    def _fixture_binding(self, target, candidate, plan, dispatch_id):
+        if target.package_name != PACKAGE or target.process_name != PACKAGE:
+            raise _error("ACTIVE_INTENT_BLOCKED", "Only the private fixture is supported", status=403)
+        installed = self.tasks.devices.adb.fixture_apk_hash(target.device_serial)
+        return delivery.binding(target, candidate, plan, dispatch_id, installed)
+
     def _candidate_binding(self, record: ActiveValidation) -> None:
         context, candidate, plan = self.intents.load_candidate_plan(
             record.analysis_task_id,
@@ -219,7 +226,7 @@ class ActiveValidationEngine:
                 "Candidate or Validation Plan is not READY and bound to the Active Validation Target",
             )
         if record.validation_type == ActiveValidationType.INTENT_DELIVERY_PROBE:
-            if not record.intent or delivery.binding(record.target, candidate, plan, record.intent.dispatch_id) != record.intent:
+            if not record.intent or self._fixture_binding(record.target, candidate, plan, record.intent.dispatch_id) != record.intent:
                 raise _error("ACTIVE_INTENT_BINDING_MISMATCH", "The fixture candidate or route changed", status=403)
             if (record.target_process != record.target.process_name or record.device_id != record.target.device_serial
                     or record.runtime_task_id != _runtime_task_id(record.validation_id)):
@@ -380,7 +387,7 @@ class ActiveValidationEngine:
         task_id = _runtime_task_id(validation_id)
         intent = None
         if request.validation_type == ActiveValidationType.INTENT_DELIVERY_PROBE:
-            intent = delivery.binding(target, candidate, plan, f"DSP_{uuid.uuid4().hex}")
+            intent = self._fixture_binding(target, candidate, plan, f"DSP_{uuid.uuid4().hex}")
         if intent:
             source = delivery.source(intent, validation_id, task_id, context.definition.session_id)
         else:
@@ -786,6 +793,17 @@ class ActiveValidationEngine:
                 intent.dispatch_status = "BLOCKED" if blocked or result.errors else "FAILED"
             else:
                 intent.dispatch_status = "SUBMITTED"
+            if evidence_valid and script_identity_valid:
+                try:
+                    archived = self.tasks.evidence.read_source(execution_id)
+                    composed = self.tasks.evidence.read_execution_source(execution_id)
+                    evidence_valid = (archived == record.script_artifact.source
+                                      and compute_script_hash(composed) == evidence.execution_source_hash
+                                      and composed.endswith(archived))
+                except (RuntimeEngineError, UnicodeError):
+                    evidence_valid = False
+                if not evidence_valid:
+                    limitations.append("Fixture artifact archive missing or inconsistent")
             if (evidence_valid and script_identity_valid and script_ref in result.evidence_refs
                     and evidence.script_hash == compute_script_hash(delivery.source(
                         record.intent, record.validation_id, record.runtime_task_id, record.session_id))):
@@ -835,9 +853,19 @@ class ActiveValidationEngine:
         if task_status == TaskStatus.SUCCEEDED and script_status != ScriptExecutionStatus.SCRIPT_COMPLETED:
             evidence_valid = False
             limitations.append("The governed Script did not complete")
+        if intent and intent.observation_status == "HANDLED" and (
+            not matching_observations or not evidence_valid or task_status != TaskStatus.SUCCEEDED
+        ):
+            intent.observation_status = "INSUFFICIENT_EVIDENCE"
+            intent.handled_ms = None
+            intent.receipt_hash = None
+            intent.events = intent.events[:2]
+            intent.observed_at = intent.events[-1].timestamp if intent.events else None
         if task_status == TaskStatus.SUCCEEDED:
             status = ActiveValidationStatus.COMPLETED if evidence_valid else ActiveValidationStatus.FAILED
             evidence_status = EvidenceChainStatus.COMPLETE if evidence_valid else EvidenceChainStatus.INSUFFICIENT_EVIDENCE
+            if intent and intent.observation_status != "HANDLED":
+                evidence_status = EvidenceChainStatus.INSUFFICIENT_EVIDENCE
             failure_reason = None if evidence_valid else "Active Validation Evidence chain is incomplete"
         elif task_status == TaskStatus.CANCELLED:
             status = ActiveValidationStatus.CANCELLED
