@@ -39,6 +39,7 @@ from android_runtime.scripts.models import FridaScriptContract
 from android_runtime.tasks.models import RuntimeTask
 from android_runtime.tasks.registry import get_task_registry
 from android_runtime.webview.models import WebViewFinding, WebViewTestInput, WebViewTestReport
+from android_runtime.webview_assessment.models import WebViewPostureAssessment
 
 
 def _runtime_task_schema() -> dict:
@@ -129,6 +130,7 @@ def main() -> None:
         "webview_test_input.schema.json": WebViewTestInput.model_json_schema(),
         "webview_finding.schema.json": WebViewFinding.model_json_schema(),
         "webview_test_report.schema.json": WebViewTestReport.model_json_schema(),
+        "webview_security_posture_assessment.schema.json": WebViewPostureAssessment.model_json_schema(),
         "active_validation.schema.json": ActiveValidation.model_json_schema(),
         "active_validation_prepare.schema.json": ActiveValidationPrepareRequest.model_json_schema(),
         "active_validation_approval_request.schema.json": ActiveApprovalRequest.model_json_schema(),

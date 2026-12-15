@@ -1,0 +1,289 @@
+"""Independent verification of raw posture messages; no script-generated verdicts."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+import hashlib
+import json
+from pathlib import Path
+
+from ..scripts.models import compute_script_hash
+from .assessment import classify_url
+from .models import PostureObservation
+
+SETTING_METHODS = {
+    "javaScriptEnabled": ("getJavaScriptEnabled", bool),
+    "allowFileAccess": ("getAllowFileAccess", bool),
+    "allowContentAccess": ("getAllowContentAccess", bool),
+    "allowFileAccessFromFileURLs": ("getAllowFileAccessFromFileURLs", bool),
+    "allowUniversalAccessFromFileURLs": ("getAllowUniversalAccessFromFileURLs", bool),
+    "mixedContentMode": ("getMixedContentMode", int),
+    "safeBrowsingEnabled": ("getSafeBrowsingEnabled", bool),
+    "domStorageEnabled": ("getDomStorageEnabled", bool),
+}
+INTERFACE_METHODS = {
+    "WebView.addJavascriptInterface": ("addJavascriptInterface", "REGISTERED"),
+    "WebView.removeJavascriptInterface": ("removeJavascriptInterface", "REMOVED"),
+}
+NAVIGATION_METHODS = {
+    "WebView.loadUrl": "loadUrl", "WebView.loadData": "loadData",
+    "WebView.loadDataWithBaseURL": "loadDataWithBaseURL",
+}
+
+
+def _time(value):
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        raise ValueError("timezone required")
+    return parsed
+
+
+def _file(path):
+    path = Path(path)
+    data = path.read_bytes()
+    try:
+        display_path = str(path.relative_to(Path.cwd()))
+    except ValueError:
+        display_path = str(path)
+    return {"path": display_path, "sha256": hashlib.sha256(data).hexdigest(), "size_bytes": len(data)}
+
+
+def _observation(kind, prop, value, status, method, payload, message, ref, scope="TARGET_ACTIVITY", **extra):
+    return PostureObservation(
+        observation_type=kind, property=prop, observed_value=value, collection_status=status,
+        source_method=method, webview_instance_id=payload.get("webview_instance_id"),
+        activity_instance_id=payload.get("activity_instance_id"), dispatch_id=payload["dispatch_id"],
+        timestamp=_time(message["timestamp"]), event_monotonic_ms=payload.get("event_monotonic_ms"),
+        evidence_ref=ref, scope=scope, **extra,
+    )
+
+
+def verify_posture_execution(validation_path, task_path, evidence_path, source_path, execution_path):
+    validation_doc = json.loads(Path(validation_path).read_text())
+    validation = validation_doc["validation"]
+    task_document = json.loads(Path(task_path).read_text())
+    evidence = json.loads(Path(evidence_path).read_text())
+    registered_source = Path(source_path).read_text()
+    execution_source = Path(execution_path).read_text()
+    artifact = validation["script_artifact"]
+    intent = validation["intent"]
+    target = validation["target"]
+    dispatch_id = intent["dispatch_id"]
+    execution_id = evidence.get("execution_id")
+    expected_binding = {
+        "validation_id": validation["validation_id"], "task_id": task_document["task"]["task_id"],
+        "session_id": validation["session_id"], **intent,
+    }
+    checks = {
+        "execution_identity_valid": evidence.get("execution_id") == task_document["result"].get("script_execution_id"),
+        "script_identity_valid": evidence.get("script_id") == artifact.get("script_id"),
+        "artifact_hash_valid": compute_script_hash(registered_source) == artifact["script_hash"] == evidence.get("script_hash"),
+        "archived_source_valid": registered_source == artifact["source"],
+        "execution_source_hash_valid": hashlib.sha256(execution_source.encode()).hexdigest() == evidence.get("execution_source_hash"),
+        "execution_source_binding_valid": execution_source.endswith(registered_source),
+        "task_validation_binding_valid": task_document["task"]["metadata"].get("active_validation_id") == validation["validation_id"],
+        "session_target_binding_valid": evidence.get("session_id") == validation["session_id"]
+            and evidence.get("device_serial") == target["device_serial"]
+            and evidence.get("package_name") == target["package_name"]
+            and evidence.get("process_identity") == target["process_identity"],
+        "apk_identity_valid": intent.get("apk_sha256") and len(intent["apk_sha256"]) == 64,
+    }
+    messages = evidence.get("frida_messages") or []
+    observations = task_document["result"].get("observations") or []
+    refs_seen = set()
+    refs_valid = len(observations) == len(messages)
+    parsed = []
+    last_wall = None
+    for index, message in enumerate(messages, 1):
+        ref = f"script://{execution_id}/message/{index}"
+        payload = message.get("payload") if isinstance(message.get("payload"), dict) else {}
+        try:
+            wall = _time(message.get("timestamp", ""))
+        except (ValueError, TypeError, AttributeError):
+            wall = None
+        valid = (
+            message.get("sequence") == index and message.get("evidence_ref") == ref
+            and ref not in refs_seen and message.get("message_type") == "send"
+            and payload.get("binding") == expected_binding and wall is not None
+            and (last_wall is None or wall is None or wall >= last_wall)
+        )
+        if index <= len(observations):
+            observation = observations[index - 1]
+            valid = valid and observation.get("evidence_ref") == ref and observation.get("data", {}).get("payload") == payload
+        else:
+            valid = False
+        refs_valid = refs_valid and valid
+        refs_seen.add(message.get("evidence_ref"))
+        parsed.append((index, message, payload, wall, ref))
+        if wall is not None:
+            last_wall = wall
+    checks["message_evidence_refs_valid"] = refs_valid
+    installed = set()
+    if parsed and parsed[0][2].get("type") == "hooks_installed":
+        installed = set(parsed[0][2].get("installed") or [])
+    checks["raw_hook_evidence_valid"] = bool(
+        parsed and parsed[0][2].get("type") == "hooks_installed"
+        and {"Activity.onCreate", "Activity.onNewIntent", "WebView.$init", "WebView.loadUrl"} <= installed
+    )
+    receipts = {}
+    webview_seen = {}
+    instances = {}
+    instance_errors = []
+    debugging = None
+    debugging_seen = False
+    dispatch_mono = None
+    raw_valid = True
+
+    def target_receipt(payload, index, wall):
+        mono = payload.get("event_monotonic_ms")
+        receipt = receipts.get((dispatch_id, payload.get("activity_instance_id")))
+        return bool(
+            payload.get("dispatch_id") == dispatch_id and dispatch_mono is not None
+            and type(mono) is int and mono >= dispatch_mono and receipt is not None
+            and receipt["index"] < index and mono > receipt["mono"] and wall is not None
+            and receipt["wall"] is not None and wall >= receipt["wall"]
+        )
+
+    def instance_for(wid, aid):
+        if not isinstance(wid, str) or not wid or not isinstance(aid, str) or not aid:
+            instance_errors.append("WebView/Activity instance identity is required")
+            return None
+        if wid not in instances:
+            instances[wid] = {"webview_instance_id": wid, "activity_instance_id": aid,
+                              "properties": [], "interfaces": [], "navigations": []}
+        elif instances[wid]["activity_instance_id"] != aid:
+            instance_errors.append("WebView instance was reused across different Activity instances")
+            return None
+        return instances[wid]
+
+    for index, message, payload, wall, ref in parsed:
+        kind = payload.get("type")
+        if kind == "dispatch_started":
+            mono = payload.get("dispatch_monotonic_ms")
+            if payload.get("dispatch_id") == dispatch_id and type(mono) is int and mono >= 0:
+                dispatch_mono = mono
+        elif kind == "activity_received":
+            aid = payload.get("activity_instance_id")
+            mono = payload.get("event_monotonic_ms")
+            if (payload.get("dispatch_id") == dispatch_id and isinstance(aid, str) and aid
+                    and payload.get("component") == intent["component"] and type(mono) is int):
+                receipts.setdefault((dispatch_id, aid), {"index": index, "wall": wall, "mono": mono})
+        elif kind == "webview_invocation":
+            wid = payload.get("webview_instance_id") or payload.get("webview_instance")
+            aid = payload.get("activity_instance_id")
+            if not target_receipt(payload, index, wall):
+                if payload.get("method") in NAVIGATION_METHODS.values():
+                    instance_errors.append(f"Navigation at message {index} lacks target Activity temporal attribution")
+                continue
+            if webview_seen.setdefault(wid, aid) != aid:
+                instance_errors.append(f"WebView {wid} changed Activity instance at message {index}")
+                continue
+            method = payload.get("method")
+            hook = payload.get("hook")
+            if hook not in NAVIGATION_METHODS or NAVIGATION_METHODS[hook] != method:
+                continue
+            if hook not in installed:
+                instance_errors.append(f"Navigation Hook {hook} was not installed")
+                continue
+            url = payload.get("observed_url")
+            if url is not None and not isinstance(url, str):
+                instance_errors.append(f"Invalid navigation URL at message {index}")
+                continue
+            item = _observation("NAVIGATION", "navigationUrl", url, "OBSERVED", method, payload, message, ref,
+                                **classify_url(url))
+            target_instance = instance_for(wid, aid)
+            if target_instance is not None:
+                target_instance["navigations"].append(item)
+        elif kind == "webview_settings_observation":
+            wid, aid = payload.get("webview_instance_id"), payload.get("activity_instance_id")
+            properties = payload.get("properties")
+            if (not target_receipt(payload, index, wall) or webview_seen.get(wid) != aid
+                    or payload.get("attribution_hint") != "UNSPECIFIED" or not isinstance(properties, list)):
+                instance_errors.append(f"Settings message {index} lacks exact WebView/Activity attribution")
+                continue
+            by_name = {}
+            for prop in properties:
+                name = prop.get("property")
+                if name in by_name or name not in SETTING_METHODS:
+                    instance_errors.append(f"Duplicate or unknown Setting at message {index}")
+                    continue
+                by_name[name] = prop
+            if set(by_name) != set(SETTING_METHODS):
+                instance_errors.append(f"Settings message {index} does not contain all eight required Getters")
+            canonical = []
+            for name, (getter, value_type) in SETTING_METHODS.items():
+                prop = by_name.get(name)
+                if prop is None:
+                    continue
+                status = prop.get("collection_status")
+                value = prop.get("observed_value")
+                valid_status = status in {"OBSERVED", "UNSUPPORTED", "UNAVAILABLE", "ERROR"}
+                valid_value = (type(value) is value_type) if status == "OBSERVED" else value is None
+                if prop.get("source_method") != getter or not valid_status or not valid_value:
+                    instance_errors.append(f"Invalid raw Getter value/status for {name} at message {index}")
+                    continue
+                canonical.append(_observation("SETTING", name, value, status, getter, payload, message, ref,
+                                              error=prop.get("error")))
+            target_instance = instance_for(wid, aid)
+            if target_instance is not None:
+                target_instance["properties"].extend(canonical)
+        elif kind == "webview_debugging_observation":
+            prop = payload.get("property") or {}
+            status = prop.get("collection_status")
+            value = prop.get("observed_value")
+            valid = (
+                not debugging_seen and payload.get("scope") == "PROCESS_GLOBAL"
+                and payload.get("dispatch_id") == dispatch_id and prop.get("property") == "webContentsDebuggingEnabled"
+                and prop.get("source_method") == "WebView.isWebContentsDebuggingEnabled"
+                and status in {"OBSERVED", "UNSUPPORTED", "UNAVAILABLE", "ERROR"}
+                and ((type(value) is bool) if status == "OBSERVED" else value is None)
+            )
+            if not valid:
+                instance_errors.append(f"Invalid process-global Debugging Evidence at message {index}")
+                continue
+            debugging_seen = True
+            debugging = _observation("DEBUGGING", "webContentsDebuggingEnabled", value, status,
+                                     "WebView.isWebContentsDebuggingEnabled", payload, message, ref, scope="PROCESS_GLOBAL",
+                                     error=prop.get("error"))
+        elif kind == "javascript_interface_observation":
+            wid, aid = payload.get("webview_instance_id"), payload.get("activity_instance_id")
+            hook = payload.get("hook")
+            expected = INTERFACE_METHODS.get(hook)
+            event = payload.get("event")
+            interface_class = payload.get("interface_class")
+            name = payload.get("interface_name")
+            if (expected is None or expected != (payload.get("method"), event) or hook not in installed
+                    or not target_receipt(payload, index, wall) or webview_seen.get(wid) != aid
+                    or not isinstance(name, str) or not name
+                    or event == "REGISTERED" and not isinstance(interface_class, str)
+                    or event == "REMOVED" and interface_class is not None):
+                instance_errors.append(f"Invalid JavaScript Interface registration Evidence at message {index}")
+                continue
+            item = _observation("INTERFACE", "javascriptInterface", name, "OBSERVED", payload["method"], payload, message, ref,
+                                interface_event=event, interface_class=interface_class, interface_name=name)
+            target_instance = instance_for(wid, aid)
+            if target_instance is not None:
+                target_instance["interfaces"].append(item)
+    raw_valid = not instance_errors
+    checks["raw_posture_message_valid"] = raw_valid
+    identity = {
+        "task_id": task_document["task"]["task_id"], "validation_id": validation["validation_id"],
+        "device_id": target["device_serial"], "package_name": target["package_name"],
+        "apk_sha256": intent["apk_sha256"], "session_id": validation["session_id"],
+        "candidate_id": validation["candidate_id"], "plan_id": validation["validation_plan_id"],
+        "dispatch_id": dispatch_id, "script_artifact_id": artifact["artifact_id"],
+        "script_hash": artifact["script_hash"],
+    }
+    all_observations = [item for value in instances.values() for key in ("properties", "interfaces", "navigations") for item in value[key]]
+    if debugging is not None:
+        all_observations.append(debugging)
+    return {
+        "identity": identity, "instances": list(instances.values()), "debugging": debugging,
+        "checks": checks, "chain_complete": all(checks.values()), "limitations": instance_errors,
+        "evidence_refs": [item.evidence_ref for item in all_observations],
+        "validated_at": datetime.now(timezone.utc),
+        "files": {name: _file(path) for name, path in {
+            "validation": validation_path, "task_result": task_path, "script_evidence": evidence_path,
+            "registered_source": source_path, "execution_source": execution_path,
+        }.items()},
+    }

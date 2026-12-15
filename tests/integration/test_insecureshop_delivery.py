@@ -115,7 +115,10 @@ def installed_case(request, client, runtime, monkeypatch):
             if options.get("foreign_binding") and kind == "activity_received":
                 payload["binding"] = {**binding, "session_id": "SES_" + "0" * 32}
             state["handler"]({"type": "send", "payload": payload})
-        emit("hooks_installed", installed=["Activity.onCreate", "Activity.onNewIntent", "WebView.loadUrl"], unavailable=[])
+        installed_hooks = ["Activity.onCreate", "Activity.onNewIntent", "WebView.loadUrl"]
+        if options.get("posture"):
+            installed_hooks += ["WebView.$init", "WebView.addJavascriptInterface", "WebView.removeJavascriptInterface"]
+        emit("hooks_installed", installed=installed_hooks, unavailable=[])
         if binding["intent_type"] == "DEEP_LINK":
             resolver = options.get("resolver", "RESOLVER_MATCHED")
             if resolver == "AMBIGUOUS":
@@ -170,7 +173,36 @@ def installed_case(request, client, runtime, monkeypatch):
                          activity_instance_id=instance, activity_lifecycle_state="RESUMED",
                          event_monotonic_ms=1001 + receive_index, action=binding["action"], data_uri=binding["data_uri"],
                          hook="Activity.onCreate", pid=PID)
-            if options["webview"] and not options.get("webview_before_receive"):
+            if options.get("posture") and options["webview"] and not options.get("webview_before_receive"):
+                webview_event()
+                property_values = {
+                    "javaScriptEnabled": True, "allowFileAccess": True, "allowContentAccess": True,
+                    "allowFileAccessFromFileURLs": True, "allowUniversalAccessFromFileURLs": True,
+                    "mixedContentMode": 2, "safeBrowsingEnabled": False, "domStorageEnabled": True,
+                }
+                methods = {
+                    "javaScriptEnabled": "getJavaScriptEnabled", "allowFileAccess": "getAllowFileAccess",
+                    "allowContentAccess": "getAllowContentAccess",
+                    "allowFileAccessFromFileURLs": "getAllowFileAccessFromFileURLs",
+                    "allowUniversalAccessFromFileURLs": "getAllowUniversalAccessFromFileURLs",
+                    "mixedContentMode": "getMixedContentMode", "safeBrowsingEnabled": "getSafeBrowsingEnabled",
+                    "domStorageEnabled": "getDomStorageEnabled",
+                }
+                common = dict(dispatch_id=binding["dispatch_id"], webview_instance_id="wv-1",
+                              activity_class=component, activity_instance_id="activity-1",
+                              activity_lifecycle_state="RESUMED")
+                emit("webview_settings_observation", **common, attribution_hint="UNSPECIFIED", event_monotonic_ms=1101,
+                     properties=[{"property": name, "observed_value": value, "collection_status": "OBSERVED",
+                                  "source_method": methods[name], "error": None} for name, value in property_values.items()])
+                emit("webview_debugging_observation", dispatch_id=binding["dispatch_id"], scope="PROCESS_GLOBAL",
+                     webview_instance_id=None, activity_instance_id=None, event_monotonic_ms=1102,
+                     property={"property": "webContentsDebuggingEnabled", "observed_value": True,
+                               "collection_status": "OBSERVED", "source_method": "WebView.isWebContentsDebuggingEnabled", "error": None})
+                emit("javascript_interface_observation", **common, event="REGISTERED", interface_class="com.example.Bridge",
+                     interface_name="bridge", hook="WebView.addJavascriptInterface", method="addJavascriptInterface", event_monotonic_ms=1103)
+                emit("javascript_interface_observation", **common, event="REMOVED", interface_class=None,
+                     interface_name="oldBridge", hook="WebView.removeJavascriptInterface", method="removeJavascriptInterface", event_monotonic_ms=1104)
+            if options["webview"] and not options.get("webview_before_receive") and not options.get("posture"):
                 if options.get("activity_instances"):
                     for event_index, instance in enumerate(options["activity_instances"], 1):
                         webview_event(index=event_index, activity_override=instance, monotonic_override=1100 + event_index)

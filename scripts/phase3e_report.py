@@ -1,0 +1,125 @@
+"""Offline Phase 3E assessment and manifest generation from governed raw Evidence."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+from android_runtime.models import utc_now
+from android_runtime.webview_assessment import assess_execution, verify_posture_execution
+
+
+def _paths(raw_path, state_dir):
+    raw = json.loads(Path(raw_path).read_text())
+    test = raw["tests"][0]
+    tasks = state_dir / "tasks"
+    execution_id, task_id, validation_id = test["execution_id"], test["task_id"], test["validation_id"]
+    return raw, (
+        tasks / "active-validations" / f"{validation_id}.json", tasks / f"{task_id}.json",
+        tasks / f"{execution_id}.evidence.json", tasks / f"{execution_id}.js", tasks / f"{execution_id}.execution.js",
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--explicit", type=Path, required=True)
+    parser.add_argument("--implicit", type=Path, required=True)
+    parser.add_argument("--state-dir", type=Path, required=True)
+    args = parser.parse_args()
+    root = Path.cwd()
+    raw_reports = []
+    assessments = []
+    verified_executions = []
+    for name, raw_path in (("EXPLICIT", args.explicit), ("IMPLICIT", args.implicit)):
+        raw, paths = _paths(raw_path, args.state_dir)
+        verified = verify_posture_execution(*paths)
+        live = raw["source"] == "DEVICE_LIVE" and raw["overall_status"] == "DEVICE_LIVE"
+        assessment = assess_execution(verified, source="DEVICE_LIVE" if live else "SIMULATED")
+        raw_reports.append({"kind": name, "raw": raw})
+        assessments.append(assessment)
+        verified_executions.append({"kind": name, "verified": verified, "assessment_id": assessment.assessment_id})
+    all_observations = [item for assessment in assessments for item in assessment.observations]
+    all_findings = [item for assessment in assessments for item in assessment.findings]
+    instances = [item for assessment in assessments for item in assessment.instances]
+    device_live = all(item["raw"]["source"] == "DEVICE_LIVE" for item in raw_reports) and all(item["verified"]["chain_complete"] for item in verified_executions)
+    if assessments and all(item.assessment_status == "COMPLETE" for item in assessments):
+        assessment_status = "COMPLETE"
+    elif all(item.assessment_status == "BLOCKED" for item in assessments):
+        assessment_status = "BLOCKED"
+    else:
+        assessment_status = "PARTIAL"
+    target = raw_reports[0]["raw"]["target"]
+    result = {
+        "schema_version": 1, "capability": "WEBVIEW_SECURITY_POSTURE_ASSESSMENT",
+        "source": "DEVICE_LIVE" if device_live else "SIMULATED", "device_live_completed": device_live,
+        "assessment_status": assessment_status, "generated_at": utc_now().isoformat(),
+        "device": {"serial": target["device_serial"], "android_version": target["android_version"], "android_sdk": target["android_sdk"]},
+        "package_name": target["package_name"], "version_name": target["version_name"], "version_code": target["version_code"],
+        "apk_sha256": target["apk_sha256"], "webview_instance_count": len(instances),
+        "assessments": [item.model_dump(mode="json") for item in assessments],
+        "settings": [
+            {"webview_instance_id": item.webview_instance_id, "activity_instance_id": item.activity_instance_id,
+             "property": item.property, "observed_value": item.observed_value, "collection_status": item.collection_status,
+             "source_method": item.source_method, "error": item.error, "timestamp": item.timestamp.isoformat(), "evidence_ref": item.evidence_ref}
+            for item in all_observations if item.observation_type == "SETTING"
+        ],
+        "debugging": [
+            {"observed_value": item.observed_value, "collection_status": item.collection_status,
+             "scope": item.scope, "source_method": item.source_method, "error": item.error, "evidence_ref": item.evidence_ref}
+            for item in all_observations if item.observation_type == "DEBUGGING"
+        ],
+        "javascript_interfaces": [item.model_dump(mode="json") for item in all_observations if item.observation_type == "INTERFACE"],
+        "navigation_context": [item.model_dump(mode="json") for item in all_observations if item.observation_type == "NAVIGATION"],
+        "findings": [item.model_dump(mode="json") for item in all_findings],
+        "limitations": list(dict.fromkeys(item for assessment in assessments for item in assessment.limitations)),
+        "evidence_refs": list(dict.fromkeys(item.evidence_ref for item in all_observations)),
+        "raw_reports": [str(args.explicit), str(args.implicit)],
+        "security_outcome": "NOT_EVALUATED", "business_outcome_verified": False, "vulnerability_verified": False,
+    }
+    manifest = {
+        "schema_version": 1, "source": "DEVICE_LIVE" if device_live else "SIMULATED",
+        "status": "COMPLETE" if all(item["verified"]["chain_complete"] for item in verified_executions) else "INSUFFICIENT_EVIDENCE",
+        "assessment_status": assessment_status, "generated_at": utc_now().isoformat(),
+        "chain_semantics": "Task -> TaskResult -> Validation -> Device -> Package -> APK Hash -> Session -> Candidate -> Plan -> Dispatch -> Script Artifact -> Runtime Evidence -> Assessment",
+        "executions": [
+            {"kind": item["kind"], "assessment_id": item["assessment_id"], **item["verified"]}
+            for item in verified_executions
+        ],
+        "security_outcome": "NOT_EVALUATED", "business_outcome_verified": False,
+    }
+    (root / "artifacts/phase3e_webview_posture_result.json").write_text(json.dumps(result, indent=2, default=str) + "\n")
+    (root / "artifacts/phase3e_evidence_manifest.json").write_text(json.dumps(manifest, indent=2, default=str) + "\n")
+    lines = [
+        "# Phase 3E WebView Security Posture Assessment", "",
+        f"- Source: **{result['source']}**", f"- Assessment: **{assessment_status}**",
+        f"- Device: {target['device_serial']} / Android {target['android_version']} (API {target['android_sdk']})",
+        f"- Package: {target['package_name']} {target['version_name']} ({target['version_code']})",
+        f"- APK SHA-256: `{target['apk_sha256']}`", f"- WebView instances: **{len(instances)}**", "",
+        "## Actual WebSettings", "", "| WebView | Activity | Property | Value | Status | Evidence |", "|---|---|---|---|---|---|",
+    ]
+    for item in result["settings"]:
+        lines.append(f"| {item['webview_instance_id']} | {item['activity_instance_id']} | {item['property']} | `{item['observed_value']}` | {item['collection_status']} | `{item['evidence_ref']}` |")
+    lines += ["", "## Debugging", ""]
+    for item in result["debugging"]:
+        lines.append(f"- `{item['observed_value']}` / {item['collection_status']} / {item['scope']} — `{item['evidence_ref']}`")
+    lines += ["", "## JavaScript Interface Inventory", ""]
+    if not result["javascript_interfaces"]:
+        lines.append("No registration or removal event was observed; this is not proof that no interface exists outside the observation window.")
+    for item in result["javascript_interfaces"]:
+        lines.append(f"- {item['interface_event']}: {item['interface_class']} / {item['interface_name']} — `{item['evidence_ref']}`")
+    lines += ["", "## Navigation Context", ""]
+    if not result["navigation_context"]:
+        lines.append("No loadUrl/loadData navigation argument was observed.")
+    for item in result["navigation_context"]:
+        lines.append(f"- URL `{item['observed_value']}`; scheme={item['url_scheme']}; host={item['url_host']}; parse={item['url_parse_status']} — `{item['evidence_ref']}`")
+    lines += ["", "## Findings", ""]
+    for item in all_findings:
+        lines.append(f"- **{item.severity} {item.rule_id}** — {item.description} Evidence: `{item.evidence_refs}`. {item.limitations[0]}")
+    lines += ["", "## Limitations", ""] + [f"- {item}" for item in result["limitations"]]
+    lines += ["", "No configuration finding is a verified vulnerability. No page-load success, JavaScript execution, Bridge invocation or business impact was inferred.", ""]
+    (root / "artifacts/phase3e_assessment_report.md").write_text("\n".join(lines))
+
+
+if __name__ == "__main__":
+    main()

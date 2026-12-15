@@ -92,6 +92,8 @@ def source(intent: IntentBinding, validation_id: str, task_id: str, session_id: 
   const unavailable = [];
   const targetActivities = {};
   const webViewOwners = {};
+  const postureCollected = {};
+  let debuggingCollected = false;
   let dispatchMonotonicMs = null;
   let sent = false;
   let finished = false;
@@ -199,6 +201,89 @@ def source(intent: IntentBinding, validation_id: str, task_id: str, session_id: 
       activity_lifecycle_state: tracked ? tracked.lifecycle : 'UNKNOWN'
     };
   }
+  const settingSpecs = [
+    {name:'javaScriptEnabled', method:'getJavaScriptEnabled', type:'boolean', min:1},
+    {name:'allowFileAccess', method:'getAllowFileAccess', type:'boolean', min:1},
+    {name:'allowContentAccess', method:'getAllowContentAccess', type:'boolean', min:1},
+    {name:'allowFileAccessFromFileURLs', method:'getAllowFileAccessFromFileURLs', type:'boolean', min:16},
+    {name:'allowUniversalAccessFromFileURLs', method:'getAllowUniversalAccessFromFileURLs', type:'boolean', min:16},
+    {name:'mixedContentMode', method:'getMixedContentMode', type:'integer', min:21},
+    {name:'safeBrowsingEnabled', method:'getSafeBrowsingEnabled', type:'boolean', min:26},
+    {name:'domStorageEnabled', method:'getDomStorageEnabled', type:'boolean', min:1}
+  ];
+  function readSetting(settings, spec, sdk) {
+    if (sdk < spec.min) return {property:spec.name, observed_value:null, collection_status:'UNSUPPORTED',
+      source_method:spec.method, error:'API level ' + sdk + ' is below ' + spec.min};
+    try {
+      if (settings === null || settings[spec.method] === undefined) {
+        return {property:spec.name, observed_value:null, collection_status:'UNSUPPORTED', source_method:spec.method, error:null};
+      }
+      const value = settings[spec.method]();
+      if (spec.type === 'boolean' && typeof value !== 'boolean'
+          || spec.type === 'integer' && typeof value !== 'number') {
+        return {property:spec.name, observed_value:null, collection_status:'ERROR', source_method:spec.method,
+          error:'Unexpected Getter return type'};
+      }
+      return {property:spec.name, observed_value:value, collection_status:'OBSERVED', source_method:spec.method, error:null};
+    } catch (error) {
+      return {property:spec.name, observed_value:null, collection_status:'ERROR', source_method:spec.method, error:String(error)};
+    }
+  }
+  function collectPosture(view, details, webviewId, ownerConflict) {
+    if (postureCollected[webviewId]) return;
+    postureCollected[webviewId] = true;
+    let settings = null;
+    let settingsError = null;
+    try { settings = view.getSettings(); } catch (error) { settingsError = String(error); }
+    const sdk = Number(Java.use('android.os.Build$VERSION').SDK_INT.value);
+    const properties = settingSpecs.map(function (spec) {
+      if (settingsError !== null) return {property:spec.name, observed_value:null, collection_status:'UNAVAILABLE',
+        source_method:spec.method, error:settingsError};
+      return readSetting(settings, spec, sdk);
+    });
+    const dispatchId = dispatchMonotonicMs === null ? null : binding.dispatch_id;
+    emit('webview_settings_observation', {
+      dispatch_id:dispatchId, webview_instance_id:webviewId,
+      activity_class:details.activity_class, activity_instance_id:details.activity_instance_id,
+      activity_lifecycle_state:details.activity_lifecycle_state,
+      attribution_hint:ownerConflict ? 'AMBIGUOUS_ATTRIBUTION' : 'UNSPECIFIED',
+      event_monotonic_ms:monotonicNow(), properties:properties
+    });
+    if (!debuggingCollected) {
+      debuggingCollected = true;
+      let debugging = {property:'webContentsDebuggingEnabled', observed_value:null,
+        collection_status:'UNSUPPORTED', source_method:'WebView.isWebContentsDebuggingEnabled', error:null};
+      try {
+        const WebView = Java.use('android.webkit.WebView');
+        if (sdk >= 19) {
+          const getter = WebView.isWebContentsDebuggingEnabled.overload();
+          const value = getter();
+          if (typeof value === 'boolean') {
+            debugging = {property:'webContentsDebuggingEnabled', observed_value:value,
+              collection_status:'OBSERVED', source_method:'WebView.isWebContentsDebuggingEnabled', error:null};
+          } else {
+            debugging.collection_status = 'ERROR';
+            debugging.error = 'Unexpected Getter return type';
+          }
+        }
+      } catch (error) { debugging.collection_status = 'ERROR'; debugging.error = String(error); }
+      emit('webview_debugging_observation', {
+        dispatch_id:dispatchId, scope:'PROCESS_GLOBAL', webview_instance_id:null, activity_instance_id:null,
+        event_monotonic_ms:monotonicNow(), property:debugging
+      });
+    }
+  }
+  function interfaceEvent(view, eventName, interfaceClass, interfaceName, hook, method) {
+    const details = activityDetails(view);
+    emit('javascript_interface_observation', {
+      dispatch_id:dispatchMonotonicMs === null ? null : binding.dispatch_id,
+      webview_instance_id:identity(view), activity_class:details.activity_class,
+      activity_instance_id:details.activity_instance_id,
+      activity_lifecycle_state:details.activity_lifecycle_state,
+      event:eventName, interface_class:interfaceClass, interface_name:interfaceName,
+      hook:hook, method:method, event_monotonic_ms:monotonicNow()
+    });
+  }
   function webviewEvent(view, hook, method, url) {
     if (view === null) return;
     const details = activityDetails(view);
@@ -224,6 +309,9 @@ def source(intent: IntentBinding, validation_id: str, task_id: str, session_id: 
       method: method,
       observed_url: url === undefined || url === null ? null : String(url)
     });
+    try { collectPosture(view, details, webviewId, ownerConflict); } catch (error) {
+      emit('observation_error', {hook:'WebSettings.getters', detail:String(error)});
+    }
   }
   function optionalHook(name, install) {
     try { install(); installed.push(name); }
@@ -267,17 +355,35 @@ def source(intent: IntentBinding, validation_id: str, task_id: str, session_id: 
         });
       });
     });
-    ['setWebViewClient', 'addJavascriptInterface'].forEach(function (method) {
-      optionalHook('WebView.' + method, function () {
-        const WebView = Java.use('android.webkit.WebView');
-        WebView[method].overloads.forEach(function (overload) {
-          overload.implementation = function () {
-            const result = overload.apply(this, arguments);
-            try { webviewEvent(this, 'WebView.' + method, method, null); } catch (_) {}
-            return result;
-          };
-        });
+    optionalHook('WebView.setWebViewClient', function () {
+      const WebView = Java.use('android.webkit.WebView');
+      WebView.setWebViewClient.overloads.forEach(function (overload) {
+        overload.implementation = function () {
+          const result = overload.apply(this, arguments);
+          try { webviewEvent(this, 'WebView.setWebViewClient', 'setWebViewClient', null); } catch (_) {}
+          return result;
+        };
       });
+    });
+    optionalHook('WebView.addJavascriptInterface', function () {
+      const WebView = Java.use('android.webkit.WebView');
+      const overload = WebView.addJavascriptInterface.overload('java.lang.Object', 'java.lang.String');
+      overload.implementation = function (object, name) {
+        const result = overload.apply(this, arguments);
+        try { interfaceEvent(this, 'REGISTERED', String(object.getClass().getName()), String(name),
+          'WebView.addJavascriptInterface', 'addJavascriptInterface'); } catch (_) {}
+        return result;
+      };
+    });
+    optionalHook('WebView.removeJavascriptInterface', function () {
+      const WebView = Java.use('android.webkit.WebView');
+      const overload = WebView.removeJavascriptInterface.overload('java.lang.String');
+      overload.implementation = function (name) {
+        const result = overload.apply(this, arguments);
+        try { interfaceEvent(this, 'REMOVED', null, String(name),
+          'WebView.removeJavascriptInterface', 'removeJavascriptInterface'); } catch (_) {}
+        return result;
+      };
     });
     optionalHook('WebViewClient.shouldOverrideUrlLoading', function () {
       const Client = Java.use('android.webkit.WebViewClient');
@@ -468,7 +574,7 @@ def read_events(
         or evidence.message_count != len(evidence.frida_messages)
         or evidence.dropped_message_count
         or len(evidence.frida_messages) != len(result.observations)
-        or len(evidence.frida_messages) > 24
+        or len(evidence.frida_messages) > 96
     ):
         return False
 
@@ -691,6 +797,27 @@ def read_events(
                 # Freeze the Receipt evidence visible at this original message
                 # position.  Later Activity RECEIVED events must never upgrade it.
                 pending_webviews.append((payload, message, ref, method, url, dict(activity_receipts)))
+        elif kind in {"webview_settings_observation", "webview_debugging_observation", "javascript_interface_observation"} and hooks_seen:
+            # Raw posture messages remain in Script Evidence for the independent
+            # Phase 3E verifier.  They do not upgrade Phase 3D WebView Live counts.
+            include_ref = False
+            event_monotonic = payload.get("event_monotonic_ms")
+            if (type(event_monotonic) is not int or event_monotonic < 0
+                    or payload.get("dispatch_id") not in (None, record.intent.dispatch_id)):
+                return False
+            if kind == "webview_settings_observation":
+                properties = payload.get("properties")
+                if (not isinstance(properties, list) or len(properties) != 8
+                        or not _optional_text(payload.get("webview_instance_id"), 128)):
+                    return False
+            elif kind == "webview_debugging_observation":
+                if payload.get("scope") != "PROCESS_GLOBAL" or not isinstance(payload.get("property"), dict):
+                    return False
+            elif (not _optional_text(payload.get("webview_instance_id"), 128)
+                    or payload.get("event") not in {"REGISTERED", "REMOVED"}
+                    or not _optional_text(payload.get("interface_name"), 255)
+                    or payload.get("hook") not in {"WebView.addJavascriptInterface", "WebView.removeJavascriptInterface"}):
+                return False
         elif kind == "observation_error" and hooks_seen:
             if set(payload) != common | {"hook", "detail"} or not isinstance(payload["hook"], str):
                 return False

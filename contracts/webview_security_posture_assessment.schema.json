@@ -1,0 +1,561 @@
+{
+  "$defs": {
+    "PostureFinding": {
+      "additionalProperties": false,
+      "properties": {
+        "activity_instance_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Activity Instance Id"
+        },
+        "confidence": {
+          "enum": [
+            "HIGH",
+            "MEDIUM",
+            "LOW"
+          ],
+          "title": "Confidence",
+          "type": "string"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "evidence_refs": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "finding_id": {
+          "title": "Finding Id",
+          "type": "string"
+        },
+        "finding_type": {
+          "enum": [
+            "CAPABILITY_STATE",
+            "CONFIGURATION_RISK",
+            "EXPOSURE_OBSERVATION"
+          ],
+          "title": "Finding Type",
+          "type": "string"
+        },
+        "limitations": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Limitations",
+          "type": "array"
+        },
+        "reasoning": {
+          "title": "Reasoning",
+          "type": "string"
+        },
+        "remediation": {
+          "title": "Remediation",
+          "type": "string"
+        },
+        "rule_id": {
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "severity": {
+          "enum": [
+            "INFO",
+            "LOW",
+            "MEDIUM",
+            "HIGH"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "vulnerability_verified": {
+          "const": false,
+          "default": false,
+          "title": "Vulnerability Verified",
+          "type": "boolean"
+        },
+        "webview_instance_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Webview Instance Id"
+        }
+      },
+      "required": [
+        "finding_id",
+        "rule_id",
+        "finding_type",
+        "severity",
+        "confidence",
+        "title",
+        "description",
+        "evidence_refs",
+        "reasoning",
+        "limitations",
+        "remediation",
+        "webview_instance_id",
+        "activity_instance_id"
+      ],
+      "title": "PostureFinding",
+      "type": "object"
+    },
+    "PostureObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "activity_instance_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Activity Instance Id"
+        },
+        "collection_status": {
+          "enum": [
+            "OBSERVED",
+            "UNSUPPORTED",
+            "UNAVAILABLE",
+            "ERROR"
+          ],
+          "title": "Collection Status",
+          "type": "string"
+        },
+        "dispatch_id": {
+          "title": "Dispatch Id",
+          "type": "string"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "event_monotonic_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Event Monotonic Ms"
+        },
+        "evidence_ref": {
+          "title": "Evidence Ref",
+          "type": "string"
+        },
+        "interface_class": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Interface Class"
+        },
+        "interface_event": {
+          "anyOf": [
+            {
+              "enum": [
+                "REGISTERED",
+                "REMOVED"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Interface Event"
+        },
+        "interface_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Interface Name"
+        },
+        "is_content": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Is Content"
+        },
+        "is_file": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Is File"
+        },
+        "is_https": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Is Https"
+        },
+        "observation_type": {
+          "enum": [
+            "SETTING",
+            "DEBUGGING",
+            "INTERFACE",
+            "NAVIGATION"
+          ],
+          "title": "Observation Type",
+          "type": "string"
+        },
+        "observed_value": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Observed Value"
+        },
+        "property": {
+          "title": "Property",
+          "type": "string"
+        },
+        "scope": {
+          "enum": [
+            "TARGET_ACTIVITY",
+            "PROCESS_GLOBAL",
+            "PROCESS_LEVEL"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "source_method": {
+          "title": "Source Method",
+          "type": "string"
+        },
+        "timestamp": {
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        },
+        "url_host": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url Host"
+        },
+        "url_parse_status": {
+          "anyOf": [
+            {
+              "enum": [
+                "PARSED",
+                "INVALID",
+                "UNAVAILABLE"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url Parse Status"
+        },
+        "url_scheme": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url Scheme"
+        },
+        "webview_instance_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Webview Instance Id"
+        }
+      },
+      "required": [
+        "observation_type",
+        "property",
+        "observed_value",
+        "collection_status",
+        "source_method",
+        "webview_instance_id",
+        "activity_instance_id",
+        "dispatch_id",
+        "timestamp",
+        "event_monotonic_ms",
+        "evidence_ref",
+        "scope"
+      ],
+      "title": "PostureObservation",
+      "type": "object"
+    },
+    "WebViewInstanceSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "activity_instance_id": {
+          "title": "Activity Instance Id",
+          "type": "string"
+        },
+        "collection_status": {
+          "enum": [
+            "COMPLETE",
+            "PARTIAL"
+          ],
+          "title": "Collection Status",
+          "type": "string"
+        },
+        "evidence_refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "webview_instance_id": {
+          "title": "Webview Instance Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "webview_instance_id",
+        "activity_instance_id",
+        "collection_status",
+        "evidence_refs"
+      ],
+      "title": "WebViewInstanceSummary",
+      "type": "object"
+    }
+  },
+  "$id": "https://local.android-runtime/contracts/webview_security_posture_assessment.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "apk_sha256": {
+      "title": "Apk Sha256",
+      "type": "string"
+    },
+    "assessment_id": {
+      "title": "Assessment Id",
+      "type": "string"
+    },
+    "assessment_status": {
+      "enum": [
+        "COMPLETE",
+        "PARTIAL",
+        "BLOCKED",
+        "FAILED"
+      ],
+      "title": "Assessment Status",
+      "type": "string"
+    },
+    "business_outcome_verified": {
+      "const": false,
+      "default": false,
+      "title": "Business Outcome Verified",
+      "type": "boolean"
+    },
+    "candidate_id": {
+      "title": "Candidate Id",
+      "type": "string"
+    },
+    "device_id": {
+      "title": "Device Id",
+      "type": "string"
+    },
+    "dispatch_id": {
+      "title": "Dispatch Id",
+      "type": "string"
+    },
+    "evidence_refs": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Evidence Refs",
+      "type": "array"
+    },
+    "findings": {
+      "items": {
+        "$ref": "#/$defs/PostureFinding"
+      },
+      "title": "Findings",
+      "type": "array"
+    },
+    "independent_evidence_valid": {
+      "title": "Independent Evidence Valid",
+      "type": "boolean"
+    },
+    "instances": {
+      "items": {
+        "$ref": "#/$defs/WebViewInstanceSummary"
+      },
+      "title": "Instances",
+      "type": "array"
+    },
+    "limitations": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Limitations",
+      "type": "array"
+    },
+    "observations": {
+      "items": {
+        "$ref": "#/$defs/PostureObservation"
+      },
+      "title": "Observations",
+      "type": "array"
+    },
+    "observed_at": {
+      "format": "date-time",
+      "title": "Observed At",
+      "type": "string"
+    },
+    "package_name": {
+      "title": "Package Name",
+      "type": "string"
+    },
+    "plan_id": {
+      "title": "Plan Id",
+      "type": "string"
+    },
+    "script_artifact_id": {
+      "title": "Script Artifact Id",
+      "type": "string"
+    },
+    "script_hash": {
+      "title": "Script Hash",
+      "type": "string"
+    },
+    "security_outcome": {
+      "const": "NOT_EVALUATED",
+      "default": "NOT_EVALUATED",
+      "title": "Security Outcome",
+      "type": "string"
+    },
+    "session_id": {
+      "title": "Session Id",
+      "type": "string"
+    },
+    "source": {
+      "default": "SIMULATED",
+      "enum": [
+        "UNIT_TEST",
+        "INTEGRATION_TEST",
+        "SIMULATED",
+        "DEVICE_LIVE"
+      ],
+      "title": "Source",
+      "type": "string"
+    },
+    "task_id": {
+      "title": "Task Id",
+      "type": "string"
+    },
+    "validation_id": {
+      "title": "Validation Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "assessment_id",
+    "task_id",
+    "validation_id",
+    "device_id",
+    "package_name",
+    "apk_sha256",
+    "session_id",
+    "candidate_id",
+    "plan_id",
+    "dispatch_id",
+    "script_artifact_id",
+    "script_hash",
+    "observed_at",
+    "assessment_status",
+    "instances",
+    "observations",
+    "findings",
+    "limitations",
+    "evidence_refs",
+    "independent_evidence_valid"
+  ],
+  "title": "WebViewPostureAssessment",
+  "type": "object"
+}
