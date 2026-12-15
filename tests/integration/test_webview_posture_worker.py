@@ -26,13 +26,14 @@ def test_governed_worker_posture_evidence_is_independently_assessed(client, inst
     verified = verify_posture_execution(*execution_paths(runtime[0], validation))
     assert verified["chain_complete"], verified["limitations"]
     assessment = assess_execution(verified, source="INTEGRATION_TEST")
-    assert assessment.assessment_status == "COMPLETE"
+    assert assessment.assessment_status == "PARTIAL"
     assert assessment.source == "INTEGRATION_TEST" and assessment.source != "DEVICE_LIVE"
     values = {item.property: item.observed_value for item in assessment.observations if item.observation_type == "SETTING"}
     assert values["javaScriptEnabled"] is True and values["allowUniversalAccessFromFileURLs"] is True
     rules = {item.rule_id for item in assessment.findings}
     assert {"WEBVIEW_UNIVERSAL_FILE_ACCESS_ENABLED", "MIXED_CONTENT_ALWAYS_ALLOW",
-            "WEBVIEW_DEBUGGING_ENABLED", "WEBVIEW_JAVASCRIPT_INTERFACE_REGISTERED"} <= rules
+            "WEBVIEW_JAVASCRIPT_INTERFACE_REGISTERED"} <= rules
+    assert "WEBVIEW_DEBUGGING_ENABLED" not in rules
     interfaces = [item for item in assessment.observations if item.observation_type == "INTERFACE"]
     assert {item.interface_event for item in interfaces} == {"REGISTERED", "REMOVED"}
     assert all(item.vulnerability_verified is False for item in assessment.findings)

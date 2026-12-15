@@ -10,6 +10,28 @@ from android_runtime.models import utc_now
 from android_runtime.webview_assessment import assess_execution, verify_posture_execution
 
 
+def assessment_device_live_eligible(raw: dict, verified: dict) -> bool:
+    """Single source of truth for Phase 3E DEVICE_LIVE eligibility."""
+    if not raw or not verified:
+        return False
+    test = (raw.get("tests") or [{}])[0]
+    intent_live = test.get("intent_delivery_live") or {}
+    return bool(
+        raw.get("source") == "DEVICE_LIVE"
+        and raw.get("overall_status") == "DEVICE_LIVE"
+        and test.get("evidence_chain_status") == "COMPLETE"
+        and intent_live.get("status") == "PASS"
+        and intent_live.get("activity_received") is True
+        and test.get("dispatch_status") == "SENT"
+        and verified.get("chain_complete") is True
+    )
+
+
+
+def aggregate_device_live_executions(executions: list[dict]) -> bool:
+    return bool(executions) and all(item.get("device_live_eligible") is True for item in executions)
+
+
 def _paths(raw_path, state_dir):
     raw = json.loads(Path(raw_path).read_text())
     test = raw["tests"][0]
@@ -34,15 +56,23 @@ def main():
     for name, raw_path in (("EXPLICIT", args.explicit), ("IMPLICIT", args.implicit)):
         raw, paths = _paths(raw_path, args.state_dir)
         verified = verify_posture_execution(*paths)
-        live = raw["source"] == "DEVICE_LIVE" and raw["overall_status"] == "DEVICE_LIVE"
+        live = assessment_device_live_eligible(raw, verified)
         assessment = assess_execution(verified, source="DEVICE_LIVE" if live else "SIMULATED")
         raw_reports.append({"kind": name, "raw": raw})
         assessments.append(assessment)
-        verified_executions.append({"kind": name, "verified": verified, "assessment_id": assessment.assessment_id})
+        verified_executions.append({"kind": name, "verified": verified, "assessment_id": assessment.assessment_id,
+                                    "device_live_eligible": live})
     all_observations = [item for assessment in assessments for item in assessment.observations]
     all_findings = [item for assessment in assessments for item in assessment.findings]
     instances = [item for assessment in assessments for item in assessment.instances]
-    device_live = all(item["raw"]["source"] == "DEVICE_LIVE" for item in raw_reports) and all(item["verified"]["chain_complete"] for item in verified_executions)
+    # Aggregate only the already verified per-execution decisions.
+    device_live = aggregate_device_live_executions(verified_executions)
+    if device_live:
+        result_source = "DEVICE_LIVE"
+    elif any(item["raw"]["source"] == "SIMULATED" for item in raw_reports):
+        result_source = "SIMULATED"
+    else:
+        result_source = "BLOCKED"
     if assessments and all(item.assessment_status == "COMPLETE" for item in assessments):
         assessment_status = "COMPLETE"
     elif all(item.assessment_status == "BLOCKED" for item in assessments):
@@ -52,12 +82,13 @@ def main():
     target = raw_reports[0]["raw"]["target"]
     result = {
         "schema_version": 1, "capability": "WEBVIEW_SECURITY_POSTURE_ASSESSMENT",
-        "source": "DEVICE_LIVE" if device_live else "SIMULATED", "device_live_completed": device_live,
+        "source": result_source, "device_live_completed": device_live,
         "assessment_status": assessment_status, "generated_at": utc_now().isoformat(),
         "device": {"serial": target["device_serial"], "android_version": target["android_version"], "android_sdk": target["android_sdk"]},
         "package_name": target["package_name"], "version_name": target["version_name"], "version_code": target["version_code"],
         "apk_sha256": target["apk_sha256"], "webview_instance_count": len(instances),
         "assessments": [item.model_dump(mode="json") for item in assessments],
+        "execution_device_live_eligibility": {item["kind"]: item["device_live_eligible"] for item in verified_executions},
         "settings": [
             {"webview_instance_id": item.webview_instance_id, "activity_instance_id": item.activity_instance_id,
              "property": item.property, "observed_value": item.observed_value, "collection_status": item.collection_status,
@@ -78,7 +109,7 @@ def main():
         "security_outcome": "NOT_EVALUATED", "business_outcome_verified": False, "vulnerability_verified": False,
     }
     manifest = {
-        "schema_version": 1, "source": "DEVICE_LIVE" if device_live else "SIMULATED",
+        "schema_version": 1, "source": result_source,
         "status": "COMPLETE" if all(item["verified"]["chain_complete"] for item in verified_executions) else "INSUFFICIENT_EVIDENCE",
         "assessment_status": assessment_status, "generated_at": utc_now().isoformat(),
         "chain_semantics": "Task -> TaskResult -> Validation -> Device -> Package -> APK Hash -> Session -> Candidate -> Plan -> Dispatch -> Script Artifact -> Runtime Evidence -> Assessment",

@@ -31,7 +31,7 @@
 ## Debugging
 
 - `None` / UNSUPPORTED / PROCESS_GLOBAL — `script://EXE_bd54316a6ea54f5a873ba9e179241b43/message/7`
-- `None` / ERROR / PROCESS_GLOBAL — `script://EXE_c9f830e72a7e470594bc3af8a7ae05ed/message/8`
+- `None` / UNSUPPORTED / PROCESS_GLOBAL — `script://EXE_c9f830e72a7e470594bc3af8a7ae05ed/message/8`
 
 ## JavaScript Interface Inventory
 
@@ -50,7 +50,6 @@ No registration or removal event was observed; this is not proof that no interfa
 
 ## Limitations
 
-- webContentsDebuggingEnabled: UNSUPPORTED
-- webContentsDebuggingEnabled: ERROR — TypeError: cannot read property 'overload' of undefined
+- webContentsDebuggingEnabled: UNSUPPORTED — Android exposes no public read-only Web contents debugging Getter
 
 No configuration finding is a verified vulnerability. No page-load success, JavaScript execution, Bridge invocation or business impact was inferred.

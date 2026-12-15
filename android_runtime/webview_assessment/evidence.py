@@ -25,6 +25,11 @@ INTERFACE_METHODS = {
     "WebView.addJavascriptInterface": ("addJavascriptInterface", "REGISTERED"),
     "WebView.removeJavascriptInterface": ("removeJavascriptInterface", "REMOVED"),
 }
+ANCHOR_METHODS = {
+    "WebView.$init": "$init", "WebView.loadUrl": "loadUrl", "WebView.loadData": "loadData",
+    "WebView.loadDataWithBaseURL": "loadDataWithBaseURL", "WebView.setWebViewClient": "setWebViewClient",
+    "WebViewClient.shouldOverrideUrlLoading": "shouldOverrideUrlLoading",
+}
 NAVIGATION_METHODS = {
     "WebView.loadUrl": "loadUrl", "WebView.loadData": "loadData",
     "WebView.loadDataWithBaseURL": "loadDataWithBaseURL",
@@ -120,13 +125,14 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
     checks["message_evidence_refs_valid"] = refs_valid
     installed = set()
     if parsed and parsed[0][2].get("type") == "hooks_installed":
-        installed = set(parsed[0][2].get("installed") or [])
+        unavailable = {item.get("hook") for item in parsed[0][2].get("unavailable") or [] if isinstance(item, dict)}
+        installed = set(parsed[0][2].get("installed") or []) - unavailable
     checks["raw_hook_evidence_valid"] = bool(
         parsed and parsed[0][2].get("type") == "hooks_installed"
         and {"Activity.onCreate", "Activity.onNewIntent", "WebView.$init", "WebView.loadUrl"} <= installed
     )
     receipts = {}
-    webview_seen = {}
+    webview_anchors = {}
     instances = {}
     instance_errors = []
     debugging = None
@@ -171,19 +177,22 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
         elif kind == "webview_invocation":
             wid = payload.get("webview_instance_id") or payload.get("webview_instance")
             aid = payload.get("activity_instance_id")
-            if not target_receipt(payload, index, wall):
-                if payload.get("method") in NAVIGATION_METHODS.values():
-                    instance_errors.append(f"Navigation at message {index} lacks target Activity temporal attribution")
-                continue
-            if webview_seen.setdefault(wid, aid) != aid:
-                instance_errors.append(f"WebView {wid} changed Activity instance at message {index}")
-                continue
             method = payload.get("method")
             hook = payload.get("hook")
-            if hook not in NAVIGATION_METHODS or NAVIGATION_METHODS[hook] != method:
+            mono = payload.get("event_monotonic_ms")
+            if (not target_receipt(payload, index, wall)
+                    or not isinstance(wid, str) or not wid or not isinstance(aid, str) or not aid
+                    or hook not in ANCHOR_METHODS or ANCHOR_METHODS.get(hook) != method
+                    or hook not in installed or type(mono) is not int):
+                instance_errors.append(f"Invalid WebView Invocation Anchor at message {index}")
                 continue
-            if hook not in installed:
-                instance_errors.append(f"Navigation Hook {hook} was not installed")
+            key = (dispatch_id, wid, aid)
+            previous = webview_anchors.get(key)
+            if previous is not None and (mono < previous["mono"] or index <= previous["index"]):
+                instance_errors.append(f"Backward WebView Anchor time/order at message {index}")
+                continue
+            webview_anchors[key] = {"index": index, "wall": wall, "mono": mono, "hook": hook, "method": method}
+            if hook not in NAVIGATION_METHODS or NAVIGATION_METHODS[hook] != method:
                 continue
             url = payload.get("observed_url")
             if url is not None and not isinstance(url, str):
@@ -197,7 +206,11 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
         elif kind == "webview_settings_observation":
             wid, aid = payload.get("webview_instance_id"), payload.get("activity_instance_id")
             properties = payload.get("properties")
-            if (not target_receipt(payload, index, wall) or webview_seen.get(wid) != aid
+            anchor = webview_anchors.get((dispatch_id, wid, aid))
+            mono = payload.get("event_monotonic_ms")
+            if (not target_receipt(payload, index, wall) or anchor is None
+                    or type(mono) is not int or mono <= anchor["mono"] or index <= anchor["index"]
+                    or wall is None or wall < anchor["wall"]
                     or payload.get("attribution_hint") != "UNSPECIFIED" or not isinstance(properties, list)):
                 instance_errors.append(f"Settings message {index} lacks exact WebView/Activity attribution")
                 continue
@@ -242,6 +255,9 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
                 instance_errors.append(f"Invalid process-global Debugging Evidence at message {index}")
                 continue
             debugging_seen = True
+            status = "UNSUPPORTED"
+            value = None
+            prop["error"] = "Android exposes no public read-only Web contents debugging Getter"
             debugging = _observation("DEBUGGING", "webContentsDebuggingEnabled", value, status,
                                      "WebView.isWebContentsDebuggingEnabled", payload, message, ref, scope="PROCESS_GLOBAL",
                                      error=prop.get("error"))
@@ -252,8 +268,12 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
             event = payload.get("event")
             interface_class = payload.get("interface_class")
             name = payload.get("interface_name")
+            anchor = webview_anchors.get((dispatch_id, wid, aid))
+            mono = payload.get("event_monotonic_ms")
             if (expected is None or expected != (payload.get("method"), event) or hook not in installed
-                    or not target_receipt(payload, index, wall) or webview_seen.get(wid) != aid
+                    or not target_receipt(payload, index, wall) or anchor is None
+                    or type(mono) is not int or mono <= anchor["mono"] or index <= anchor["index"]
+                    or wall is None or wall < anchor["wall"]
                     or not isinstance(name, str) or not name
                     or event == "REGISTERED" and not isinstance(interface_class, str)
                     or event == "REMOVED" and interface_class is not None):

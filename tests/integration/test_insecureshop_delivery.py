@@ -196,8 +196,9 @@ def installed_case(request, client, runtime, monkeypatch):
                                   "source_method": methods[name], "error": None} for name, value in property_values.items()])
                 emit("webview_debugging_observation", dispatch_id=binding["dispatch_id"], scope="PROCESS_GLOBAL",
                      webview_instance_id=None, activity_instance_id=None, event_monotonic_ms=1102,
-                     property={"property": "webContentsDebuggingEnabled", "observed_value": True,
-                               "collection_status": "OBSERVED", "source_method": "WebView.isWebContentsDebuggingEnabled", "error": None})
+                     property={"property": "webContentsDebuggingEnabled", "observed_value": None,
+                               "collection_status": "UNSUPPORTED", "source_method": "WebView.isWebContentsDebuggingEnabled",
+                               "error": "No public read-only Getter"})
                 emit("javascript_interface_observation", **common, event="REGISTERED", interface_class="com.example.Bridge",
                      interface_name="bridge", hook="WebView.addJavascriptInterface", method="addJavascriptInterface", event_monotonic_ms=1103)
                 emit("javascript_interface_observation", **common, event="REMOVED", interface_class=None,

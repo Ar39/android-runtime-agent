@@ -4,7 +4,7 @@
   "source": "DEVICE_LIVE",
   "device_live_completed": true,
   "assessment_status": "PARTIAL",
-  "generated_at": "2026-12-15T05:56:42.302533+00:00",
+  "generated_at": "2026-12-15T06:19:08.290018+00:00",
   "device": {
     "serial": "9B071FFBA005TL",
     "android_version": "13",
@@ -239,7 +239,7 @@
           "property": "webContentsDebuggingEnabled",
           "observed_value": null,
           "collection_status": "UNSUPPORTED",
-          "error": null,
+          "error": "Android exposes no public read-only Web contents debugging Getter",
           "source_method": "WebView.isWebContentsDebuggingEnabled",
           "webview_instance_id": null,
           "activity_instance_id": null,
@@ -302,7 +302,7 @@
         }
       ],
       "limitations": [
-        "webContentsDebuggingEnabled: UNSUPPORTED"
+        "webContentsDebuggingEnabled: UNSUPPORTED \u2014 Android exposes no public read-only Web contents debugging Getter"
       ],
       "evidence_refs": [
         "script://EXE_bd54316a6ea54f5a873ba9e179241b43/message/6",
@@ -560,8 +560,8 @@
           "observation_type": "DEBUGGING",
           "property": "webContentsDebuggingEnabled",
           "observed_value": null,
-          "collection_status": "ERROR",
-          "error": "TypeError: cannot read property 'overload' of undefined",
+          "collection_status": "UNSUPPORTED",
+          "error": "Android exposes no public read-only Web contents debugging Getter",
           "source_method": "WebView.isWebContentsDebuggingEnabled",
           "webview_instance_id": null,
           "activity_instance_id": null,
@@ -624,7 +624,7 @@
         }
       ],
       "limitations": [
-        "webContentsDebuggingEnabled: ERROR \u2014 TypeError: cannot read property 'overload' of undefined"
+        "webContentsDebuggingEnabled: UNSUPPORTED \u2014 Android exposes no public read-only Web contents debugging Getter"
       ],
       "evidence_refs": [
         "script://EXE_c9f830e72a7e470594bc3af8a7ae05ed/message/7",
@@ -637,6 +637,10 @@
       "business_outcome_verified": false
     }
   ],
+  "execution_device_live_eligibility": {
+    "EXPLICIT": true,
+    "IMPLICIT": true
+  },
   "settings": [
     {
       "webview_instance_id": "90600643",
@@ -821,15 +825,15 @@
       "collection_status": "UNSUPPORTED",
       "scope": "PROCESS_GLOBAL",
       "source_method": "WebView.isWebContentsDebuggingEnabled",
-      "error": null,
+      "error": "Android exposes no public read-only Web contents debugging Getter",
       "evidence_ref": "script://EXE_bd54316a6ea54f5a873ba9e179241b43/message/7"
     },
     {
       "observed_value": null,
-      "collection_status": "ERROR",
+      "collection_status": "UNSUPPORTED",
       "scope": "PROCESS_GLOBAL",
       "source_method": "WebView.isWebContentsDebuggingEnabled",
-      "error": "TypeError: cannot read property 'overload' of undefined",
+      "error": "Android exposes no public read-only Web contents debugging Getter",
       "evidence_ref": "script://EXE_c9f830e72a7e470594bc3af8a7ae05ed/message/8"
     }
   ],
@@ -943,8 +947,7 @@
     }
   ],
   "limitations": [
-    "webContentsDebuggingEnabled: UNSUPPORTED",
-    "webContentsDebuggingEnabled: ERROR \u2014 TypeError: cannot read property 'overload' of undefined"
+    "webContentsDebuggingEnabled: UNSUPPORTED \u2014 Android exposes no public read-only Web contents debugging Getter"
   ],
   "evidence_refs": [
     "script://EXE_bd54316a6ea54f5a873ba9e179241b43/message/6",
@@ -962,22 +965,35 @@
   "vulnerability_verified": false,
   "test_results": {
     "unit": {
-      "passed": 18,
+      "passed": 24,
       "failed": 0,
       "skipped": 0
     },
     "integration": {
-      "focused_passed": 5,
+      "focused_passed": 17,
       "failed": 0,
       "skipped": 0
     },
     "full_regression": {
       "command": ".venv/bin/pytest -q tests/unit tests/integration --tb=short",
-      "passed": 750,
+      "passed": 768,
       "failed": 0,
       "skipped": 0
     },
     "device_live_executions": 2,
-    "note": "Simulated Worker and recorded-report replay tests are not additional DEVICE_LIVE executions"
+    "note": "Recovery uses original Evidence revalidation; no additional DEVICE_LIVE execution"
+  },
+  "live_status_anchor_recovery": {
+    "single_and_top_level_status_unified": true,
+    "execution_device_live_eligibility": {
+      "EXPLICIT": true,
+      "IMPLICIT": true
+    },
+    "anchor_hook_method_allowlist_enforced": true,
+    "settings_strictly_after_anchor_and_activity_receipt": true,
+    "debugging_collection_status": "UNSUPPORTED",
+    "original_device_evidence_modified": false,
+    "device_reexecution_performed": false,
+    "original_evidence_reverification": "PASS"
   }
 }

@@ -26,7 +26,7 @@ def test_phase3e_real_settings_findings_and_partial_debugging_are_traceable():
         assert values[wid, "mixedContentMode"] == 1
         assert values[wid, "safeBrowsingEnabled"] is True
         assert values[wid, "domStorageEnabled"] is False
-    assert {item["collection_status"] for item in result["debugging"]} == {"UNSUPPORTED", "ERROR"}
+    assert {item["collection_status"] for item in result["debugging"]} == {"UNSUPPORTED"}
     assert result["limitations"]
     rules = {(item["rule_id"], item["webview_instance_id"]) for item in result["findings"]}
     assert len(rules) == 4

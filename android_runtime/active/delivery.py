@@ -252,21 +252,8 @@ def source(intent: IntentBinding, validation_id: str, task_id: str, session_id: 
     if (!debuggingCollected) {
       debuggingCollected = true;
       let debugging = {property:'webContentsDebuggingEnabled', observed_value:null,
-        collection_status:'UNSUPPORTED', source_method:'WebView.isWebContentsDebuggingEnabled', error:null};
-      try {
-        const WebView = Java.use('android.webkit.WebView');
-        if (sdk >= 19) {
-          const getter = WebView.isWebContentsDebuggingEnabled.overload();
-          const value = getter();
-          if (typeof value === 'boolean') {
-            debugging = {property:'webContentsDebuggingEnabled', observed_value:value,
-              collection_status:'OBSERVED', source_method:'WebView.isWebContentsDebuggingEnabled', error:null};
-          } else {
-            debugging.collection_status = 'ERROR';
-            debugging.error = 'Unexpected Getter return type';
-          }
-        }
-      } catch (error) { debugging.collection_status = 'ERROR'; debugging.error = String(error); }
+        collection_status:'UNSUPPORTED', source_method:'WebView.isWebContentsDebuggingEnabled',
+        error:'Android exposes no public read-only Web contents debugging Getter'};
       emit('webview_debugging_observation', {
         dispatch_id:dispatchId, scope:'PROCESS_GLOBAL', webview_instance_id:null, activity_instance_id:null,
         event_monotonic_ms:monotonicNow(), property:debugging

@@ -54,9 +54,9 @@
 ## Debugging 与 Assessment 完整性
 
 - Explicit：PROCESS_GLOBAL Debugging Getter 为 `UNSUPPORTED`。
-- Implicit：静态 Getter 显式 overload 解析失败，记录 `ERROR`，原始错误为 `TypeError: cannot read property 'overload' of undefined`。
+- 历史 Implicit 原始消息保留了早期 getter 调用的 ERROR；Recovery Fix 后的派生 Assessment 统一规范化为 UNSUPPORTED，原始 Evidence 不修改。
 
-没有将缺失值解释为 false 或安全。两个 Assessment 均为 PARTIAL；Evidence Manifest 本身为 COMPLETE，表示原始链完整，不代表所有配置可用。
+Android 公共 API 没有公开只读 Web contents debugging Getter，因此当前派生结果统一为 UNSUPPORTED。没有调用 Setter，也没有将缺失值解释为 false 或安全。两个 Assessment 均为 PARTIAL；Evidence Manifest 本身为 COMPLETE，表示原始链完整，不代表所有配置可用。
 
 ## Interface / Navigation
 
@@ -97,6 +97,31 @@ Manifest 中仓库内文件使用相对路径并保留 SHA-256，可独立复核
 
 限制：Debugging API 在当前 Frida Java Bridge 中不可用/调用异常，故 Assessment PARTIAL；Interface 清单仅覆盖观察窗口；配置风险不等于可利用漏洞；未审计接口方法、页面加载成功或业务影响。
 
+## Recovery Fix：Live Status & Evidence Anchor Integrity
+
+### DEVICE_LIVE 状态统一
+
+单项与顶层共用 `assessment_device_live_eligible`：必须同时满足 raw `source=DEVICE_LIVE`、`overall_status=DEVICE_LIVE`、基础 Intent Delivery PASS、Activity RECEIVED、Dispatch SENT、Reported Evidence Chain COMPLETE 和 Independent Verification `chain_complete=true`。顶层只通过 `aggregate_device_live_executions` 汇总已验证的单项 eligibility，不再另写一套条件。
+
+新增负向测试覆盖 BLOCKED、PARTIAL、SIMULATED、单项验证失败、Intent Delivery 不完整和其他执行成功的组合；均不得提升为 DEVICE_LIVE_COMPLETED。原始两项执行重新验证后 eligibility 均为 true。
+
+### WebView Invocation Anchor
+
+Anchor 仅接受实际注册的精确 Hook/Method：
+
+- `WebView.$init/$init`
+- `WebView.loadUrl/loadUrl`
+- `WebView.loadData/loadData`
+- `WebView.loadDataWithBaseURL/loadDataWithBaseURL`
+- `WebView.setWebViewClient/setWebViewClient`
+- `WebViewClient.shouldOverrideUrlLoading/shouldOverrideUrlLoading`
+
+对应 Hook 必须在原始 hooks_installed 中且不在 unavailable。Anchor 按 Dispatch + WebView instance + Activity instance 隔离，保存原始 monotonic/wall/index。Settings 和 Interface 必须严格晚于同实例 Anchor，并继续严格晚于 Activity RECEIVED；相等、倒退、缺失、跨实例、跨 Activity、跨 Dispatch 或未来事件均不能补链。
+
+新增 12 个 Anchor 测试，覆盖未知 Hook、Method 不匹配、未安装 Hook、Settings 早于/等于 Anchor、其他 WebView 时间不能补链、跨 Activity/Dispatch、缺失和非法 monotonic。原始 Explicit/Implicit 均重新验证通过。
+
+本次没有重新执行真实设备 Intent，没有修改历史原始 DEVICE_LIVE 文件；仅更新 Verifier、派生报告和测试。
+
 ## 完整回归
 
-`.venv/bin/pytest -q tests/unit tests/integration --tb=short`：**750 passed，0 failed，0 skipped**，1 个既有 Starlette TestClient 弃用警告。Phase 3D-4 Independent Evidence Verification 相关测试同时通过。
+`.venv/bin/pytest -q tests/unit tests/integration --tb=short`：**768 passed，0 failed，0 skipped**，1 个既有 Starlette TestClient 弃用警告。Phase 3D-4 Independent Evidence Verification 相关测试同时通过。
