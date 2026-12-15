@@ -90,6 +90,12 @@ def assess_execution(verified: dict, *, source="SIMULATED") -> WebViewPostureAss
     instances: list[WebViewInstanceSummary] = []
     findings: list[PostureFinding] = []
     limitations = list(verified.get("limitations") or [])
+    raw_identity = verified.get("identity")
+    identity_valid = isinstance(raw_identity, dict)
+    identity = raw_identity if identity_valid else dict(verified.get("execution_correlation") or {})
+    identity_status = "VERIFIED" if identity_valid else "UNRESOLVED"
+    if not identity_valid:
+        limitations.append("Independent Verified Identity is null or not an object; Assessment identity is UNRESOLVED")
     for instance in verified.get("instances") or []:
         properties = list(instance.get("properties") or [])
         interfaces = list(instance.get("interfaces") or [])
@@ -121,7 +127,9 @@ def assess_execution(verified: dict, *, source="SIMULATED") -> WebViewPostureAss
         status_complete = False
     else:
         status_complete = True
-    if not instances:
+    if not identity_valid:
+        status = "BLOCKED"
+    elif not instances:
         status = "BLOCKED"
         limitations.append("No target Activity WebView instance has independently verified posture Evidence")
     elif not verified.get("chain_complete") or not instances or any(item.collection_status != "COMPLETE" for item in instances) or not status_complete:
@@ -130,11 +138,12 @@ def assess_execution(verified: dict, *, source="SIMULATED") -> WebViewPostureAss
         status = "COMPLETE"
     timestamps = [item.timestamp for item in observations]
     refs = list(dict.fromkeys(item.evidence_ref for item in observations))
-    identity = verified["identity"]
+    assessment_material = f"{identity.get('validation_id') or 'UNRESOLVED'}:{identity.get('dispatch_id') or identity.get('execution_id') or 'UNRESOLVED'}"
     return WebViewPostureAssessment(
-        assessment_id="WPA_" + hashlib.sha256(f"{identity['validation_id']}:{identity['dispatch_id']}".encode()).hexdigest()[:32],
+        assessment_id="WPA_" + hashlib.sha256(assessment_material.encode()).hexdigest()[:32],
         **identity, observed_at=max(timestamps) if timestamps else verified["validated_at"],
-        assessment_status=status, instances=instances, observations=observations, findings=findings,
+        assessment_status=status, identity_status=identity_status,
+        instances=instances, observations=observations, findings=findings,
         limitations=list(dict.fromkeys(limitations)), evidence_refs=refs,
-        independent_evidence_valid=bool(verified.get("chain_complete")), source=source,
+        independent_evidence_valid=bool(identity_valid and verified.get("chain_complete")), source=source,
     )

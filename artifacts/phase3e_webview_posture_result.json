@@ -42,7 +42,7 @@
       "reason": null
     }
   },
-  "generated_at": "2026-12-15T07:52:12.385743+00:00",
+  "generated_at": "2026-12-15T08:02:17.676608+00:00",
   "device": {
     "serial": "9B071FFBA005TL",
     "android_version": "13",
@@ -70,6 +70,7 @@
       "script_hash": "7d941ce90ab7d42e3b110f6d9ca7ee3a4bbb95a85f54d4f9cf6f864a9b5db2f7",
       "observed_at": "2026-12-15T05:48:50.662211Z",
       "assessment_status": "PARTIAL",
+      "identity_status": "VERIFIED",
       "instances": [
         {
           "webview_instance_id": "90600643",
@@ -368,6 +369,7 @@
       "script_hash": "bcc6182c7cdcd0e5f521c7a2560602ac85aae138ae99936e09c8e54763303911",
       "observed_at": "2026-12-15T05:52:41.221449Z",
       "assessment_status": "PARTIAL",
+      "identity_status": "VERIFIED",
       "instances": [
         {
           "webview_instance_id": "37898373",
@@ -1010,43 +1012,28 @@
       "skipped": 0
     },
     "integration": {
-      "focused_passed": 54,
+      "focused_passed": 60,
       "failed": 0,
       "skipped": 0
     },
     "full_regression": {
       "command": ".venv/bin/pytest -q tests/unit tests/integration --tb=short",
-      "passed": 829,
+      "passed": 835,
       "failed": 0,
       "skipped": 0
     },
     "device_live_executions": 2,
-    "note": "Unresolved Target report tests use existing Evidence only"
+    "note": "Null/invalid Identity tests use existing Evidence only"
   },
-  "unresolved_verified_target_recovery_5": {
-    "unresolved_verified_identity_never_backfilled_from_raw": true,
-    "json_manifest_markdown_generated_for_unresolved": true,
-    "per_execution_identity_status_recorded": true,
-    "single_target_execution_status": {
-      "EXPLICIT": {
-        "status": "VERIFIED",
-        "target_identity": {
-          "device_id": "9B071FFBA005TL",
-          "package_name": "com.insecureshop",
-          "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd"
-        },
-        "reason": null
-      },
-      "IMPLICIT": {
-        "status": "VERIFIED",
-        "target_identity": {
-          "device_id": "9B071FFBA005TL",
-          "package_name": "com.insecureshop",
-          "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd"
-        },
-        "reason": null
-      }
-    },
+  "null_verified_identity_recovery_6": {
+    "non_dict_identity_never_unpacked": true,
+    "raw_execution_id_for_correlation_only": true,
+    "assessment_identity_status_for_valid_executions": [
+      "VERIFIED",
+      "VERIFIED"
+    ],
+    "invalid_identity_assessment_blocked": true,
+    "json_manifest_markdown_generated": true,
     "original_device_evidence_modified": false,
     "device_reexecution_performed": false
   }

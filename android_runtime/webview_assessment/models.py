@@ -17,7 +17,7 @@ class PostureObservation(ContractModel):
     source_method: str
     webview_instance_id: str | None
     activity_instance_id: str | None
-    dispatch_id: str
+    dispatch_id: str | None = None
     timestamp: datetime
     event_monotonic_ms: int | None
     evidence_ref: str
@@ -59,20 +59,21 @@ class WebViewInstanceSummary(ContractModel):
 
 class WebViewPostureAssessment(ContractModel):
     assessment_id: str
-    task_id: str
-    execution_id: str
-    validation_id: str
+    task_id: str | None = None
+    execution_id: str | None = None
+    validation_id: str | None = None
     device_id: str | None = None
     package_name: str | None = None
     apk_sha256: str | None = None
-    session_id: str
-    candidate_id: str
-    plan_id: str
-    dispatch_id: str
-    script_artifact_id: str
-    script_hash: str
+    session_id: str | None = None
+    candidate_id: str | None = None
+    plan_id: str | None = None
+    dispatch_id: str | None = None
+    script_artifact_id: str | None = None
+    script_hash: str | None = None
     observed_at: datetime
     assessment_status: Literal["COMPLETE", "PARTIAL", "BLOCKED", "FAILED"]
+    identity_status: Literal["VERIFIED", "UNRESOLVED"] = "VERIFIED"
     instances: list[WebViewInstanceSummary]
     observations: list[PostureObservation]
     findings: list[PostureFinding]

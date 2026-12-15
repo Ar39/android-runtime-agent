@@ -206,3 +206,47 @@ def test_final_one_invalid_and_one_valid_execution_does_not_complete_device_live
     assert_unresolved_report_files(tmp_path, result, markdown, ["IMPLICIT"])
     assert result["execution_device_live_eligibility"]["EXPLICIT"] is True
     assert result["execution_device_live_eligibility"]["IMPLICIT"] is False
+
+
+def invalid_identity_transform(value, kinds=None):
+    def transform(verified, kind):
+        if kinds is None or kind in kinds:
+            verified["identity"] = deepcopy(value)
+        return verified
+    return transform
+
+
+@pytest.mark.parametrize("identity", [None, [], "invalid"])
+def test_final_non_dict_verified_identity_generates_all_reports(tmp_path, monkeypatch, identity):
+    result, markdown = run_report(tmp_path, monkeypatch, verified_transform=invalid_identity_transform(identity))
+    assert_unresolved_report_files(tmp_path, result, markdown, ["EXPLICIT", "IMPLICIT"])
+    for assessment in result["assessments"]:
+        assert assessment["identity_status"] == "UNRESOLVED"
+        assert assessment["assessment_status"] == "BLOCKED"
+        assert assessment["device_id"] is None and assessment["package_name"] is None and assessment["apk_sha256"] is None
+        assert assessment["independent_evidence_valid"] is False
+
+
+def test_final_one_null_identity_and_one_valid_execution_is_overall_unresolved(tmp_path, monkeypatch):
+    result, markdown = run_report(tmp_path, monkeypatch,
+                                  verified_transform=invalid_identity_transform(None, {"IMPLICIT"}))
+    assert result["execution_target_verification"]["EXPLICIT"]["status"] == "VERIFIED"
+    assert_unresolved_report_files(tmp_path, result, markdown, ["IMPLICIT"])
+    assert result["execution_device_live_eligibility"]["EXPLICIT"] is True
+    assert result["execution_device_live_eligibility"]["IMPLICIT"] is False
+
+
+def test_final_two_null_identities_still_generate_reports_without_raw_backfill(tmp_path, monkeypatch):
+    result, markdown = run_report(tmp_path, monkeypatch, verified_transform=invalid_identity_transform(None))
+    assert_unresolved_report_files(tmp_path, result, markdown, ["EXPLICIT", "IMPLICIT"])
+    assert result["target_identity"] is None and result["package_name"] is None and result["apk_sha256"] is None
+
+
+def test_final_null_identity_preserves_raw_execution_id_for_correlation_only(tmp_path, monkeypatch):
+    result, markdown = run_report(tmp_path, monkeypatch, verified_transform=invalid_identity_transform(None))
+    assert_unresolved_report_files(tmp_path, result, markdown, ["EXPLICIT", "IMPLICIT"])
+    expected = {json.loads((ROOT / f"artifacts/phase3e_{name}_result.json").read_text())["tests"][0]["execution_id"]
+                for name in ("explicit", "implicit")}
+    assert {item["execution_id"] for item in result["assessments"]} == expected
+    for item in result["assessments"]:
+        assert item["device_id"] is None and item["package_name"] is None and item["apk_sha256"] is None

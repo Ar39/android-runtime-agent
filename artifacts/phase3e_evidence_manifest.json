@@ -41,7 +41,7 @@
       "reason": null
     }
   },
-  "generated_at": "2026-12-15T07:52:12.386496+00:00",
+  "generated_at": "2026-12-15T08:02:17.679159+00:00",
   "chain_semantics": "Task -> TaskResult -> Validation -> Device -> Package -> APK Hash -> Session -> Candidate -> Plan -> Dispatch -> Script Artifact -> Runtime Evidence -> Assessment",
   "executions": [
     {
@@ -112,7 +112,7 @@
         "script://EXE_bd54316a6ea54f5a873ba9e179241b43/message/6",
         "script://EXE_bd54316a6ea54f5a873ba9e179241b43/message/7"
       ],
-      "validated_at": "2026-12-15 07:52:12.377352+00:00",
+      "validated_at": "2026-12-15 08:02:17.665984+00:00",
       "files": {
         "validation": {
           "path": "artifacts/phase3e-runtime/tasks/active-validations/VAL_8b7ee2ecd8d24fb9b733efb38ad1b2a0.json",
@@ -212,7 +212,7 @@
         "script://EXE_c9f830e72a7e470594bc3af8a7ae05ed/message/13",
         "script://EXE_c9f830e72a7e470594bc3af8a7ae05ed/message/8"
       ],
-      "validated_at": "2026-12-15 07:52:12.383960+00:00",
+      "validated_at": "2026-12-15 08:02:17.674288+00:00",
       "files": {
         "validation": {
           "path": "artifacts/phase3e-runtime/tasks/active-validations/VAL_885aeab41d744a0d8318071704e6203d.json",

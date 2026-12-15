@@ -188,6 +188,23 @@ JSON 与 Markdown 使用同一分类和身份来源。多 Target/未解析时 Ma
 
 未重新执行设备，未修改历史原始 Evidence。
 
+## Recovery Fix 6：Null / Invalid Verified Identity Handling
+
+上一轮处理了 Target 字段缺失，但 `verified.identity` 整体为 None、list、string 等非法类型时，Assessment 解包和 Execution ID 索引仍可能中断报告。
+
+本轮在报告入口和 Assessment 同时防御：
+
+- 非 dict Identity 标记为 UNRESOLVED，不再解包或索引。
+- Raw Execution ID 仅作为执行关联保留，不作为 Verified Identity 证据。
+- Assessment 新增 `identity_status`；非法 Identity 时为 UNRESOLVED、assessment_status=BLOCKED、independent_evidence_valid=false。
+- Device/Package/APK 保持 null，不使用 Raw 或其他 Execution 补齐。
+- Assessment 其他关联字段允许 null，避免构造看似有效的假身份；正常 VERIFIED 路径不变。
+- JSON、Manifest、Markdown 均保留 Execution 并一致表达 TARGET_IDENTITY_UNRESOLVED、无统一顶层 Target、device_live_completed=false。
+
+新增 6 个完整 main() 测试，覆盖 None/list/string、单执行 None、双执行 None、Raw 完整不补齐和 Execution ID 关联保留。三种报告均实际生成并解析，无 TypeError/KeyError，Execution 不被静默丢弃。
+
+未重新执行设备，未修改历史原始 Evidence。
+
 ## 完整回归
 
-`.venv/bin/pytest -q tests/unit tests/integration --tb=short`：**829 passed，0 failed，0 skipped**，1 个既有 Starlette TestClient 弃用警告。Phase 3D-4 Independent Evidence Verification 相关测试同时通过。
+`.venv/bin/pytest -q tests/unit tests/integration --tb=short`：**835 passed，0 failed，0 skipped**，1 个既有 Starlette TestClient 弃用警告。Phase 3D-4 Independent Evidence Verification 相关测试同时通过。

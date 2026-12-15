@@ -132,14 +132,21 @@ def main():
         raw, paths = _paths(raw_path, args.state_dir)
         verified = verify_posture_execution(*paths)
         live = assessment_device_live_eligible(raw, verified)
+        raw_test = raw["tests"][0]
+        if not isinstance(verified.get("identity"), dict):
+            verified["execution_correlation"] = {
+                key: raw_test.get(key) for key in (
+                    "task_id", "execution_id", "validation_id", "dispatch_id", "candidate_id", "plan_id")
+            }
         assessment = assess_execution(verified, source="DEVICE_LIVE" if live else "SIMULATED")
         raw_reports.append({"kind": name, "raw": raw})
         assessments.append(assessment)
         raw_target = raw["target"]
         verified_executions.append({
             "kind": name, "verified": verified, "assessment_id": assessment.assessment_id,
-            "device_live_eligible": live, "execution_id": verified["identity"]["execution_id"],
-            "verified_target_identity": execution_target_identity(verified["identity"]),
+            "device_live_eligible": live, "execution_id": raw_test["execution_id"],
+            "verified_execution_id": verified["identity"].get("execution_id") if isinstance(verified.get("identity"), dict) else None,
+            "verified_target_identity": execution_target_identity(verified.get("identity") or {}),
             "raw_target_identity": execution_target_identity({
                 "device_id": raw_target.get("device_serial"), "package_name": raw_target.get("package_name"),
                 "apk_sha256": raw_target.get("apk_sha256")}),

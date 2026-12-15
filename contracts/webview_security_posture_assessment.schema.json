@@ -142,8 +142,16 @@
           "type": "string"
         },
         "dispatch_id": {
-          "title": "Dispatch Id",
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dispatch Id"
         },
         "error": {
           "anyOf": [
@@ -358,7 +366,6 @@
         "source_method",
         "webview_instance_id",
         "activity_instance_id",
-        "dispatch_id",
         "timestamp",
         "event_monotonic_ms",
         "evidence_ref",
@@ -441,8 +448,16 @@
       "type": "boolean"
     },
     "candidate_id": {
-      "title": "Candidate Id",
-      "type": "string"
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Candidate Id"
     },
     "device_id": {
       "anyOf": [
@@ -457,8 +472,16 @@
       "title": "Device Id"
     },
     "dispatch_id": {
-      "title": "Dispatch Id",
-      "type": "string"
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Dispatch Id"
     },
     "evidence_refs": {
       "items": {
@@ -468,8 +491,16 @@
       "type": "array"
     },
     "execution_id": {
-      "title": "Execution Id",
-      "type": "string"
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Execution Id"
     },
     "findings": {
       "items": {
@@ -477,6 +508,15 @@
       },
       "title": "Findings",
       "type": "array"
+    },
+    "identity_status": {
+      "default": "VERIFIED",
+      "enum": [
+        "VERIFIED",
+        "UNRESOLVED"
+      ],
+      "title": "Identity Status",
+      "type": "string"
     },
     "independent_evidence_valid": {
       "title": "Independent Evidence Valid",
@@ -521,16 +561,40 @@
       "title": "Package Name"
     },
     "plan_id": {
-      "title": "Plan Id",
-      "type": "string"
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Plan Id"
     },
     "script_artifact_id": {
-      "title": "Script Artifact Id",
-      "type": "string"
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Script Artifact Id"
     },
     "script_hash": {
-      "title": "Script Hash",
-      "type": "string"
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Script Hash"
     },
     "security_outcome": {
       "const": "NOT_EVALUATED",
@@ -539,8 +603,16 @@
       "type": "string"
     },
     "session_id": {
-      "title": "Session Id",
-      "type": "string"
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Session Id"
     },
     "source": {
       "default": "SIMULATED",
@@ -554,25 +626,32 @@
       "type": "string"
     },
     "task_id": {
-      "title": "Task Id",
-      "type": "string"
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Task Id"
     },
     "validation_id": {
-      "title": "Validation Id",
-      "type": "string"
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Validation Id"
     }
   },
   "required": [
     "assessment_id",
-    "task_id",
-    "execution_id",
-    "validation_id",
-    "session_id",
-    "candidate_id",
-    "plan_id",
-    "dispatch_id",
-    "script_artifact_id",
-    "script_hash",
     "observed_at",
     "assessment_status",
     "instances",
