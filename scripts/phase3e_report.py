@@ -11,25 +11,58 @@ from android_runtime.webview_assessment import assess_execution, verify_posture_
 
 
 def assessment_device_live_eligible(raw: dict, verified: dict) -> bool:
-    """Single source of truth for Phase 3E DEVICE_LIVE eligibility."""
-    if not raw or not verified:
+    """Cross-check caller status against independently reconstructed identity/Evidence."""
+    try:
+        if not isinstance(raw, dict) or not isinstance(verified, dict) or verified.get("chain_complete") is not True:
+            return False
+        tests = raw.get("tests")
+        if not isinstance(tests, list) or len(tests) != 1 or not isinstance(tests[0], dict):
+            return False
+        test = tests[0]
+        identity = verified.get("identity") or {}
+        checks = verified.get("checks") or {}
+        intent_live = test.get("intent_delivery_live") or {}
+        target = raw.get("target") or {}
+        required_identity = {
+            "execution_id": test.get("execution_id"), "task_id": test.get("task_id"),
+            "validation_id": test.get("validation_id"), "dispatch_id": test.get("dispatch_id"),
+            "candidate_id": test.get("candidate_id"), "plan_id": test.get("plan_id"),
+            "device_id": target.get("device_serial"), "package_name": target.get("package_name"),
+            "apk_sha256": target.get("apk_sha256"),
+        }
+        if any(not isinstance(value, str) or not value for value in required_identity.values()):
+            return False
+        if any(identity.get(key) != value for key, value in required_identity.items()):
+            return False
+        return bool(
+            raw.get("source") == "DEVICE_LIVE"
+            and raw.get("overall_status") == "DEVICE_LIVE"
+            and test.get("evidence_chain_status") == "COMPLETE"
+            and intent_live.get("status") == "PASS"
+            and intent_live.get("activity_received") is True
+            and test.get("dispatch_status") == "SENT"
+            and checks.get("task_result_succeeded") is True
+            and checks.get("script_completed") is True
+            and checks.get("raw_dispatch_evidence_valid") is True
+            and checks.get("raw_activity_received_valid") is True
+        )
+    except Exception:
         return False
-    test = (raw.get("tests") or [{}])[0]
-    intent_live = test.get("intent_delivery_live") or {}
-    return bool(
-        raw.get("source") == "DEVICE_LIVE"
-        and raw.get("overall_status") == "DEVICE_LIVE"
-        and test.get("evidence_chain_status") == "COMPLETE"
-        and intent_live.get("status") == "PASS"
-        and intent_live.get("activity_received") is True
-        and test.get("dispatch_status") == "SENT"
-        and verified.get("chain_complete") is True
-    )
-
 
 
 def aggregate_device_live_executions(executions: list[dict]) -> bool:
-    return bool(executions) and all(item.get("device_live_eligible") is True for item in executions)
+    if not isinstance(executions, list) or not executions:
+        return False
+    try:
+        assessment_ids = [item["assessment_id"] for item in executions]
+        execution_ids = [item["execution_id"] for item in executions]
+        if any(not isinstance(value, str) or not value for value in assessment_ids + execution_ids):
+            return False
+        if len(set(assessment_ids)) != len(assessment_ids) or len(set(execution_ids)) != len(execution_ids):
+            return False
+        return all(item.get("device_live_eligible") is True for item in executions)
+    except (KeyError, TypeError):
+        return False
 
 
 def _paths(raw_path, state_dir):
@@ -61,7 +94,7 @@ def main():
         raw_reports.append({"kind": name, "raw": raw})
         assessments.append(assessment)
         verified_executions.append({"kind": name, "verified": verified, "assessment_id": assessment.assessment_id,
-                                    "device_live_eligible": live})
+                                    "device_live_eligible": live, "execution_id": verified["identity"]["execution_id"]})
     all_observations = [item for assessment in assessments for item in assessment.observations]
     all_findings = [item for assessment in assessments for item in assessment.findings]
     instances = [item for assessment in assessments for item in assessment.instances]

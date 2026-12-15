@@ -451,6 +451,10 @@
       "title": "Evidence Refs",
       "type": "array"
     },
+    "execution_id": {
+      "title": "Execution Id",
+      "type": "string"
+    },
     "findings": {
       "items": {
         "$ref": "#/$defs/PostureFinding"
@@ -537,6 +541,7 @@
   "required": [
     "assessment_id",
     "task_id",
+    "execution_id",
     "validation_id",
     "device_id",
     "package_name",

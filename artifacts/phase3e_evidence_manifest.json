@@ -3,7 +3,7 @@
   "source": "DEVICE_LIVE",
   "status": "COMPLETE",
   "assessment_status": "PARTIAL",
-  "generated_at": "2026-12-15T06:19:08.290629+00:00",
+  "generated_at": "2026-12-15T07:10:40.020372+00:00",
   "chain_semantics": "Task -> TaskResult -> Validation -> Device -> Package -> APK Hash -> Session -> Candidate -> Plan -> Dispatch -> Script Artifact -> Runtime Evidence -> Assessment",
   "executions": [
     {
@@ -12,6 +12,7 @@
       "identity": {
         "task_id": "TASK_0ca65063144f11f7afa7e7f00461f26b",
         "validation_id": "VAL_8b7ee2ecd8d24fb9b733efb38ad1b2a0",
+        "execution_id": "EXE_bd54316a6ea54f5a873ba9e179241b43",
         "device_id": "9B071FFBA005TL",
         "package_name": "com.insecureshop",
         "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
@@ -43,6 +44,9 @@
       "debugging": "observation_type='DEBUGGING' property='webContentsDebuggingEnabled' observed_value=None collection_status='UNSUPPORTED' error='Android exposes no public read-only Web contents debugging Getter' source_method='WebView.isWebContentsDebuggingEnabled' webview_instance_id=None activity_instance_id=None dispatch_id='DSP_3399628bbbc445fc9de08d6a03288643' timestamp=datetime.datetime(2026, 12, 15, 5, 48, 50, 662211, tzinfo=datetime.timezone.utc) event_monotonic_ms=1200185739 evidence_ref='script://EXE_bd54316a6ea54f5a873ba9e179241b43/message/7' scope='PROCESS_GLOBAL' interface_event=None interface_class=None interface_name=None url_parse_status=None url_scheme=None url_host=None is_https=None is_file=None is_content=None",
       "checks": {
         "execution_identity_valid": true,
+        "task_result_succeeded": true,
+        "script_completed": true,
+        "evidence_task_identity_valid": true,
         "script_identity_valid": true,
         "artifact_hash_valid": true,
         "archived_source_valid": true,
@@ -53,7 +57,9 @@
         "apk_identity_valid": true,
         "message_evidence_refs_valid": true,
         "raw_hook_evidence_valid": true,
-        "raw_posture_message_valid": true
+        "raw_posture_message_valid": true,
+        "raw_dispatch_evidence_valid": true,
+        "raw_activity_received_valid": true
       },
       "chain_complete": true,
       "limitations": [],
@@ -68,7 +74,7 @@
         "script://EXE_bd54316a6ea54f5a873ba9e179241b43/message/6",
         "script://EXE_bd54316a6ea54f5a873ba9e179241b43/message/7"
       ],
-      "validated_at": "2026-12-15 06:19:08.279591+00:00",
+      "validated_at": "2026-12-15 07:10:40.010942+00:00",
       "files": {
         "validation": {
           "path": "artifacts/phase3e-runtime/tasks/active-validations/VAL_8b7ee2ecd8d24fb9b733efb38ad1b2a0.json",
@@ -103,6 +109,7 @@
       "identity": {
         "task_id": "TASK_2890f7c97a7a16ef109c600be1293440",
         "validation_id": "VAL_885aeab41d744a0d8318071704e6203d",
+        "execution_id": "EXE_c9f830e72a7e470594bc3af8a7ae05ed",
         "device_id": "9B071FFBA005TL",
         "package_name": "com.insecureshop",
         "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
@@ -136,6 +143,9 @@
       "debugging": "observation_type='DEBUGGING' property='webContentsDebuggingEnabled' observed_value=None collection_status='UNSUPPORTED' error='Android exposes no public read-only Web contents debugging Getter' source_method='WebView.isWebContentsDebuggingEnabled' webview_instance_id=None activity_instance_id=None dispatch_id='DSP_29f1f2299b584e6ab7a1a29dd09e0411' timestamp=datetime.datetime(2026, 12, 15, 5, 52, 41, 201266, tzinfo=datetime.timezone.utc) event_monotonic_ms=1200416281 evidence_ref='script://EXE_c9f830e72a7e470594bc3af8a7ae05ed/message/8' scope='PROCESS_GLOBAL' interface_event=None interface_class=None interface_name=None url_parse_status=None url_scheme=None url_host=None is_https=None is_file=None is_content=None",
       "checks": {
         "execution_identity_valid": true,
+        "task_result_succeeded": true,
+        "script_completed": true,
+        "evidence_task_identity_valid": true,
         "script_identity_valid": true,
         "artifact_hash_valid": true,
         "archived_source_valid": true,
@@ -146,7 +156,9 @@
         "apk_identity_valid": true,
         "message_evidence_refs_valid": true,
         "raw_hook_evidence_valid": true,
-        "raw_posture_message_valid": true
+        "raw_posture_message_valid": true,
+        "raw_dispatch_evidence_valid": true,
+        "raw_activity_received_valid": true
       },
       "chain_complete": true,
       "limitations": [],
@@ -162,7 +174,7 @@
         "script://EXE_c9f830e72a7e470594bc3af8a7ae05ed/message/13",
         "script://EXE_c9f830e72a7e470594bc3af8a7ae05ed/message/8"
       ],
-      "validated_at": "2026-12-15 06:19:08.287836+00:00",
+      "validated_at": "2026-12-15 07:10:40.017842+00:00",
       "files": {
         "validation": {
           "path": "artifacts/phase3e-runtime/tasks/active-validations/VAL_885aeab41d744a0d8318071704e6203d.json",

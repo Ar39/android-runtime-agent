@@ -7,7 +7,8 @@ from android_runtime.webview_assessment.models import PostureObservation
 
 NOW = datetime.now(timezone.utc)
 IDENTITY = {
-    "task_id": "TASK_" + "a" * 32, "validation_id": "VAL_" + "b" * 32,
+    "task_id": "TASK_" + "a" * 32, "execution_id": "EXE_" + "0" * 32,
+    "validation_id": "VAL_" + "b" * 32,
     "device_id": "device", "package_name": "com.insecureshop", "apk_sha256": "c" * 64,
     "session_id": "SES_" + "d" * 32, "candidate_id": "CAND_" + "e" * 24,
     "plan_id": "IVP_" + "f" * 24, "dispatch_id": "DSP_" + "1" * 32,

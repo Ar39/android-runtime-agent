@@ -122,6 +122,22 @@ Anchor 仅接受实际注册的精确 Hook/Method：
 
 本次没有重新执行真实设备 Intent，没有修改历史原始 DEVICE_LIVE 文件；仅更新 Verifier、派生报告和测试。
 
+## Recovery Fix 2：端到端身份与 Manifest 一致性
+
+第一轮 Recovery 统一了 DEVICE_LIVE 条件、基础 Anchor 和 Debugging UNSUPPORTED。本轮继续发现并完成以下定向加固：
+
+- Raw Report 的 Execution、Task、Validation、Dispatch、Candidate、Plan、Device、Package、APK 必须与 Independent Verified Identity 一致；不再只相信 raw 状态字段。
+- Independent Verifier 新增 TaskResult SUCCEEDED、Script COMPLETED、Evidence Task Identity、原始 Dispatch/Intent Sent/Runtime Complete/Activity RECEIVED 检查。
+- Activity RECEIVED 还必须匹配目标 action/data/PID/Activity Hook，并位于有效 Dispatch/Intent Sent 之后。
+- observation_refs 必须完整且唯一；缺失、重复、跨 Execution、NaN/Infinity、销毁 Activity 和跨 Script Artifact 事件均 fail closed。
+- 顶层聚合拒绝空列表、缺失/重复 Assessment ID、缺失/重复 Execution ID 和任何单项失败。不同测试种类仍使用各自真实 Execution，但每个 Assessment/Execution 必须唯一且身份一致。
+- Assessment Contract 显式增加 `execution_id`，Schema 已更新；Raw、Manifest 和 Assessment 可端到端核对。
+- 修改 Manifest 汇总字段不会参与原始 Evidence 的独立验证，也不能改变 DEVICE_LIVE 事实。
+
+新增/扩展测试覆盖异常 Verifier、缺字段、Raw/Manifest 身份错配、缺失原始事件、重复 Assessment/Execution、跨 Execution/Script、Activity DESTROYED、observation_refs 重复/缺失、NaN/Infinity 和 Manifest 汇总篡改。
+
+本轮使用现有 Pixel 4 XL 原始 Evidence 重验，Explicit/Implicit 均保持 `chain_complete=true` 和 DEVICE_LIVE eligibility=true；未重新执行设备 Intent，未修改原始设备文件。Assessment 仍因 Debugging UNSUPPORTED 为 PARTIAL，Manifest 为 COMPLETE。
+
 ## 完整回归
 
-`.venv/bin/pytest -q tests/unit tests/integration --tb=short`：**768 passed，0 failed，0 skipped**，1 个既有 Starlette TestClient 弃用警告。Phase 3D-4 Independent Evidence Verification 相关测试同时通过。
+`.venv/bin/pytest -q tests/unit tests/integration --tb=short`：**791 passed，0 failed，0 skipped**，1 个既有 Starlette TestClient 弃用警告。Phase 3D-4 Independent Evidence Verification 相关测试同时通过。

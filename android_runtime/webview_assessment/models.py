@@ -60,6 +60,7 @@ class WebViewInstanceSummary(ContractModel):
 class WebViewPostureAssessment(ContractModel):
     assessment_id: str
     task_id: str
+    execution_id: str
     validation_id: str
     device_id: str
     package_name: str

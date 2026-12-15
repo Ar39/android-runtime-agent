@@ -57,3 +57,19 @@ def test_phase3e_report_values_match_raw_getter_messages_and_schema():
             if message["payload"].get("type") == "webview_settings_observation":
                 for prop in message["payload"]["properties"]:
                     assert reported[message["evidence_ref"], prop["property"]] == prop["observed_value"]
+
+
+def test_manifest_summary_tampering_cannot_change_original_evidence_verification(tmp_path):
+    from scripts.phase3e_report import _paths
+    from android_runtime.webview_assessment import verify_posture_execution
+    manifest_path = ROOT / "artifacts/phase3e_evidence_manifest.json"
+    tampered = json.loads(manifest_path.read_text())
+    tampered["status"] = "DEVICE_LIVE_COMPLETED"
+    for execution in tampered["executions"]:
+        execution["chain_complete"] = True
+    (tmp_path / "manifest.json").write_text(json.dumps(tampered))
+    for name in ("explicit", "implicit"):
+        _raw, paths = _paths(ROOT / f"artifacts/phase3e_{name}_result.json", ROOT / "artifacts/phase3e-runtime")
+        verified = verify_posture_execution(*paths)
+        assert verified["chain_complete"] is True
+        assert verified["identity"]["execution_id"] not in {None, ""}

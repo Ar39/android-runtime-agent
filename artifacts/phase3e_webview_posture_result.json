@@ -4,7 +4,7 @@
   "source": "DEVICE_LIVE",
   "device_live_completed": true,
   "assessment_status": "PARTIAL",
-  "generated_at": "2026-12-15T06:19:08.290018+00:00",
+  "generated_at": "2026-12-15T07:10:40.019916+00:00",
   "device": {
     "serial": "9B071FFBA005TL",
     "android_version": "13",
@@ -19,6 +19,7 @@
     {
       "assessment_id": "WPA_d7b8a95362821dbe28b0534b09025217",
       "task_id": "TASK_0ca65063144f11f7afa7e7f00461f26b",
+      "execution_id": "EXE_bd54316a6ea54f5a873ba9e179241b43",
       "validation_id": "VAL_8b7ee2ecd8d24fb9b733efb38ad1b2a0",
       "device_id": "9B071FFBA005TL",
       "package_name": "com.insecureshop",
@@ -316,6 +317,7 @@
     {
       "assessment_id": "WPA_2b9ed0677c0c9253ed4a82f407f2bfba",
       "task_id": "TASK_2890f7c97a7a16ef109c600be1293440",
+      "execution_id": "EXE_c9f830e72a7e470594bc3af8a7ae05ed",
       "validation_id": "VAL_885aeab41d744a0d8318071704e6203d",
       "device_id": "9B071FFBA005TL",
       "package_name": "com.insecureshop",
@@ -965,35 +967,34 @@
   "vulnerability_verified": false,
   "test_results": {
     "unit": {
-      "passed": 24,
+      "passed": 38,
       "failed": 0,
       "skipped": 0
     },
     "integration": {
-      "focused_passed": 17,
+      "focused_passed": 26,
       "failed": 0,
       "skipped": 0
     },
     "full_regression": {
       "command": ".venv/bin/pytest -q tests/unit tests/integration --tb=short",
-      "passed": 768,
+      "passed": 791,
       "failed": 0,
       "skipped": 0
     },
     "device_live_executions": 2,
-    "note": "Recovery uses original Evidence revalidation; no additional DEVICE_LIVE execution"
+    "note": "Recovery Fix 2 revalidates original Evidence; no additional device execution"
   },
-  "live_status_anchor_recovery": {
-    "single_and_top_level_status_unified": true,
-    "execution_device_live_eligibility": {
-      "EXPLICIT": true,
-      "IMPLICIT": true
-    },
-    "anchor_hook_method_allowlist_enforced": true,
-    "settings_strictly_after_anchor_and_activity_receipt": true,
-    "debugging_collection_status": "UNSUPPORTED",
+  "evidence_integrity_recovery_2": {
+    "raw_and_verified_identity_cross_checked": true,
+    "task_script_dispatch_activity_completion_verified": true,
+    "observation_refs_unique_and_complete": true,
+    "assessment_execution_id_bound": true,
+    "duplicate_assessment_or_execution_rejected": true,
+    "manifest_summary_tampering_ignored_by_verifier": true,
     "original_device_evidence_modified": false,
     "device_reexecution_performed": false,
-    "original_evidence_reverification": "PASS"
+    "original_evidence_reverification": "PASS",
+    "manifest_status": "COMPLETE"
   }
 }

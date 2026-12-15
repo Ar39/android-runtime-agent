@@ -81,6 +81,9 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
     }
     checks = {
         "execution_identity_valid": evidence.get("execution_id") == task_document["result"].get("script_execution_id"),
+        "task_result_succeeded": task_document["result"].get("status") == "SUCCEEDED",
+        "script_completed": evidence.get("execution_status") == "SCRIPT_COMPLETED",
+        "evidence_task_identity_valid": evidence.get("task_id") == task_document["task"].get("task_id") == task_document["result"].get("task_id"),
         "script_identity_valid": evidence.get("script_id") == artifact.get("script_id"),
         "artifact_hash_valid": compute_script_hash(registered_source) == artifact["script_hash"] == evidence.get("script_hash"),
         "archived_source_valid": registered_source == artifact["source"],
@@ -96,7 +99,8 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
     messages = evidence.get("frida_messages") or []
     observations = task_document["result"].get("observations") or []
     refs_seen = set()
-    refs_valid = len(observations) == len(messages)
+    declared_refs = evidence.get("observation_refs") or []
+    refs_valid = len(observations) == len(messages) and len(declared_refs) == len(set(declared_refs))
     parsed = []
     last_wall = None
     for index, message in enumerate(messages, 1):
@@ -110,6 +114,7 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
             message.get("sequence") == index and message.get("evidence_ref") == ref
             and ref not in refs_seen and message.get("message_type") == "send"
             and payload.get("binding") == expected_binding and wall is not None
+            and ref in declared_refs
             and (last_wall is None or wall is None or wall >= last_wall)
         )
         if index <= len(observations):
@@ -138,6 +143,9 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
     debugging = None
     debugging_seen = False
     dispatch_mono = None
+    dispatch_boundary = None
+    intent_sent_boundary = None
+    runtime_complete_boundary = None
     raw_valid = True
 
     def target_receipt(payload, index, wall):
@@ -146,6 +154,7 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
         return bool(
             payload.get("dispatch_id") == dispatch_id and dispatch_mono is not None
             and type(mono) is int and mono >= dispatch_mono and receipt is not None
+            and payload.get("activity_lifecycle_state") != "DESTROYED"
             and receipt["index"] < index and mono > receipt["mono"] and wall is not None
             and receipt["wall"] is not None and wall >= receipt["wall"]
         )
@@ -166,13 +175,29 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
         kind = payload.get("type")
         if kind == "dispatch_started":
             mono = payload.get("dispatch_monotonic_ms")
-            if payload.get("dispatch_id") == dispatch_id and type(mono) is int and mono >= 0:
+            if (payload.get("dispatch_id") == dispatch_id and type(mono) is int and mono >= 0
+                    and checks["raw_hook_evidence_valid"] and index > 1 and wall is not None):
                 dispatch_mono = mono
+                dispatch_boundary = {"index": index, "wall": wall, "mono": mono}
+        elif kind == "intent_sent":
+            if (dispatch_boundary is not None and index > dispatch_boundary["index"]
+                    and payload.get("dispatch_id") == dispatch_id and wall is not None):
+                intent_sent_boundary = {"index": index, "wall": wall}
+        elif kind == "runtime_task_complete":
+            if intent_sent_boundary is not None and index > intent_sent_boundary["index"] and payload.get("sent") is True:
+                runtime_complete_boundary = {"index": index, "wall": wall}
         elif kind == "activity_received":
             aid = payload.get("activity_instance_id")
             mono = payload.get("event_monotonic_ms")
             if (payload.get("dispatch_id") == dispatch_id and isinstance(aid, str) and aid
-                    and payload.get("component") == intent["component"] and type(mono) is int):
+                    and payload.get("component") == intent["component"] and type(mono) is int
+                    and dispatch_boundary is not None and intent_sent_boundary is not None
+                    and index > intent_sent_boundary["index"] and mono >= dispatch_mono
+                    and wall is not None and wall >= intent_sent_boundary["wall"]
+                    and payload.get("action") == intent["action"] and payload.get("data_uri") == intent["data_uri"]
+                    and payload.get("pid") == target["pid"]
+                    and payload.get("hook") in {"Activity.onCreate", "Activity.onNewIntent"}
+                    and payload.get("hook") in installed):
                 receipts.setdefault((dispatch_id, aid), {"index": index, "wall": wall, "mono": mono})
         elif kind == "webview_invocation":
             wid = payload.get("webview_instance_id") or payload.get("webview_instance")
@@ -180,7 +205,9 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
             method = payload.get("method")
             hook = payload.get("hook")
             mono = payload.get("event_monotonic_ms")
-            if (not target_receipt(payload, index, wall)
+            if (not checks["execution_identity_valid"] or not checks["script_identity_valid"]
+                    or message.get("evidence_ref") != ref or payload.get("binding") != expected_binding
+                    or not target_receipt(payload, index, wall)
                     or not isinstance(wid, str) or not wid or not isinstance(aid, str) or not aid
                     or hook not in ANCHOR_METHODS or ANCHOR_METHODS.get(hook) != method
                     or hook not in installed or type(mono) is not int):
@@ -286,8 +313,14 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
                 target_instance["interfaces"].append(item)
     raw_valid = not instance_errors
     checks["raw_posture_message_valid"] = raw_valid
+    checks["raw_dispatch_evidence_valid"] = bool(
+        dispatch_boundary is not None and intent_sent_boundary is not None and runtime_complete_boundary is not None
+        and dispatch_boundary["index"] < intent_sent_boundary["index"] < runtime_complete_boundary["index"]
+    )
+    checks["raw_activity_received_valid"] = bool(receipts)
     identity = {
         "task_id": task_document["task"]["task_id"], "validation_id": validation["validation_id"],
+        "execution_id": evidence.get("execution_id"),
         "device_id": target["device_serial"], "package_name": target["package_name"],
         "apk_sha256": intent["apk_sha256"], "session_id": validation["session_id"],
         "candidate_id": validation["candidate_id"], "plan_id": validation["validation_plan_id"],

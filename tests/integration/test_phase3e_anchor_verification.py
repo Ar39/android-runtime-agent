@@ -127,7 +127,7 @@ def test_missing_invocation_monotonic_cannot_anchor(tmp_path):
     assert not verified["chain_complete"] and not verified_settings(verified)
 
 
-@pytest.mark.parametrize("mono", [-1, 0])
+@pytest.mark.parametrize("mono", [-1, 0, float("nan"), float("inf"), "100"])
 def test_illegal_or_backward_monotonic_anchor_fails_closed(tmp_path, mono):
     case = make_case(tmp_path)
     data = document(case)
@@ -135,3 +135,46 @@ def test_illegal_or_backward_monotonic_anchor_fails_closed(tmp_path, mono):
     save(case, data)
     verified = verify_posture_execution(*case["paths"])
     assert not verified["chain_complete"] and not verified_settings(verified)
+
+
+def test_cross_execution_invocation_cannot_anchor_settings(tmp_path):
+    case = make_case(tmp_path)
+    data = document(case)
+    data["execution_id"] = "EXE_" + "f" * 32
+    save(case, data)
+    verified = verify_posture_execution(*case["paths"])
+    assert not verified["chain_complete"] and not verified_settings(verified)
+    assert not verified["checks"]["execution_identity_valid"]
+
+
+def test_foreign_script_artifact_invocation_cannot_anchor_settings(tmp_path):
+    case = make_case(tmp_path)
+    data = document(case)
+    data["script_id"] = "SCR_" + "f" * 32
+    save(case, data)
+    verified = verify_posture_execution(*case["paths"])
+    assert not verified["chain_complete"] and not verified_settings(verified)
+    assert not verified["checks"]["script_identity_valid"]
+
+
+def test_destroyed_activity_invocation_cannot_anchor_settings(tmp_path):
+    case = make_case(tmp_path)
+    data = document(case)
+    invocation(data)["payload"]["activity_lifecycle_state"] = "DESTROYED"
+    save(case, data)
+    verified = verify_posture_execution(*case["paths"])
+    assert not verified["chain_complete"] and not verified_settings(verified)
+
+
+@pytest.mark.parametrize("mode", ["duplicate", "missing"])
+def test_manifest_observation_refs_must_be_unique_and_complete(tmp_path, mode):
+    case = make_case(tmp_path)
+    data = document(case)
+    if mode == "duplicate":
+        data["observation_refs"][1] = data["observation_refs"][0]
+    else:
+        data["observation_refs"].remove(settings(data)["evidence_ref"])
+    save(case, data)
+    verified = verify_posture_execution(*case["paths"])
+    assert not verified["chain_complete"]
+    assert not verified["checks"]["message_evidence_refs_valid"]
