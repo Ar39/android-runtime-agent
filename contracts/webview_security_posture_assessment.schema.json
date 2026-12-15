@@ -409,8 +409,16 @@
   "additionalProperties": false,
   "properties": {
     "apk_sha256": {
-      "title": "Apk Sha256",
-      "type": "string"
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Apk Sha256"
     },
     "assessment_id": {
       "title": "Assessment Id",
@@ -437,8 +445,16 @@
       "type": "string"
     },
     "device_id": {
-      "title": "Device Id",
-      "type": "string"
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Device Id"
     },
     "dispatch_id": {
       "title": "Dispatch Id",
@@ -493,8 +509,16 @@
       "type": "string"
     },
     "package_name": {
-      "title": "Package Name",
-      "type": "string"
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Package Name"
     },
     "plan_id": {
       "title": "Plan Id",
@@ -543,9 +567,6 @@
     "task_id",
     "execution_id",
     "validation_id",
-    "device_id",
-    "package_name",
-    "apk_sha256",
     "session_id",
     "candidate_id",
     "plan_id",

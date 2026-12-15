@@ -27,7 +27,8 @@ def apply_identity(raw, identity):
                          apk_sha256=identity["apk_sha256"])
 
 
-def run_report(tmp_path, monkeypatch, *, identities=None, verified_identities=None, remove=None, reverse=False):
+def run_report(tmp_path, monkeypatch, *, identities=None, verified_identities=None, remove=None, reverse=False,
+               verified_transform=None):
     tmp_path.mkdir(parents=True, exist_ok=True)
     originals = {
         "EXPLICIT": json.loads((ROOT / "artifacts/phase3e_explicit_result.json").read_text()),
@@ -59,6 +60,8 @@ def run_report(tmp_path, monkeypatch, *, identities=None, verified_identities=No
             except KeyError:
                 desired = {key: verified["identity"][key] for key in ("device_id", "package_name", "apk_sha256")}
         verified["identity"].update(desired)
+        if verified_transform is not None:
+            verified = verified_transform(verified, kind)
         return verified
 
     monkeypatch.setattr(report, "verify_posture_execution", fake_verify)
@@ -144,3 +147,62 @@ def test_final_target_classification_does_not_depend_on_report_order(tmp_path, m
         assert_no_unified_target(result, markdown, "MULTIPLE_TARGETS")
     assert first["target_classification"] == second["target_classification"]
     assert first["target_identity"] == second["target_identity"] is None
+
+
+def assert_unresolved_report_files(tmp_path, result, markdown, expected_kinds):
+    output = tmp_path / "out"
+    assert (output / "phase3e_webview_posture_result.json").is_file()
+    manifest_path = output / "phase3e_evidence_manifest.json"
+    assert manifest_path.is_file()
+    manifest = json.loads(manifest_path.read_text())
+    assert (output / "phase3e_assessment_report.md").is_file()
+    assert_no_unified_target(result, markdown, "TARGET_IDENTITY_UNRESOLVED")
+    for kind in expected_kinds:
+        assert result["execution_target_verification"][kind]["status"] == "UNRESOLVED"
+        assert result["execution_target_verification"][kind]["target_identity"] is None
+        assert result["execution_targets"][kind] is None
+        assert manifest["execution_target_verification"][kind]["status"] == "UNRESOLVED"
+    assert manifest["target_classification"] == "TARGET_IDENTITY_UNRESOLVED"
+
+
+def unresolved_transform(field):
+    def transform(verified, kind):
+        if field == "identity_none":
+            for name in ("device_id", "package_name", "apk_sha256"):
+                verified["identity"][name] = None
+        elif field == "invalid_apk":
+            verified["identity"]["apk_sha256"] = "not-a-sha256"
+        else:
+            verified["identity"].pop(field, None)
+        return verified
+    return transform
+
+
+@pytest.mark.parametrize("field", ["device_id", "package_name", "apk_sha256"])
+def test_final_missing_verified_target_field_still_generates_all_reports(tmp_path, monkeypatch, field):
+    result, markdown = run_report(tmp_path, monkeypatch, verified_transform=unresolved_transform(field))
+    assert_unresolved_report_files(tmp_path, result, markdown, ["EXPLICIT", "IMPLICIT"])
+
+
+def test_final_invalid_verified_apk_format_still_generates_all_reports(tmp_path, monkeypatch):
+    result, markdown = run_report(tmp_path, monkeypatch, verified_transform=unresolved_transform("invalid_apk"))
+    assert_unresolved_report_files(tmp_path, result, markdown, ["EXPLICIT", "IMPLICIT"])
+
+
+def test_final_none_verified_identity_is_not_backfilled_from_raw(tmp_path, monkeypatch):
+    result, markdown = run_report(tmp_path, monkeypatch, verified_transform=unresolved_transform("identity_none"))
+    assert_unresolved_report_files(tmp_path, result, markdown, ["EXPLICIT", "IMPLICIT"])
+    assert DEVICE_A not in (result["device"] or {})
+    assert result["package_name"] is None and result["apk_sha256"] is None
+
+
+def test_final_one_invalid_and_one_valid_execution_does_not_complete_device_live(tmp_path, monkeypatch):
+    def transform(verified, kind):
+        if kind == "IMPLICIT":
+            verified["identity"].pop("package_name")
+        return verified
+    result, markdown = run_report(tmp_path, monkeypatch, verified_transform=transform)
+    assert result["execution_target_verification"]["EXPLICIT"]["status"] == "VERIFIED"
+    assert_unresolved_report_files(tmp_path, result, markdown, ["IMPLICIT"])
+    assert result["execution_device_live_eligibility"]["EXPLICIT"] is True
+    assert result["execution_device_live_eligibility"]["IMPLICIT"] is False

@@ -22,7 +22,27 @@
       "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd"
     }
   },
-  "generated_at": "2026-12-15T07:39:16.305952+00:00",
+  "execution_target_verification": {
+    "EXPLICIT": {
+      "status": "VERIFIED",
+      "target_identity": {
+        "device_id": "9B071FFBA005TL",
+        "package_name": "com.insecureshop",
+        "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd"
+      },
+      "reason": null
+    },
+    "IMPLICIT": {
+      "status": "VERIFIED",
+      "target_identity": {
+        "device_id": "9B071FFBA005TL",
+        "package_name": "com.insecureshop",
+        "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd"
+      },
+      "reason": null
+    }
+  },
+  "generated_at": "2026-12-15T07:52:12.385743+00:00",
   "device": {
     "serial": "9B071FFBA005TL",
     "android_version": "13",
@@ -990,26 +1010,43 @@
       "skipped": 0
     },
     "integration": {
-      "focused_passed": 48,
+      "focused_passed": 54,
       "failed": 0,
       "skipped": 0
     },
     "full_regression": {
       "command": ".venv/bin/pytest -q tests/unit tests/integration --tb=short",
-      "passed": 823,
+      "passed": 829,
       "failed": 0,
       "skipped": 0
     },
     "device_live_executions": 2,
-    "note": "Final Target report isolation tests use existing Evidence only"
+    "note": "Unresolved Target report tests use existing Evidence only"
   },
-  "final_target_report_recovery_4": {
-    "target_classification": "SINGLE_TARGET",
-    "multiple_targets_never_inherit_first_raw": true,
-    "unresolved_target_never_inherits_first_raw": true,
-    "json_markdown_semantics_consistent": true,
-    "per_execution_targets_preserved": true,
-    "order_reversal_tested": true,
+  "unresolved_verified_target_recovery_5": {
+    "unresolved_verified_identity_never_backfilled_from_raw": true,
+    "json_manifest_markdown_generated_for_unresolved": true,
+    "per_execution_identity_status_recorded": true,
+    "single_target_execution_status": {
+      "EXPLICIT": {
+        "status": "VERIFIED",
+        "target_identity": {
+          "device_id": "9B071FFBA005TL",
+          "package_name": "com.insecureshop",
+          "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd"
+        },
+        "reason": null
+      },
+      "IMPLICIT": {
+        "status": "VERIFIED",
+        "target_identity": {
+          "device_id": "9B071FFBA005TL",
+          "package_name": "com.insecureshop",
+          "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd"
+        },
+        "reason": null
+      }
+    },
     "original_device_evidence_modified": false,
     "device_reexecution_performed": false
   }

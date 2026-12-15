@@ -171,16 +171,27 @@ def main():
         target = dict(raw_reports[0]["raw"]["target"])
         target.update(device_serial=aggregate_target["device_id"], package_name=aggregate_target["package_name"],
                       apk_sha256=aggregate_target["apk_sha256"])
-    execution_targets = {item["kind"]: item["verified_target_identity"] for item in verified_executions}
+    execution_targets = {item["kind"]: execution_target_identity(item.get("verified_target_identity") or {})
+                         for item in verified_executions}
+    execution_target_verification = {}
+    for item in verified_executions:
+        identity = execution_targets[item["kind"]]
+        execution_target_verification[item["kind"]] = (
+            {"status": "VERIFIED", "target_identity": identity, "reason": None}
+            if identity is not None else
+            {"status": "UNRESOLVED", "target_identity": None,
+             "reason": "Independent Verified Target Identity is missing, invalid, or incomplete"})
     result = {
         "schema_version": 1, "capability": "WEBVIEW_SECURITY_POSTURE_ASSESSMENT",
         "source": result_source, "device_live_completed": device_live,
         "assessment_status": assessment_status, "target_classification": target_classification,
         "target_identity": aggregate_target if target_classification == "SINGLE_TARGET" else None,
-        "execution_targets": execution_targets, "generated_at": utc_now().isoformat(),
+        "execution_targets": execution_targets, "execution_target_verification": execution_target_verification,
+        "generated_at": utc_now().isoformat(),
         "target_classification": target_classification,
         "target_identity": aggregate_target if target_classification == "SINGLE_TARGET" else None,
         "execution_targets": execution_targets,
+        "execution_target_verification": execution_target_verification,
         "device": ({"serial": target["device_serial"], "android_version": target["android_version"],
                     "android_sdk": target["android_sdk"]} if target is not None else None),
         "package_name": target["package_name"] if target is not None else None,
@@ -214,7 +225,8 @@ def main():
         "status": "COMPLETE" if all(item["verified"]["chain_complete"] for item in verified_executions) else "INSUFFICIENT_EVIDENCE",
         "assessment_status": assessment_status, "target_classification": target_classification,
         "target_identity": aggregate_target if target_classification == "SINGLE_TARGET" else None,
-        "execution_targets": execution_targets, "generated_at": utc_now().isoformat(),
+        "execution_targets": execution_targets, "execution_target_verification": execution_target_verification,
+        "generated_at": utc_now().isoformat(),
         "chain_semantics": "Task -> TaskResult -> Validation -> Device -> Package -> APK Hash -> Session -> Candidate -> Plan -> Dispatch -> Script Artifact -> Runtime Evidence -> Assessment",
         "executions": [
             {"kind": item["kind"], "assessment_id": item["assessment_id"], **item["verified"]}
@@ -235,6 +247,8 @@ def main():
            ["- No unified top-level Target is emitted; see per-Execution Target identities."] ),
         f"- WebView instances: **{len(instances)}**", "",
         *([f"- Execution {kind}: device={identity['device_id']}, package={identity['package_name']}, apk={identity['apk_sha256']}"
+           if identity is not None else
+           f"- Execution {kind}: UNRESOLVED — {execution_target_verification[kind]['reason']}"
            for kind, identity in execution_targets.items()] if target is None else []),
         "## Actual WebSettings", "", "| WebView | Activity | Property | Value | Status | Evidence |", "|---|---|---|---|---|---|",
     ]

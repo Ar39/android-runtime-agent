@@ -172,6 +172,22 @@ JSON 与 Markdown 使用同一分类和身份来源。多 Target/未解析时 Ma
 
 本轮仍无需重新执行设备；正式历史 Evidence 分类为 SINGLE_TARGET，DEVICE_LIVE、PARTIAL Assessment 和 COMPLETE Manifest 语义保持不变。
 
+## Recovery Fix 5：Unresolved Verified Target Report Generation
+
+上一轮在 Verified Target Identity 无效时，`execution_targets` 可能包含 None，Markdown 直接索引会中断报告；Assessment Target 字段也可能因缺失而无法构造。
+
+本轮仅修复该降级路径：
+
+- `execution_targets` 对无效 Verified Identity 使用 null。
+- 新增 `execution_target_verification`，逐 Execution 记录 VERIFIED 或 UNRESOLVED、Target Identity 和原因。
+- Markdown 不再索引未验证 Identity；UNRESOLVED 明确输出原因。
+- Assessment 的 Device/Package/APK 字段允许 null，不用 Raw Target 或其他 Execution 补齐。
+- JSON、Evidence Manifest、Markdown 在一个或两个 Execution Verified Identity 无效时仍完整生成，分类为 TARGET_IDENTITY_UNRESOLVED，device_live_completed=false，顶层 Target 为 null。
+
+新增 6 个完整 main() 报告测试，覆盖 Verified 缺少 Device/Package/APK、非法 APK 格式、None Identity、Raw 完整但 Verified 不完整、一个无效一个有效和两个均无效；三种文件均实际生成并解析。SINGLE_TARGET 和 MULTIPLE_TARGETS 既有测试继续通过。
+
+未重新执行设备，未修改历史原始 Evidence。
+
 ## 完整回归
 
-`.venv/bin/pytest -q tests/unit tests/integration --tb=short`：**823 passed，0 failed，0 skipped**，1 个既有 Starlette TestClient 弃用警告。Phase 3D-4 Independent Evidence Verification 相关测试同时通过。
+`.venv/bin/pytest -q tests/unit tests/integration --tb=short`：**829 passed，0 failed，0 skipped**，1 个既有 Starlette TestClient 弃用警告。Phase 3D-4 Independent Evidence Verification 相关测试同时通过。

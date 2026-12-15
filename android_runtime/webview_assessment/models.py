@@ -62,9 +62,9 @@ class WebViewPostureAssessment(ContractModel):
     task_id: str
     execution_id: str
     validation_id: str
-    device_id: str
-    package_name: str
-    apk_sha256: str
+    device_id: str | None = None
+    package_name: str | None = None
+    apk_sha256: str | None = None
     session_id: str
     candidate_id: str
     plan_id: str
