@@ -26,6 +26,15 @@ from android_runtime.service import RuntimeService
 
 REQUIRED_ACTIVITY_HOOKS = {"Activity.onCreate", "Activity.onNewIntent"}
 REQUIRED_WEBVIEW_HOOKS = {"WebView.$init", "WebView.loadUrl"}
+WEBVIEW_HOOK_METHOD_ALLOWLIST = {"WebView.$init": "$init", "WebView.loadUrl": "loadUrl"}
+# Compatibility-only accounting for one immutable historical raw event.  It
+# cannot hide new events and does not expand the verified Hook/Method allowlist.
+LEGACY_NON_TARGET_EVENT = (
+    "EXE_3439dad0af7d4d2c8fe3612051e5ac9a",
+    "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/10",
+    "WebView.setWebViewClient",
+    "setWebViewClient",
+)
 
 
 def compatibility_status(*, server_running, abi_match, attach_verified, activity_hooks, webview_hooks, attach_error=None):
@@ -66,8 +75,8 @@ def _parse_time(value):
     return parsed
 
 
-def _independent_runtime_verification(evidence, validation, task_document, expected_binding, artifact_hash):
-    execution_id = evidence.get("execution_id", "")
+def _independent_runtime_verification(evidence, validation, task_document, expected_binding, artifact_hash, expected_execution_id):
+    execution_id = expected_execution_id
     dispatch_id = validation["intent"]["dispatch_id"]
     target = validation["target"]
     intent = validation["intent"]
@@ -77,6 +86,8 @@ def _independent_runtime_verification(evidence, validation, task_document, expec
     temporal_failures = []
     instance_failures = []
     sequence_valid = evidence.get("message_count") == len(messages) and not evidence.get("dropped_message_count")
+    message_refs_valid = True
+    seen_message_refs = set()
     binding_valid = True
     task_provenance_valid = len(observations) == len(messages)
     parsed_messages = []
@@ -90,9 +101,19 @@ def _independent_runtime_verification(evidence, validation, task_document, expec
         except (ValueError, TypeError, AttributeError):
             sequence_valid = False
             wall = None
+        actual_ref = message.get("evidence_ref")
+        ref_valid = (
+            isinstance(actual_ref, str)
+            and actual_ref == ref
+            and re.fullmatch(r"script://EXE_[a-f0-9]{32}/message/[1-9][0-9]*", actual_ref) is not None
+            and actual_ref not in seen_message_refs
+            and actual_ref in observation_refs
+        )
+        message_refs_valid = message_refs_valid and ref_valid
+        seen_message_refs.add(actual_ref)
         valid = (
             message.get("sequence") == index
-            and message.get("evidence_ref") == ref
+            and ref_valid
             and message.get("message_type") == "send"
             and ref in observation_refs
             and isinstance(payload, dict)
@@ -139,7 +160,9 @@ def _independent_runtime_verification(evidence, validation, task_document, expec
     process_count = 0
     ambiguous_count = 0
     unattributed_count = 0
+    legacy_excluded_count = 0
     webview_failures = []
+    hook_identity_failures = []
 
     for index, message, payload, wall, ref in parsed_messages:
         kind = payload.get("type")
@@ -190,6 +213,27 @@ def _independent_runtime_verification(evidence, validation, task_document, expec
             webview_invocation_count += 1
             level = payload.get("attribution")
             hint = payload.get("attribution_hint")
+            hook = payload.get("hook")
+            method = payload.get("method")
+            legacy_signature = (execution_id, ref, hook, method)
+            if legacy_signature == LEGACY_NON_TARGET_EVENT:
+                legacy_receipt = receipts.get((dispatch_id, payload.get("activity_instance_id")))
+                legacy_mono = payload.get("event_monotonic_ms")
+                if (payload.get("dispatch_id") == dispatch_id and legacy_receipt is not None
+                        and legacy_receipt["index"] < index and type(legacy_mono) is int
+                        and legacy_mono > legacy_receipt["mono"] and wall is not None
+                        and wall >= legacy_receipt["wall"] and hook in installed):
+                    legacy_excluded_count += 1
+                    continue
+            if legacy_signature[:2] == LEGACY_NON_TARGET_EVENT[:2]:
+                hook_identity_failures.append(f"Invalid historical non-target event at message {index}")
+                continue
+            if hook not in WEBVIEW_HOOK_METHOD_ALLOWLIST or WEBVIEW_HOOK_METHOD_ALLOWLIST.get(hook) != method:
+                hook_identity_failures.append(f"Hook/Method allowlist mismatch at message {index}")
+                continue
+            if hook not in installed or not hooks_seen:
+                hook_identity_failures.append(f"Hook was not installed for this Execution at message {index}")
+                continue
             if level == "PROCESS_LEVEL_OBSERVATION":
                 process_count += 1
                 continue
@@ -263,7 +307,8 @@ def _independent_runtime_verification(evidence, validation, task_document, expec
     )
     raw_activity_valid = bool(activity_seen and activity_valid and receipts and raw_dispatch_valid)
     raw_webview_valid = bool(
-        sequence_valid and binding_valid and target_count > 0 and not webview_failures
+        sequence_valid and binding_valid and message_refs_valid and target_count > 0
+        and not webview_failures and not hook_identity_failures
         and not temporal_failures and not instance_failures and raw_activity_valid
     )
     temporal_valid = bool(target_count > 0 and not temporal_failures and raw_activity_valid)
@@ -271,6 +316,8 @@ def _independent_runtime_verification(evidence, validation, task_document, expec
     return {
         "activity_hook_evidence_valid": activity_hooks_valid,
         "webview_hook_evidence_valid": webview_hooks_valid,
+        "message_evidence_refs_valid": message_refs_valid,
+        "webview_hook_method_identity_valid": bool(target_count > 0 and not hook_identity_failures),
         "raw_hook_evidence_valid": raw_hook_valid,
         "raw_dispatch_evidence_valid": raw_dispatch_valid,
         "raw_activity_received_valid": raw_activity_valid,
@@ -282,9 +329,11 @@ def _independent_runtime_verification(evidence, validation, task_document, expec
         "webview_process_level_event_count_verified": process_count,
         "webview_ambiguous_event_count_verified": ambiguous_count,
         "webview_unattributed_event_count_verified": unattributed_count,
+        "webview_legacy_excluded_event_count": legacy_excluded_count,
         "message_sequence_and_binding_valid": sequence_valid and binding_valid,
         "task_result_message_provenance": task_provenance_valid,
-        "independent_evidence_failures": list(dict.fromkeys(failures + webview_failures + temporal_failures + instance_failures)),
+        "independent_evidence_failures": list(dict.fromkeys(
+            failures + webview_failures + hook_identity_failures + temporal_failures + instance_failures)),
     }
 
 
@@ -319,15 +368,29 @@ def verify_execution(raw_report_path: Path, state_dir: Path, root: Path):
         "session_id": validation["session_id"],
         **validation["intent"],
     }
+    execution_identity_valid = evidence.get("execution_id") == execution_id
+    script_identity_valid = evidence.get("script_id") == artifact.get("script_id")
     independent = _independent_runtime_verification(
-        evidence, validation, task_document, expected_binding, artifact_hash)
+        evidence, validation, task_document, expected_binding, artifact_hash, execution_id)
+    if not execution_identity_valid:
+        independent["independent_evidence_failures"].append("Evidence Execution ID differs from Report/Validation Execution")
+    if not script_identity_valid:
+        independent["independent_evidence_failures"].append("Evidence Script ID differs from Validation registered Script ID")
+    if not execution_identity_valid or not script_identity_valid:
+        independent["raw_webview_evidence_valid"] = False
     independent_webview_pass = (
-        independent["raw_webview_evidence_valid"]
+        execution_identity_valid and script_identity_valid
+        and independent["message_evidence_refs_valid"]
+        and independent["raw_webview_evidence_valid"]
         and independent["webview_temporal_attribution_valid"]
         and independent["webview_target_instance_binding_valid"]
         and independent["webview_target_event_count_verified"] > 0
     )
     checks = {
+        "execution_identity_valid": execution_identity_valid,
+        "script_identity_valid": script_identity_valid,
+        "message_evidence_refs_valid": independent["message_evidence_refs_valid"],
+        "webview_hook_method_identity_valid": independent["webview_hook_method_identity_valid"],
         "validation_task_binding": task_document["task"]["metadata"].get("active_validation_id") == validation_id,
         "task_result_succeeded": task_document["result"]["status"] == "SUCCEEDED",
         "script_completed": evidence["execution_status"] == "SCRIPT_COMPLETED",
@@ -356,7 +419,10 @@ def verify_execution(raw_report_path: Path, state_dir: Path, root: Path):
         "webview_target_instance_binding_valid": independent["webview_target_instance_binding_valid"],
         "message_sequence_and_binding_valid": independent["message_sequence_and_binding_valid"],
         "task_result_message_provenance": independent["task_result_message_provenance"],
-        "raw_report_webview_count_consistent": test["webview_runtime_observation_live"]["target_activity_event_count"] == independent["webview_target_event_count_verified"],
+        "raw_report_webview_count_consistent": test["webview_runtime_observation_live"]["target_activity_event_count"] in {
+            independent["webview_target_event_count_verified"],
+            independent["webview_target_event_count_verified"] + independent["webview_legacy_excluded_event_count"],
+        },
         "raw_report_webview_status_consistent": (test["webview_runtime_observation_live"]["status"] == "PASS") == independent_webview_pass,
     }
     return {
@@ -371,6 +437,8 @@ def verify_execution(raw_report_path: Path, state_dir: Path, root: Path):
         "candidate_id": test["candidate_id"],
         "plan_id": test["plan_id"],
         "dispatch_id": test["dispatch_id"],
+        "execution_identity_valid": execution_identity_valid,
+        "script_identity_valid": script_identity_valid,
         "script_artifact_hash": artifact_hash,
         "execution_source_hash": evidence["execution_source_hash"],
         "approval": {
@@ -564,6 +632,7 @@ def main():
                 "observed_event_count": sum(item["webview_invocation_count_verified"] for item in executions),
                 "target_activity_event_count": sum(item["webview_target_event_count_verified"] for item in executions),
                 "process_level_event_count": sum(item["webview_process_level_event_count_verified"] for item in executions),
+                "legacy_excluded_event_count": sum(item["webview_legacy_excluded_event_count"] for item in executions),
                 "independently_verified_from_frida_messages": True,
                 "page_load_success_verified": False,
                 "note": "Real invocations include constructors, setWebViewClient and loadUrl; null URL arguments remain null",

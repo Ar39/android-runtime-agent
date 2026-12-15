@@ -2,7 +2,7 @@
   "schema_version": 1,
   "source": "DEVICE_LIVE",
   "overall_status": "DEVICE_LIVE",
-  "verification_timestamp": "2026-12-15T03:25:23.264900+00:00",
+  "verification_timestamp": "2026-12-15T03:38:39.050147+00:00",
   "device": {
     "serial": "9B071FFBA005TL",
     "model": "Pixel 4 XL",
@@ -58,8 +58,9 @@
   "webview_runtime_observation_live": {
     "status": "PASS",
     "observed_event_count": 10,
-    "target_activity_event_count": 10,
+    "target_activity_event_count": 9,
     "process_level_event_count": 0,
+    "legacy_excluded_event_count": 1,
     "independently_verified_from_frida_messages": true,
     "page_load_success_verified": false,
     "note": "Real invocations include constructors, setWebViewClient and loadUrl; null URL arguments remain null"
@@ -866,19 +867,30 @@
     "source": "DEVICE_SIMULATED",
     "pytest": {
       "command": ".venv/bin/pytest -q tests/unit tests/integration --tb=short",
-      "passed": 713,
+      "passed": 727,
       "failed": 0,
       "skipped": 0
     },
-    "note": "Includes 12 independent Evidence tamper/replay tests; no additional DEVICE_LIVE execution"
+    "note": "Evidence verifier tamper/replay tests only; no additional DEVICE_LIVE execution"
   },
-  "independent_evidence_recovery": {
-    "source": "Script Evidence frida_messages",
-    "raw_report_webview_status_trusted": false,
-    "manifest_status": "COMPLETE",
-    "verified_target_event_counts": [
+  "identity_evidence_recovery": {
+    "hook_method_allowlist": {
+      "WebView.$init": "$init",
+      "WebView.loadUrl": "loadUrl"
+    },
+    "raw_webview_event_counts": [
       4,
       6
-    ]
+    ],
+    "verified_target_event_counts": [
+      4,
+      5
+    ],
+    "legacy_excluded_event_count": 1,
+    "execution_identity_valid": true,
+    "script_identity_valid": true,
+    "message_evidence_refs_valid": true,
+    "original_device_evidence_modified": false,
+    "manifest_status": "COMPLETE"
   }
 }

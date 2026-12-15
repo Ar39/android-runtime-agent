@@ -73,7 +73,9 @@ def test_original_explicit_and_implicit_raw_evidence_independently_pass(tmp_path
     first = verify(explicit)
     second = verify(implicit)
     assert first["chain_complete"] and first["webview_target_event_count_verified"] == 4
-    assert second["chain_complete"] and second["webview_target_event_count_verified"] == 6
+    assert second["chain_complete"] and second["webview_target_event_count_verified"] == 5
+    assert second["webview_invocation_count_verified"] == 6
+    assert second["webview_legacy_excluded_event_count"] == 1
     assert first["raw_hook_evidence_valid"] and second["raw_hook_evidence_valid"]
 
 

@@ -12,7 +12,7 @@
 - Explicit Intent Delivery Live：**PASS**。
 - Implicit Resolver / Intent Delivery Live：**PASS**。
 - Activity RECEIVED Live：**PASS**（Explicit 和 Implicit 均真实观察）。
-- WebView Runtime Observation Live：**PASS**，共 10 个 `TARGET_ACTIVITY_OBSERVED` 事件。
+- WebView Runtime Observation Live：**PASS**；保留原始 10 条调用，其中严格 Hook/Method allowlist 验证的 `TARGET_ACTIVITY_OBSERVED` 为 9 条。
 - Evidence Chain：**COMPLETE**。
 - 不需要替换 Frida Server，不需要修改项目 Frida 依赖。
 - `security_outcome=NOT_EVALUATED`，`business_outcome_verified=false`；没有漏洞利用或业务成功结论。
@@ -154,14 +154,7 @@ Hook 证据来自 Registered Artifact 在 `dispatch_started` 之前发出的 `ho
 - `loadUrl` 的真实 URL 参数为 `null`，报告保留 `null`，没有替换成 Deep Link URI。
 - 没有据此声称页面加载成功。
 
-所有 10 个事件均为：
-
-- 当前 Dispatch；
-- 当前 Activity instance；
-- Dispatch 和 Activity RECEIVED 之后；
-- `TARGET_ACTIVITY_OBSERVED`；
-- 带 Artifact Hash、Evidence Ref、Event Wall/Monotonic 和 RECEIVED Wall/Monotonic；
-- 无 Process-level、Ambiguous 或 Unattributed 事件被提升。
+原始 10 个事件均保留 Dispatch、Activity instance、Artifact Hash、Evidence Ref 和时间字段。Recovery Fix 2 后，9 个 `$init/loadUrl` 事件满足严格 TARGET 条件；1 个历史 `setWebViewClient` 调用仅作为非目标原始观察保留，不计入新的 TARGET 数量。没有 Process-level、Ambiguous 或 Unattributed 事件被提升。
 
 ## Evidence Chain
 
@@ -190,7 +183,7 @@ Manifest：[phase3d4_evidence_manifest.json](../artifacts/phase3d4_evidence_mani
 - DEVICE_PREFLIGHT：真实版本、设备、APK、attach、Hook 和哈希检查 READY。
 - DEVICE_SIMULATED：完整 pytest、Mock Frida 和报告回放测试；不替代上述 Live 执行。
 
-完整 pytest：`.venv/bin/pytest -q tests/unit tests/integration --tb=short`，**713 passed，0 failed，0 skipped**，1 个既有 Starlette TestClient 弃用警告。新增 Phase 3D-4 集成测试只回放已记录的真实报告和磁盘哈希，不会重新执行设备或把回放称作新的 DEVICE_LIVE。
+完整 pytest：`.venv/bin/pytest -q tests/unit tests/integration --tb=short`，**727 passed，0 failed，0 skipped**，1 个既有 Starlette TestClient 弃用警告。新增 Phase 3D-4 集成测试只回放已记录的真实报告和磁盘哈希，不会重新执行设备或把回放称作新的 DEVICE_LIVE。
 
 ## Recovery Fix：Independent Runtime Evidence Verification
 
@@ -212,7 +205,39 @@ WebView TARGET 计数只接受同 Dispatch、同 Activity instance、有效 WebV
 
 `chain_complete` 现在还包含 raw report 计数/状态与独立结果的一致性。篡改 raw report 的 PASS 或计数无法覆盖原始 Frida Evidence。
 
-新增 12 个只读证据副本测试，覆盖无 WebView、instance 不匹配、时间倒序、跨 Dispatch、PROCESS/AMBIGUOUS、缺 monotonic、缺 WebView instance、缺 Hook、raw 计数篡改、RECEIVED 晚于 WebView，以及原 Explicit/Implicit 正常证据。原始真实结果仍为 Explicit 4、Implicit 6，总计 10，Manifest `COMPLETE`。
+新增 12 个只读证据副本测试，覆盖无 WebView、instance 不匹配、时间倒序、跨 Dispatch、PROCESS/AMBIGUOUS、缺 monotonic、缺 WebView instance、缺 Hook、raw 计数篡改、RECEIVED 晚于 WebView，以及原 Explicit/Implicit 正常证据。首轮独立验证的原始计数为 Explicit 4、Implicit 6；下述 Recovery Fix 2 进一步将非 allowlist 的历史事件排除在 TARGET 计数之外。
+
+## Recovery Fix 2：Hook Identity & Execution Binding
+
+本次未重新执行设备，也未修改任何原始 DEVICE_LIVE Evidence 文件。
+
+### Hook / Method Identity
+
+TARGET WebView Evidence 只允许：
+
+- `WebView.$init` + `$init`
+- `WebView.loadUrl` + `loadUrl`
+
+每条候选事件还必须证明对应 Hook 出现在当前 Execution 的原始 `hooks_installed.installed` 中，安装消息属于当前 Execution 且先于 Dispatch。未知 Hook、Hook/Method 不匹配、未安装 Hook 或 Dispatch 后安装均 fail closed，非法事件不得增加 TARGET 计数。
+
+原始 Implicit 的 `setWebViewClient` 不属于新的 TARGET allowlist。仅为保持历史记录可解释性，Verifier 对固定 Execution、固定 Message 10 的该事件做 legacy excluded 登记，并仍检查其 Dispatch、instance、Hook 安装和时间边界。它不能用于隐藏其他新事件。
+
+最终保留原始调用 10 条：Explicit 4 条 TARGET，Implicit 5 条 TARGET，历史非目标排除 1 条；独立 TARGET 合计 **9**，WebView Live 仍为 PASS。
+
+### Execution / Script / Evidence Ref Identity
+
+新增并纳入 `chain_complete`：
+
+- `execution_identity_valid`：`evidence.execution_id` 必须等于 Report/Validation Execution ID。
+- `script_identity_valid`：`evidence.script_id` 必须等于 Validation 注册的 Script ID。
+- `message_evidence_refs_valid`：每条 Ref 必须属于当前 Execution、序号与消息位置一致、格式正确且不得重复或缺失。
+- `webview_hook_method_identity_valid`：严格 Hook/Method 映射和当前 Execution 安装关系。
+
+Registered Source、Artifact、Execution Source Hash，以及 Binding、TaskResult Provenance、时间和 instance 校验全部保留。异常记录明确失败原因，不通过未处理异常输出 COMPLETE。
+
+新增 14 个证据副本测试，覆盖合法 `$init/loadUrl`、未知 Hook、错误 Method、未安装 Hook、Dispatch 后安装、其他 Execution 的 Hook 消息、Execution ID、Script ID、外部/错序/重复/缺失 Evidence Ref，以及 legacy 排除不可隐藏新事件。原 Independent Evidence 测试继续通过。
+
+最终 Explicit / Implicit 的上述身份检查均为 true，`chain_complete=true`，Manifest `COMPLETE`。
 
 ## 限制
 

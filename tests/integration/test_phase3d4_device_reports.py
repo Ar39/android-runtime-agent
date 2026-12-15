@@ -44,8 +44,9 @@ def test_phase3d4_live_capabilities_and_on_disk_evidence_chain():
     assert live["implicit_resolver_live"]["explicit_component_or_package_fallback"] is False
     assert live["activity_received_live"]["status"] == "PASS"
     assert live["webview_runtime_observation_live"]["status"] == "PASS"
-    assert live["webview_runtime_observation_live"]["target_activity_event_count"] == 10
+    assert live["webview_runtime_observation_live"]["target_activity_event_count"] == 9
     assert live["webview_runtime_observation_live"]["independently_verified_from_frida_messages"] is True
+    assert live["webview_runtime_observation_live"]["legacy_excluded_event_count"] == 1
     assert live["evidence_chain_status"] == "COMPLETE"
     assert manifest["status"] == "COMPLETE"
     verified_counts = []
@@ -54,7 +55,8 @@ def test_phase3d4_live_capabilities_and_on_disk_evidence_chain():
         for field in (
             "raw_hook_evidence_valid", "raw_dispatch_evidence_valid", "raw_activity_received_valid",
             "raw_webview_evidence_valid", "webview_temporal_attribution_valid",
-            "webview_target_instance_binding_valid",
+            "webview_target_instance_binding_valid", "execution_identity_valid",
+            "script_identity_valid", "message_evidence_refs_valid", "webview_hook_method_identity_valid",
         ):
             assert execution[field] is True
         verified_counts.append(execution["webview_target_event_count_verified"])
@@ -63,4 +65,4 @@ def test_phase3d4_live_capabilities_and_on_disk_evidence_chain():
         for record in execution["files"].values():
             path = ROOT / record["path"]
             assert hashlib.sha256(path.read_bytes()).hexdigest() == record["sha256"]
-    assert verified_counts == [4, 6]
+    assert verified_counts == [4, 5]
