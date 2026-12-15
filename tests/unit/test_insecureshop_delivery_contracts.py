@@ -104,6 +104,7 @@ def test_webview_attribution_fields_survive_serialization_roundtrip():
         webview_instance_id="webview-7", hook_name="WebView.loadUrl", hook_status="INVOKED",
         method_invocation="loadUrl", observed_url="insecureshop://com.insecureshop",
         timestamp=now, event_timestamp=now + timedelta(milliseconds=1), event_monotonic_ms=1002,
+        received_wall_time=now, received_monotonic_time=1001,
         attribution="TARGET_ACTIVITY_OBSERVED", attribution_reason="Exact receiving Activity instance",
         artifact_hash="f" * 64, evidence_ref="script://EXE_" + "b" * 32 + "/message/4",
     )
@@ -114,3 +115,5 @@ def test_webview_attribution_fields_survive_serialization_roundtrip():
     assert restored.webview_instance_id == "webview-7"
     assert restored.event_timestamp == event.event_timestamp
     assert restored.event_monotonic_ms == 1002
+    assert restored.received_wall_time == now
+    assert restored.received_monotonic_time == 1001

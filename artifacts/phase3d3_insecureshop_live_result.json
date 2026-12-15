@@ -705,7 +705,7 @@
   "activity_received_status": "NOT_RUN",
   "webview_runtime_observed": false,
   "live_summary": {
-    "SIMULATED": 682,
+    "SIMULATED": 695,
     "DEVICE_PREFLIGHT": 1,
     "DEVICE_LIVE": 0,
     "BLOCKED": 1,
@@ -716,17 +716,17 @@
     "device_live_claim": false,
     "unit": {
       "command": ".venv/bin/pytest -q tests/unit --tb=short",
-      "passed": 531,
+      "passed": 541,
       "failed": 0,
       "skipped": 0
     },
     "integration": {
       "command": ".venv/bin/pytest -q tests/integration --tb=short",
-      "passed": 151,
+      "passed": 154,
       "failed": 0,
       "skipped": 0
     },
-    "total_passed": 682,
+    "total_passed": 695,
     "static_checks": [
       "compileall",
       "contract_export_and_schema_parity",
@@ -734,16 +734,19 @@
       "node_check_null_action_explicit",
       "git_diff_check"
     ],
-    "note": "Simulated adapters and offline tests validate governance only; they are not Android DEVICE_LIVE results."
+    "note": "Simulated adapters and offline tests validate governance only; they are not Android DEVICE_LIVE results.",
+    "full_command": ".venv/bin/pytest -q tests/unit tests/integration --tb=short"
   },
   "recovery_baseline_head": "d53346a79c9a13c05a93e64505a21e0e43f6923f",
   "recovery_fix": {
     "webview_evidence_attribution": "Dispatch monotonic boundary plus exact receiving Activity instance; conservative four-state attribution",
     "apk_identity": "All pm path rows normalized and counted; multi-APK layouts fail before hashing and at Worker reauthorization",
-    "live_result": "schema v2 separates Intent Delivery Live and WebView Runtime Observation Live"
+    "live_result": "schema v2 separates Intent Delivery Live and WebView Runtime Observation Live",
+    "webview_temporal_attribution": "Per-event Activity Receipt snapshots; WebView monotonic must be strictly later than the same-Dispatch, same-instance RECEIVED boundary"
   },
   "schema_compatibility": {
     "live_result": "v2; legacy status retained as an overall_status alias; v1 is not silently interpreted as v2",
     "active_evidence": "Legacy activity/webview_instance/timestamp fields retained; new attribution fields are optional for old-record reading"
-  }
+  },
+  "temporal_recovery_baseline_head": "0a56d42b907a254009bfa215590ee63c58b54334"
 }

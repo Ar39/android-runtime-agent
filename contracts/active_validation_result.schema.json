@@ -15,6 +15,47 @@
       "title": "ActiveValidationStatus",
       "type": "string"
     },
+    "ActivityDispatchReceipt": {
+      "additionalProperties": false,
+      "properties": {
+        "activity_class": {
+          "maxLength": 512,
+          "minLength": 3,
+          "title": "Activity Class",
+          "type": "string"
+        },
+        "activity_instance_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Activity Instance Id",
+          "type": "string"
+        },
+        "dispatch_id": {
+          "pattern": "^DSP_[a-f0-9]{32}$",
+          "title": "Dispatch Id",
+          "type": "string"
+        },
+        "received_monotonic_time": {
+          "minimum": 0,
+          "title": "Received Monotonic Time",
+          "type": "integer"
+        },
+        "received_wall_time": {
+          "format": "date-time",
+          "title": "Received Wall Time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "dispatch_id",
+        "activity_class",
+        "activity_instance_id",
+        "received_wall_time",
+        "received_monotonic_time"
+      ],
+      "title": "ActivityDispatchReceipt",
+      "type": "object"
+    },
     "EvidenceChainStatus": {
       "enum": [
         "COMPLETE",
@@ -122,6 +163,14 @@
           ],
           "default": null,
           "title": "Action"
+        },
+        "activity_receipts": {
+          "items": {
+            "$ref": "#/$defs/ActivityDispatchReceipt"
+          },
+          "maxItems": 16,
+          "title": "Activity Receipts",
+          "type": "array"
         },
         "apk_sha256": {
           "pattern": "^[a-f0-9]{64}$",
@@ -1050,6 +1099,32 @@
           "minLength": 1,
           "title": "Process Identity",
           "type": "string"
+        },
+        "received_monotonic_time": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Received Monotonic Time"
+        },
+        "received_wall_time": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Received Wall Time"
         },
         "source": {
           "const": "FRIDA_RUNTIME",

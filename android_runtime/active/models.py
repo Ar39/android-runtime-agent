@@ -119,6 +119,14 @@ class IntentBinding(ContractModel):
         return self
 
 
+class ActivityDispatchReceipt(ContractModel):
+    dispatch_id: str = Field(pattern=r"^DSP_[a-f0-9]{32}$")
+    activity_class: str = Field(min_length=3, max_length=512)
+    activity_instance_id: str = Field(min_length=1, max_length=128)
+    received_wall_time: datetime
+    received_monotonic_time: int = Field(ge=0)
+
+
 class RuntimeObservationEvidence(ContractModel):
     process_identity: str = Field(min_length=1, max_length=80)
     dispatch_id: str | None = Field(default=None, pattern=r"^DSP_[a-f0-9]{32}$")
@@ -138,6 +146,8 @@ class RuntimeObservationEvidence(ContractModel):
     timestamp: datetime
     event_timestamp: datetime | None = None
     event_monotonic_ms: int | None = Field(default=None, ge=0)
+    received_wall_time: datetime | None = None
+    received_monotonic_time: int | None = Field(default=None, ge=0)
     attribution: Literal[
         "TARGET_ACTIVITY_OBSERVED",
         "PROCESS_LEVEL_OBSERVATION",
@@ -158,6 +168,7 @@ class IntentDispatchObservation(IntentBinding):
     hook_statuses: dict[str, Literal["INSTALLED", "UNAVAILABLE", "FAILED"]] = Field(default_factory=dict)
     events: list[IntentObservationPayload] = Field(default_factory=list, max_length=16)
     runtime_events: list[RuntimeObservationEvidence] = Field(default_factory=list, max_length=64)
+    activity_receipts: list[ActivityDispatchReceipt] = Field(default_factory=list, max_length=16)
     capability: Literal["INTENT_DELIVERY_PROBE"] = "INTENT_DELIVERY_PROBE"
     dispatch_status: Literal["PREPARED", "AUTHORIZED", "SUBMITTED", "SENT", "BLOCKED", "FAILED", "TIMEOUT", "CANCELLED"]
     observation_status: Literal["INSUFFICIENT_EVIDENCE", "RECEIVED", "PROCESSING", "HANDLED"] = "INSUFFICIENT_EVIDENCE"

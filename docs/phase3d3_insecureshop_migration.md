@@ -57,3 +57,7 @@ Target Binding 固定 Device + Package + 单 APK SHA-256。多 APK/split 无法�
 ## 2026-12-15 Recovery Fix
 
 仅补充 WebView Dispatch/Activity instance 归属、多 split fail-closed 和 v2 独立 Live 能力结果；未改变 Active Validation、Approval、TTL、Worker Reauthorization 或 InsecureShop 定向范围。
+
+## Recovery Fix 2：WebView Temporal Attribution
+
+仅将 WebView 归属依据冻结为其原始事件位置已存在的 Activity Receipt，并严格要求 WebView monotonic 晚于同 Dispatch、同 instance 的 RECEIVED 边界；未修改 APK Identity、Live 分离、Approval 或 Runtime 执行架构。

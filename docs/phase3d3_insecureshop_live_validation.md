@@ -112,9 +112,16 @@ Runner 不下载 APK，不用 `-r` 覆盖安装，已安装任何版本都会拒
 - 每次投递新增 `dispatch_started`，记录唯一 `dispatch_id`、主机采集时间和设备 `SystemClock.elapsedRealtime()` monotonic 毫秒边界。
 - Activity Hook 使用运行时 `System.identityHashCode` 记录实际 Activity instance，并尽力采集 `CREATED/STARTED/RESUMED/PAUSED/STOPPED/DESTROYED` 生命周期。无法解包 WebView Context 获得 Activity 时保持空值，不伪造 identity。
 - WebView 事件记录 `activity_class`、`activity_instance_id`、生命周期、WebView instance、Context class、事件 monotonic/主机采集时间、Dispatch ID 和 attribution reason。
-- Python 在完整事件序列后重新计算归属，不信任脚本自报的成功归属，也不使用 URL 匹配。只有 WebView Context 能解析到“本次 Dispatch 实际接收 Intent 的同一 Activity instance”时才是 `TARGET_ACTIVITY_OBSERVED`。
+- Python 可以延迟计算归属，但只使用该 WebView 原始消息位置冻结的 Activity Receipt 快照，不信任脚本自报成功，也不使用 URL 匹配。只有 WebView Context 能解析到“本次 Dispatch 实际接收 Intent 的同一 Activity instance”时才是 `TARGET_ACTIVITY_OBSERVED`。
 - 其他 Activity 或只有 Context/进程信息时为 `PROCESS_LEVEL_OBSERVATION`；instance 冲突为 `AMBIGUOUS_ATTRIBUTION`；缺少时间或可信关联时为 `UNATTRIBUTED`。
 - Dispatch 前事件增加 `webview_excluded_event_count`，不加入本次 Dispatch 的 WebView runtime Evidence/Evidence refs。多个 WebView、相同进程或相同 URL 均不是目标 Activity 的充分条件。
+
+### Recovery Fix 2：WebView Temporal Attribution
+
+- 每个 `(dispatch_id, activity_instance_id)` 独立记录 `ActivityDispatchReceipt`：`received_wall_time` 来自 Runtime 消息接收记录，`received_monotonic_time` 来自 Activity Hook 的设备 monotonic 时间；不使用 Python 延迟处理时的当前时间。
+- 每个 pending WebView 保存其原始消息位置可见的 Receipt 快照。后续 Activity RECEIVED 不会追溯提升此前 WebView 的归属。
+- `TARGET_ACTIVITY_OBSERVED` 额外要求 WebView monotonic **严格大于** 同 Dispatch、同 Activity instance 的 RECEIVED monotonic。相等、倒序、缺失、非法或跨 Dispatch 均降级并保留原因。
+- `activity_receipts` 和 Runtime Evidence 的 `received_wall_time/received_monotonic_time` 以向后兼容的可选字段写入 Active Evidence Schema；Live Result v2 Schema 无需变化。
 
 ### P2-2：APK Identity Integrity
 
@@ -165,14 +172,14 @@ Process-level Observation 只说明目标进程中观察到了调用，不说明
 
 | 实际命令 | 最终结果 |
 | --- | --- |
-| `.venv/bin/pytest -q tests/unit --tb=short` | **531 passed**，0 skipped |
-| `.venv/bin/pytest -q tests/integration --tb=short` | **151 passed**，0 skipped；包含回环 Uvicorn 测试 |
-| 合计 | **682 passed**，仅各有 1 个既有 Starlette TestClient 弃用警告 |
+| `.venv/bin/pytest -q tests/unit --tb=short` | **541 passed**，0 skipped |
+| `.venv/bin/pytest -q tests/integration --tb=short` | **154 passed**，0 skipped；包含回环 Uvicorn 测试 |
+| 合计 | **695 passed**，仅各有 1 个既有 Starlette TestClient 弃用警告 |
 | `.venv/bin/python scripts/export_contracts.py` | 已重新生成全部契约，schema parity 通过 |
 | `.venv/bin/python -m compileall -q android_runtime hermes scripts` | 通过 |
 | 当前 Deep Link / null-action Explicit Script 的 `node --check` | 均通过；未执行 Android API |
 | `git diff --check` | 通过 |
 
-InsecureShop 定向 Integration 覆盖 41 项场景，其中包含已签发 Approval 后的 Device/APK/Session/Candidate/Plan 变化，以及 Activity 从最新 Package Manager 结果消失后的拒绝。Recovery Fix 另覆盖 Dispatch 前 WebView 排除、Activity instance 冲突/缺失、多 WebView 同 URL、多 split 的 Prepare/Submit/Worker 阻断，以及两项 Live 能力的独立判定。沙箱内禁止回环监听时三个既有 Uvicorn 用例出现 `PermissionError`；最终在允许 `127.0.0.1` 临时端口的环境按原命令全量重跑通过，未跳过测试或放宽生产控制。
+InsecureShop 定向 Integration 覆盖 44 项场景，其中包含已签发 Approval 后的 Device/APK/Session/Candidate/Plan 变化，以及 Activity 从最新 Package Manager 结果消失后的拒绝。Recovery Fix 另覆盖 Dispatch 前 WebView 排除、Activity instance 冲突/缺失、多 WebView 同 URL、多 split 的 Prepare/Submit/Worker 阻断，以及两项 Live 能力的独立判定。Recovery Fix 2 新增 WebView 先于 RECEIVED、多 Activity instance 独立边界、跨 Dispatch 隔离及相等/倒序/缺失/非法 monotonic 时间测试。沙箱内禁止回环监听时三个既有 Uvicorn 用例出现 `PermissionError`；最终在允许 `127.0.0.1` 临时端口的环境按原命令全量重跑通过，未跳过测试或放宽生产控制。
 
-上述 682 项均为 **SIMULATED / 离线或模拟设备治理测试**。DEVICE_LIVE 仍为 0；结构化 JSON 将模拟统计放在独立 `automated_validation` 字段，不计入 Live 通过数。
+上述 695 项均为 **SIMULATED / 离线或模拟设备治理测试**。DEVICE_LIVE 仍为 0；结构化 JSON 将模拟统计放在独立 `automated_validation` 字段，不计入 Live 通过数。

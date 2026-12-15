@@ -133,12 +133,14 @@ def installed_case(request, client, runtime, monkeypatch):
         should_send = binding["intent_type"] == "EXPLICIT_ACTIVITY" or options.get("resolver", "RESOLVER_MATCHED") == "RESOLVER_MATCHED" and options.get("resolver") != "OTHER_TARGET"
         if options.get("resolver") == "OTHER_TARGET":
             should_send = False
-        def webview_event(index=1, before=False):
+        def webview_event(index=1, before=False, activity_override=None, monotonic_override=None):
             scenario = options.get("webview_attribution", "target")
             activity_class = component
-            activity_instance = "activity-1"
+            activity_instance = activity_override or "activity-1"
             hint = "UNSPECIFIED"
             monotonic = 999 if before else 1001 + index
+            if monotonic_override is not None:
+                monotonic = monotonic_override
             if scenario == "other_activity":
                 activity_class, activity_instance = PACKAGE + ".OtherActivity", "activity-other"
             elif scenario == "no_instance":
@@ -159,15 +161,23 @@ def installed_case(request, client, runtime, monkeypatch):
             emit("dispatch_started", dispatch_id=binding["dispatch_id"], dispatch_monotonic_ms=1000)
             emit("intent_sent", dispatch_id=binding["dispatch_id"])
             sent.append(binding)
-            if options["receive"]:
-                emit("activity_received", dispatch_id=binding["dispatch_id"], component=component,
-                     activity_instance_id="activity-1", activity_lifecycle_state="RESUMED",
-                     event_monotonic_ms=1001, action=binding["action"], data_uri=binding["data_uri"],
-                     hook="Activity.onCreate", pid=PID)
-            if options["webview"]:
+            if options.get("webview_before_receive") and options["webview"]:
                 webview_event()
-                if options.get("multiple_webviews"):
-                    webview_event(index=2)
+            if options["receive"]:
+                instances = options.get("activity_instances", ["activity-1"])
+                for receive_index, instance in enumerate(instances):
+                    emit("activity_received", dispatch_id=binding["dispatch_id"], component=component,
+                         activity_instance_id=instance, activity_lifecycle_state="RESUMED",
+                         event_monotonic_ms=1001 + receive_index, action=binding["action"], data_uri=binding["data_uri"],
+                         hook="Activity.onCreate", pid=PID)
+            if options["webview"] and not options.get("webview_before_receive"):
+                if options.get("activity_instances"):
+                    for event_index, instance in enumerate(options["activity_instances"], 1):
+                        webview_event(index=event_index, activity_override=instance, monotonic_override=1100 + event_index)
+                else:
+                    webview_event()
+                    if options.get("multiple_webviews"):
+                        webview_event(index=2)
         if options["complete"]:
             emit("runtime_task_complete", sent=bool(sent))
         return FridaScriptRuntimeStatus(execution_id=execution, attachment_id=state["attachment"], loaded=True, destroyed=False)
@@ -604,3 +614,51 @@ def test_single_to_multiple_apk_transition_fails_closed_at_worker(client, instal
     assert result["execution"]["execution_status"] == "FAILED"
     assert "UNSUPPORTED_TARGET_PACKAGE_LAYOUT" in result["execution"]["failure_reason"]
     assert not sent
+
+
+def test_webview_before_activity_received_is_never_retroactively_promoted(client, installed_case):
+    body, _, options, _, _ = installed_case
+    options["webview_before_receive"] = True
+    validation = prepare(client, body)
+    submit(client, validation)
+    report = wait_validation(client, validation)["execution"]["intent"]
+    event = next(item for item in report["runtime_events"] if item["webview_instance_id"])
+    assert report["observation_status"] == "RECEIVED"
+    assert event["activity_class"] == report["component"]
+    assert event["activity_instance_id"] == "activity-1"
+    assert event["attribution"] != "TARGET_ACTIVITY_OBSERVED"
+    assert event["attribution"] == "PROCESS_LEVEL_OBSERVATION"
+    assert "before Activity RECEIVED" in event["attribution_reason"]
+
+
+def test_activity_received_before_webview_uses_the_recorded_temporal_boundary(client, installed_case):
+    body, _, _, _, _ = installed_case
+    validation = prepare(client, body)
+    submit(client, validation)
+    report = wait_validation(client, validation)["execution"]["intent"]
+    event = next(item for item in report["runtime_events"] if item["webview_instance_id"])
+    receipt = next(item for item in report["activity_receipts"] if item["activity_instance_id"] == "activity-1")
+    assert event["attribution"] == "TARGET_ACTIVITY_OBSERVED"
+    assert event["dispatch_id"] == receipt["dispatch_id"] == report["dispatch_id"]
+    assert event["received_wall_time"] == receipt["received_wall_time"]
+    assert event["received_monotonic_time"] == receipt["received_monotonic_time"]
+    assert event["event_monotonic_ms"] > receipt["received_monotonic_time"]
+
+
+def test_multiple_activity_instances_use_independent_received_boundaries(client, installed_case):
+    body, _, options, _, _ = installed_case
+    options["activity_instances"] = ["activity-A", "activity-B"]
+    validation = prepare(client, body)
+    submit(client, validation)
+    report = wait_validation(client, validation)["execution"]["intent"]
+    events = [item for item in report["runtime_events"] if item["webview_instance_id"]]
+    assert len(events) == 2
+    assert {item["attribution"] for item in events} == {"TARGET_ACTIVITY_OBSERVED"}
+    by_instance = {item["activity_instance_id"]: item for item in events}
+    assert by_instance["activity-A"]["webview_instance_id"] == "wv-1"
+    assert by_instance["activity-B"]["webview_instance_id"] == "wv-2"
+    for instance, event in by_instance.items():
+        receipt = next(item for item in report["activity_receipts"] if item["activity_instance_id"] == instance)
+        assert event["dispatch_id"] == receipt["dispatch_id"]
+        assert event["received_monotonic_time"] == receipt["received_monotonic_time"]
+        assert event["event_monotonic_ms"] > receipt["received_monotonic_time"]

@@ -14,6 +14,7 @@ from ..tasks.models import TaskResult, TaskTarget
 from .approval import canonical_json
 from .models import (
     ActiveValidation,
+    ActivityDispatchReceipt,
     IntentBinding,
     IntentDispatchObservation,
     RuntimeObservationEvidence,
@@ -383,34 +384,58 @@ def _optional_text(value: object, maximum: int) -> bool:
 
 def _webview_attribution(
     payload: dict,
-    target_activities: dict[str, str],
+    activity_receipts: dict[tuple[str, str], ActivityDispatchReceipt],
     target_component: str,
-) -> tuple[str, str]:
-    """Conservatively attribute an invocation; URLs and process identity are not selectors."""
+    event_wall_time=None,
+) -> tuple[str, str, ActivityDispatchReceipt | None]:
+    """Use only Receipt boundaries that existed when the WebView message arrived."""
     activity_class = payload.get("activity_class")
     activity_instance = payload.get("activity_instance_id")
     lifecycle = payload.get("activity_lifecycle_state")
-    if payload.get("event_monotonic_ms") is None:
-        return "UNATTRIBUTED", "The event has no device monotonic timestamp; the Dispatch boundary cannot be proven"
+    dispatch_id = payload.get("dispatch_id")
+    event_monotonic = payload.get("event_monotonic_ms")
+    if type(event_monotonic) is not int or event_monotonic < 0:
+        return "UNATTRIBUTED", "The event has no valid device monotonic timestamp; temporal attribution cannot be proven", None
+    if not isinstance(dispatch_id, str) or not dispatch_id:
+        return "UNATTRIBUTED", "The WebView event has no trustworthy Dispatch ID", None
     if payload.get("attribution_hint") == "AMBIGUOUS_ATTRIBUTION":
-        return "AMBIGUOUS_ATTRIBUTION", "The WebView was observed with conflicting Activity owner identities"
+        return "AMBIGUOUS_ATTRIBUTION", "The WebView was observed with conflicting Activity owner identities", None
     if activity_instance is not None and activity_class is None:
-        return "AMBIGUOUS_ATTRIBUTION", "Activity instance identity is present without an Activity class"
+        return "AMBIGUOUS_ATTRIBUTION", "Activity instance identity is present without an Activity class", None
     if activity_class == target_component and activity_instance is not None:
-        if target_activities.get(activity_instance) == target_component:
-            if lifecycle == "DESTROYED":
-                return "AMBIGUOUS_ATTRIBUTION", "The matching Activity instance was already destroyed"
-            return "TARGET_ACTIVITY_OBSERVED", "WebView Context resolves to the exact Activity instance that received this Dispatch"
-        return "AMBIGUOUS_ATTRIBUTION", "Target class matches, but the Activity instance did not receive this Dispatch"
+        receipt = activity_receipts.get((dispatch_id, activity_instance))
+        if receipt is None:
+            other_dispatch = any(
+                instance == activity_instance for _dispatch, instance in activity_receipts
+            )
+            reason = (
+                "Activity RECEIVED for this instance belongs to a different Dispatch"
+                if other_dispatch else
+                "WebView event occurred before Activity RECEIVED was observed for this Activity instance and Dispatch"
+            )
+            return "PROCESS_LEVEL_OBSERVATION", reason, None
+        if receipt.activity_class != target_component or receipt.dispatch_id != dispatch_id:
+            return "AMBIGUOUS_ATTRIBUTION", "Activity instance, class, and Dispatch Receipt binding are inconsistent", receipt
+        if lifecycle == "DESTROYED":
+            return "AMBIGUOUS_ATTRIBUTION", "The matching Activity instance was already destroyed", receipt
+        if event_wall_time is not None and event_wall_time < receipt.received_wall_time:
+            return "PROCESS_LEVEL_OBSERVATION", "WebView wall time precedes the Activity RECEIVED wall-time boundary", receipt
+        if event_monotonic <= receipt.received_monotonic_time:
+            return "PROCESS_LEVEL_OBSERVATION", "WebView monotonic timestamp must be strictly later than Activity RECEIVED", receipt
+        return (
+            "TARGET_ACTIVITY_OBSERVED",
+            "WebView event is strictly later than the exact Activity instance RECEIVED boundary for this Dispatch",
+            receipt,
+        )
     if activity_class is not None and activity_class != target_component:
-        return "PROCESS_LEVEL_OBSERVATION", "The WebView belongs to a different Activity in the target process"
-    if len(target_activities) > 1:
-        return "AMBIGUOUS_ATTRIBUTION", "Multiple dispatch Activity instances exist and the WebView has no unique instance identity"
+        return "PROCESS_LEVEL_OBSERVATION", "The WebView belongs to a different Activity in the target process", None
+    if len(activity_receipts) > 1:
+        return "AMBIGUOUS_ATTRIBUTION", "Multiple Activity Receipt boundaries exist and the WebView has no unique instance identity", None
     if activity_class == target_component:
-        return "PROCESS_LEVEL_OBSERVATION", "Activity class is available but instance identity is unavailable"
+        return "PROCESS_LEVEL_OBSERVATION", "Activity class is available but instance identity is unavailable", None
     if payload.get("webview_instance") or payload.get("context_class"):
-        return "PROCESS_LEVEL_OBSERVATION", "Only process/WebView Context evidence is available; no Activity instance association was proven"
-    return "UNATTRIBUTED", "No trustworthy Activity or WebView instance association is available"
+        return "PROCESS_LEVEL_OBSERVATION", "Only process/WebView Context evidence is available; no Activity instance association was proven", None
+    return "UNATTRIBUTED", "No trustworthy Activity or WebView instance association is available", None
 
 
 def read_events(
@@ -448,7 +473,7 @@ def read_events(
     hooks_seen = False
     resolver_seen = False
     last_timestamp = None
-    target_activities: dict[str, str] = {}
+    activity_receipts: dict[tuple[str, str], ActivityDispatchReceipt] = {}
     pending_webviews = []
     for index, (message, observation) in enumerate(zip(evidence.frida_messages, result.observations), 1):
         ref = f"script://{evidence.execution_id}/message/{index}"
@@ -554,8 +579,21 @@ def read_events(
             if len(report.events) >= 16:
                 return False
             instance = payload["activity_instance_id"]
+            receipt = None
             if instance is not None:
-                target_activities[instance] = payload["component"]
+                receipt = ActivityDispatchReceipt(
+                    dispatch_id=payload["dispatch_id"],
+                    activity_class=payload["component"],
+                    activity_instance_id=instance,
+                    received_wall_time=message.timestamp,
+                    received_monotonic_time=payload["event_monotonic_ms"],
+                )
+                key = (payload["dispatch_id"], instance)
+                if key not in activity_receipts:
+                    activity_receipts[key] = receipt
+                    report.activity_receipts.append(receipt)
+                else:
+                    receipt = activity_receipts[key]
             normalized = IntentObservationPayload(
                 task_id=record.runtime_task_id,
                 session_id=record.session_id,
@@ -600,6 +638,8 @@ def read_events(
                 timestamp=message.timestamp,
                 event_timestamp=message.timestamp,
                 event_monotonic_ms=payload["event_monotonic_ms"],
+                received_wall_time=message.timestamp,
+                received_monotonic_time=payload["event_monotonic_ms"],
                 attribution="TARGET_ACTIVITY_OBSERVED",
                 attribution_reason="The hooked receiver is the Activity that received this Dispatch",
                 artifact_hash=evidence.script_hash,
@@ -645,7 +685,9 @@ def read_events(
                 report.webview_excluded_event_count += 1
                 include_ref = False
             else:
-                pending_webviews.append((payload, message, ref, method, url))
+                # Freeze the Receipt evidence visible at this original message
+                # position.  Later Activity RECEIVED events must never upgrade it.
+                pending_webviews.append((payload, message, ref, method, url, dict(activity_receipts)))
         elif kind == "observation_error" and hooks_seen:
             if set(payload) != common | {"hook", "detail"} or not isinstance(payload["hook"], str):
                 return False
@@ -677,8 +719,9 @@ def read_events(
         if include_ref:
             refs.append(ref)
 
-    for payload, message, ref, method, url in pending_webviews:
-        attribution, reason = _webview_attribution(payload, target_activities, record.intent.component)
+    for payload, message, ref, method, url, receipt_snapshot in pending_webviews:
+        attribution, reason, receipt = _webview_attribution(
+            payload, receipt_snapshot, record.intent.component, event_wall_time=message.timestamp)
         activity_class = payload.get("activity_class")
         webview_id = payload.get("webview_instance_id") or payload.get("webview_instance")
         report.runtime_events.append(RuntimeObservationEvidence(
@@ -698,6 +741,8 @@ def read_events(
             timestamp=message.timestamp,
             event_timestamp=message.timestamp,
             event_monotonic_ms=payload.get("event_monotonic_ms"),
+            received_wall_time=receipt.received_wall_time if receipt else None,
+            received_monotonic_time=receipt.received_monotonic_time if receipt else None,
             attribution=attribution,
             attribution_reason=reason,
             artifact_hash=evidence.script_hash,
