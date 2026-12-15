@@ -5,7 +5,9 @@ from __future__ import annotations
 import hashlib
 from urllib.parse import urlsplit
 
-from .models import PostureFinding, PostureObservation, WebViewInstanceSummary, WebViewPostureAssessment
+from .models import (
+    PostureFinding, PostureObservation, WebViewInstanceSummary, WebViewPostureAssessment, verified_identity_errors,
+)
 
 REQUIRED_SETTINGS = (
     "javaScriptEnabled", "allowFileAccess", "allowContentAccess",
@@ -91,11 +93,14 @@ def assess_execution(verified: dict, *, source="SIMULATED") -> WebViewPostureAss
     findings: list[PostureFinding] = []
     limitations = list(verified.get("limitations") or [])
     raw_identity = verified.get("identity")
-    identity_valid = isinstance(raw_identity, dict)
+    identity_errors = verified_identity_errors(raw_identity)
+    identity_binding_valid = verified.get("identity_binding_valid", True) is True
+    identity_valid = not identity_errors and identity_binding_valid
     identity = raw_identity if identity_valid else dict(verified.get("execution_correlation") or {})
     identity_status = "VERIFIED" if identity_valid else "UNRESOLVED"
     if not identity_valid:
-        limitations.append("Independent Verified Identity is null or not an object; Assessment identity is UNRESOLVED")
+        limitations.extend(identity_errors or ["Verified Identity binding is inconsistent"])
+        limitations.append("Independent Verified Identity is incomplete or inconsistent; Assessment identity is UNRESOLVED")
     for instance in verified.get("instances") or []:
         properties = list(instance.get("properties") or [])
         interfaces = list(instance.get("interfaces") or [])
@@ -127,7 +132,7 @@ def assess_execution(verified: dict, *, source="SIMULATED") -> WebViewPostureAss
         status_complete = False
     else:
         status_complete = True
-    if not identity_valid:
+    if not identity_valid or not verified.get("chain_complete"):
         status = "BLOCKED"
     elif not instances:
         status = "BLOCKED"

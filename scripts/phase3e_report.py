@@ -8,6 +8,27 @@ from pathlib import Path
 
 from android_runtime.models import utc_now
 from android_runtime.webview_assessment import assess_execution, verify_posture_execution
+from android_runtime.webview_assessment.models import verified_identity_errors
+
+
+def report_identity_binding_valid(raw: dict, verified: dict) -> bool:
+    try:
+        tests = raw.get("tests")
+        identity = verified.get("identity")
+        if not isinstance(tests, list) or len(tests) != 1 or not isinstance(tests[0], dict) or not isinstance(identity, dict):
+            return False
+        test = tests[0]
+        target = raw.get("target") or {}
+        required = {
+            "execution_id": test.get("execution_id"), "task_id": test.get("task_id"),
+            "validation_id": test.get("validation_id"), "dispatch_id": test.get("dispatch_id"),
+            "candidate_id": test.get("candidate_id"), "plan_id": test.get("plan_id"),
+            "device_id": target.get("device_serial"), "package_name": target.get("package_name"),
+            "apk_sha256": target.get("apk_sha256"),
+        }
+        return all(isinstance(value, str) and value and identity.get(key) == value for key, value in required.items())
+    except Exception:
+        return False
 
 
 def assessment_device_live_eligible(raw: dict, verified: dict) -> bool:
@@ -19,20 +40,9 @@ def assessment_device_live_eligible(raw: dict, verified: dict) -> bool:
         if not isinstance(tests, list) or len(tests) != 1 or not isinstance(tests[0], dict):
             return False
         test = tests[0]
-        identity = verified.get("identity") or {}
-        checks = verified.get("checks") or {}
         intent_live = test.get("intent_delivery_live") or {}
-        target = raw.get("target") or {}
-        required_identity = {
-            "execution_id": test.get("execution_id"), "task_id": test.get("task_id"),
-            "validation_id": test.get("validation_id"), "dispatch_id": test.get("dispatch_id"),
-            "candidate_id": test.get("candidate_id"), "plan_id": test.get("plan_id"),
-            "device_id": target.get("device_serial"), "package_name": target.get("package_name"),
-            "apk_sha256": target.get("apk_sha256"),
-        }
-        if any(not isinstance(value, str) or not value for value in required_identity.values()):
-            return False
-        if any(identity.get(key) != value for key, value in required_identity.items()):
+        checks = verified.get("checks") or {}
+        if not report_identity_binding_valid(raw, verified):
             return False
         return bool(
             raw.get("source") == "DEVICE_LIVE"
@@ -41,6 +51,7 @@ def assessment_device_live_eligible(raw: dict, verified: dict) -> bool:
             and intent_live.get("status") == "PASS"
             and intent_live.get("activity_received") is True
             and test.get("dispatch_status") == "SENT"
+            and checks.get("verified_identity_complete") is True
             and checks.get("task_result_succeeded") is True
             and checks.get("script_completed") is True
             and checks.get("raw_dispatch_evidence_valid") is True
@@ -74,7 +85,8 @@ def classify_execution_targets(executions: list[dict]) -> str:
     for item in executions:
         verified = execution_target_identity(item.get("verified_target_identity") or {})
         raw = execution_target_identity(item.get("raw_target_identity") or {})
-        if verified is None or raw is None or verified != raw:
+        if (verified is None or raw is None or verified != raw
+                or item.get("verified_identity_complete") is not True):
             return "TARGET_IDENTITY_UNRESOLVED"
         targets.append(verified)
     unique = {(item["device_id"], item["package_name"], item["apk_sha256"]) for item in targets}
@@ -92,7 +104,7 @@ def consistent_execution_target(executions: list[dict]) -> dict | None:
             return None
         targets = []
         for item in executions:
-            if item.get("device_live_eligible") is not True:
+            if item.get("device_live_eligible") is not True or item.get("verified_identity_complete") is not True:
                 return None
             verified_target = execution_target_identity(item.get("verified_target_identity") or {})
             raw_target = execution_target_identity(item.get("raw_target_identity") or {})
@@ -133,7 +145,9 @@ def main():
         verified = verify_posture_execution(*paths)
         live = assessment_device_live_eligible(raw, verified)
         raw_test = raw["tests"][0]
-        if not isinstance(verified.get("identity"), dict):
+        binding_valid = report_identity_binding_valid(raw, verified)
+        verified["identity_binding_valid"] = binding_valid
+        if verified_identity_errors(verified.get("identity")) or not binding_valid:
             verified["execution_correlation"] = {
                 key: raw_test.get(key) for key in (
                     "task_id", "execution_id", "validation_id", "dispatch_id", "candidate_id", "plan_id")
@@ -147,6 +161,7 @@ def main():
             "device_live_eligible": live, "execution_id": raw_test["execution_id"],
             "verified_execution_id": verified["identity"].get("execution_id") if isinstance(verified.get("identity"), dict) else None,
             "verified_target_identity": execution_target_identity(verified.get("identity") or {}),
+            "verified_identity_complete": not verified_identity_errors(verified.get("identity")) and binding_valid,
             "raw_target_identity": execution_target_identity({
                 "device_id": raw_target.get("device_serial"), "package_name": raw_target.get("package_name"),
                 "apk_sha256": raw_target.get("apk_sha256")}),
@@ -178,14 +193,16 @@ def main():
         target = dict(raw_reports[0]["raw"]["target"])
         target.update(device_serial=aggregate_target["device_id"], package_name=aggregate_target["package_name"],
                       apk_sha256=aggregate_target["apk_sha256"])
-    execution_targets = {item["kind"]: execution_target_identity(item.get("verified_target_identity") or {})
-                         for item in verified_executions}
+    execution_targets = {
+        item["kind"]: (execution_target_identity(item.get("verified_target_identity") or {})
+                       if item.get("verified_identity_complete") is True else None)
+        for item in verified_executions}
     execution_target_verification = {}
     for item in verified_executions:
         identity = execution_targets[item["kind"]]
         execution_target_verification[item["kind"]] = (
             {"status": "VERIFIED", "target_identity": identity, "reason": None}
-            if identity is not None else
+            if identity is not None and item.get("verified_identity_complete") is True else
             {"status": "UNRESOLVED", "target_identity": None,
              "reason": "Independent Verified Target Identity is missing, invalid, or incomplete"})
     result = {

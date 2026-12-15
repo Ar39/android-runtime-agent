@@ -250,3 +250,77 @@ def test_final_null_identity_preserves_raw_execution_id_for_correlation_only(tmp
     assert {item["execution_id"] for item in result["assessments"]} == expected
     for item in result["assessments"]:
         assert item["device_id"] is None and item["package_name"] is None and item["apk_sha256"] is None
+
+
+def completeness_transform(mode, kinds=None):
+    def transform(verified, kind):
+        if kinds is not None and kind not in kinds:
+            return verified
+        if mode == "empty":
+            verified["identity"] = {}
+        elif mode == "only_execution":
+            verified["identity"] = {"execution_id": verified["identity"]["execution_id"]}
+        elif mode == "chain_invalid":
+            verified["chain_complete"] = False
+        elif mode == "execution_mismatch":
+            verified["identity"]["execution_id"] = "EXE_" + "f" * 32
+        else:
+            field, value = mode
+            if value == "MISSING":
+                verified["identity"].pop(field, None)
+            else:
+                verified["identity"][field] = value
+        return verified
+    return transform
+
+
+@pytest.mark.parametrize("mode", ["empty", "only_execution"])
+def test_final_empty_or_partial_identity_object_is_unresolved(tmp_path, monkeypatch, mode):
+    result, markdown = run_report(tmp_path, monkeypatch, verified_transform=completeness_transform(mode))
+    assert_unresolved_report_files(tmp_path, result, markdown, ["EXPLICIT", "IMPLICIT"])
+    for assessment in result["assessments"]:
+        assert assessment["identity_status"] == "UNRESOLVED"
+        assert assessment["assessment_status"] == "BLOCKED"
+        assert assessment["independent_evidence_valid"] is False
+
+
+@pytest.mark.parametrize("field", ["session_id", "validation_id", "dispatch_id", "script_artifact_id", "script_hash"])
+def test_final_missing_required_non_target_identity_field_is_unresolved(tmp_path, monkeypatch, field):
+    result, markdown = run_report(tmp_path, monkeypatch,
+                                  verified_transform=completeness_transform((field, "MISSING")))
+    assert_unresolved_report_files(tmp_path, result, markdown, ["EXPLICIT", "IMPLICIT"])
+    assert result["device_live_completed"] is False
+
+
+@pytest.mark.parametrize("value", ["", None])
+def test_final_empty_or_null_required_identity_value_is_unresolved(tmp_path, monkeypatch, value):
+    result, markdown = run_report(tmp_path, monkeypatch,
+                                  verified_transform=completeness_transform(("session_id", value)))
+    assert_unresolved_report_files(tmp_path, result, markdown, ["EXPLICIT", "IMPLICIT"])
+
+
+@pytest.mark.parametrize("value", ["abc", "g" * 64])
+def test_final_apk_length_and_hex_format_are_strictly_validated(tmp_path, monkeypatch, value):
+    result, markdown = run_report(tmp_path, monkeypatch,
+                                  verified_transform=completeness_transform(("apk_sha256", value)))
+    assert_unresolved_report_files(tmp_path, result, markdown, ["EXPLICIT", "IMPLICIT"])
+
+
+def test_final_complete_identity_with_invalid_chain_is_blocked_not_unresolved_identity(tmp_path, monkeypatch):
+    result, markdown = run_report(tmp_path, monkeypatch, verified_transform=completeness_transform("chain_invalid"))
+    assert result["target_classification"] == "SINGLE_TARGET"
+    assert result["device_live_completed"] is False and result["source"] == "BLOCKED"
+    for assessment in result["assessments"]:
+        assert assessment["identity_status"] == "VERIFIED"
+        assert assessment["assessment_status"] == "BLOCKED"
+        assert assessment["independent_evidence_valid"] is False
+    assert (tmp_path / "out/phase3e_evidence_manifest.json").is_file()
+    assert (tmp_path / "out/phase3e_assessment_report.md").is_file()
+
+
+def test_final_execution_id_binding_mismatch_is_unresolved_not_verified(tmp_path, monkeypatch):
+    result, markdown = run_report(tmp_path, monkeypatch, verified_transform=completeness_transform("execution_mismatch"))
+    assert_unresolved_report_files(tmp_path, result, markdown, ["EXPLICIT", "IMPLICIT"])
+    for assessment in result["assessments"]:
+        assert assessment["identity_status"] == "UNRESOLVED"
+        assert assessment["assessment_status"] == "BLOCKED"

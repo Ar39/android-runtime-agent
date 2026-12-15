@@ -1,11 +1,39 @@
 """Contracts for configuration observations, not exploit verdicts."""
 
 from datetime import datetime
+import re
 from typing import Literal
 
 from pydantic import Field
 
 from ..models import ContractModel
+
+
+IDENTITY_PATTERNS = {
+    "task_id": r"TASK_[a-f0-9]{32}", "execution_id": r"EXE_[a-f0-9]{32}",
+    "validation_id": r"VAL_[a-f0-9]{32}", "session_id": r"SES_[a-f0-9]{32}",
+    "candidate_id": r"CAND_[a-f0-9]{24}", "plan_id": r"IVP_[a-f0-9]{24}",
+    "dispatch_id": r"DSP_[a-f0-9]{32}", "script_artifact_id": r"ASA_[a-f0-9]{32}",
+}
+
+
+def verified_identity_errors(identity) -> list[str]:
+    if not isinstance(identity, dict):
+        return ["Verified Identity must be an object"]
+    errors = []
+    for field, pattern in IDENTITY_PATTERNS.items():
+        value = identity.get(field)
+        if not isinstance(value, str) or re.fullmatch(pattern, value) is None:
+            errors.append(f"{field} is missing or has an invalid format")
+    for field in ("device_id", "package_name"):
+        value = identity.get(field)
+        if not isinstance(value, str) or not value or value.strip() != value:
+            errors.append(f"{field} is missing or invalid")
+    for field in ("apk_sha256", "script_hash"):
+        value = identity.get(field)
+        if not isinstance(value, str) or re.fullmatch(r"[a-f0-9]{64}", value) is None:
+            errors.append(f"{field} must be a 64-character lowercase SHA-256")
+    return errors
 
 
 class PostureObservation(ContractModel):

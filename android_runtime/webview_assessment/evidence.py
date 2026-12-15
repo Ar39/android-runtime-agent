@@ -9,7 +9,7 @@ from pathlib import Path
 
 from ..scripts.models import compute_script_hash
 from .assessment import classify_url
-from .models import PostureObservation
+from .models import PostureObservation, verified_identity_errors
 
 SETTING_METHODS = {
     "javaScriptEnabled": ("getJavaScriptEnabled", bool),
@@ -364,6 +364,10 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
         "dispatch_id": dispatch_id, "script_artifact_id": artifact["artifact_id"],
         "script_hash": artifact["script_hash"],
     }
+    identity_errors = verified_identity_errors(identity)
+    checks["verified_identity_complete"] = not identity_errors
+    if identity_errors:
+        instance_errors.extend(identity_errors)
     all_observations = [item for value in instances.values() for key in ("properties", "interfaces", "navigations") for item in value[key]]
     if debugging is not None:
         all_observations.append(debugging)

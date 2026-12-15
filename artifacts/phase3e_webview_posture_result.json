@@ -42,7 +42,7 @@
       "reason": null
     }
   },
-  "generated_at": "2026-12-15T08:02:17.676608+00:00",
+  "generated_at": "2026-12-15T08:33:52.895094+00:00",
   "device": {
     "serial": "9B071FFBA005TL",
     "android_version": "13",
@@ -1012,28 +1012,38 @@
       "skipped": 0
     },
     "integration": {
-      "focused_passed": 60,
+      "focused_passed": 73,
       "failed": 0,
       "skipped": 0
     },
     "full_regression": {
       "command": ".venv/bin/pytest -q tests/unit tests/integration --tb=short",
-      "passed": 835,
+      "passed": 848,
       "failed": 0,
       "skipped": 0
     },
     "device_live_executions": 2,
-    "note": "Null/invalid Identity tests use existing Evidence only"
+    "note": "Identity completeness tests use existing Evidence only"
   },
-  "null_verified_identity_recovery_6": {
-    "non_dict_identity_never_unpacked": true,
-    "raw_execution_id_for_correlation_only": true,
-    "assessment_identity_status_for_valid_executions": [
-      "VERIFIED",
-      "VERIFIED"
+  "verified_identity_completeness_recovery_7": {
+    "required_fields": [
+      "task_id",
+      "execution_id",
+      "validation_id",
+      "device_id",
+      "package_name",
+      "apk_sha256",
+      "session_id",
+      "candidate_id",
+      "plan_id",
+      "dispatch_id",
+      "script_artifact_id",
+      "script_hash"
     ],
-    "invalid_identity_assessment_blocked": true,
-    "json_manifest_markdown_generated": true,
+    "complete_identity_valid_chain": "VERIFIED with normal assessment",
+    "incomplete_identity_or_binding": "UNRESOLVED/BLOCKED/independent_evidence_valid=false",
+    "complete_identity_invalid_chain": "VERIFIED/BLOCKED/independent_evidence_valid=false",
+    "raw_identity_never_backfills_verified": true,
     "original_device_evidence_modified": false,
     "device_reexecution_performed": false
   }

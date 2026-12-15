@@ -33,7 +33,7 @@ def entry(assessment="WPA_a", execution="EXE_a", eligible=True, target=None, raw
     verified_target = deepcopy(TARGET if target is None else target)
     return {
         "assessment_id": assessment, "execution_id": execution, "device_live_eligible": eligible,
-        "verified_target_identity": verified_target,
+        "verified_target_identity": verified_target, "verified_identity_complete": True,
         "raw_target_identity": deepcopy(verified_target if raw_target is None else raw_target),
     }
 

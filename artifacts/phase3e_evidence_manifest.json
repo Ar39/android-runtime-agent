@@ -41,7 +41,7 @@
       "reason": null
     }
   },
-  "generated_at": "2026-12-15T08:02:17.679159+00:00",
+  "generated_at": "2026-12-15T08:33:52.897593+00:00",
   "chain_semantics": "Task -> TaskResult -> Validation -> Device -> Package -> APK Hash -> Session -> Candidate -> Plan -> Dispatch -> Script Artifact -> Runtime Evidence -> Assessment",
   "executions": [
     {
@@ -97,7 +97,8 @@
         "raw_hook_evidence_valid": true,
         "raw_posture_message_valid": true,
         "raw_dispatch_evidence_valid": true,
-        "raw_activity_received_valid": true
+        "raw_activity_received_valid": true,
+        "verified_identity_complete": true
       },
       "chain_complete": true,
       "limitations": [],
@@ -112,7 +113,7 @@
         "script://EXE_bd54316a6ea54f5a873ba9e179241b43/message/6",
         "script://EXE_bd54316a6ea54f5a873ba9e179241b43/message/7"
       ],
-      "validated_at": "2026-12-15 08:02:17.665984+00:00",
+      "validated_at": "2026-12-15 08:33:52.883123+00:00",
       "files": {
         "validation": {
           "path": "artifacts/phase3e-runtime/tasks/active-validations/VAL_8b7ee2ecd8d24fb9b733efb38ad1b2a0.json",
@@ -139,7 +140,8 @@
           "sha256": "564064d03af7f1eda30a517aac8b01e64d0f1a5f24808a0d68420ec07dd15915",
           "size_bytes": 255425
         }
-      }
+      },
+      "identity_binding_valid": true
     },
     {
       "kind": "IMPLICIT",
@@ -196,7 +198,8 @@
         "raw_hook_evidence_valid": true,
         "raw_posture_message_valid": true,
         "raw_dispatch_evidence_valid": true,
-        "raw_activity_received_valid": true
+        "raw_activity_received_valid": true,
+        "verified_identity_complete": true
       },
       "chain_complete": true,
       "limitations": [],
@@ -212,7 +215,7 @@
         "script://EXE_c9f830e72a7e470594bc3af8a7ae05ed/message/13",
         "script://EXE_c9f830e72a7e470594bc3af8a7ae05ed/message/8"
       ],
-      "validated_at": "2026-12-15 08:02:17.674288+00:00",
+      "validated_at": "2026-12-15 08:33:52.892913+00:00",
       "files": {
         "validation": {
           "path": "artifacts/phase3e-runtime/tasks/active-validations/VAL_885aeab41d744a0d8318071704e6203d.json",
@@ -239,7 +242,8 @@
           "sha256": "fea0c4340d281ca25a4ccdd1d7d712b064c93d4e3af0c456ad3ffc7680c21cae",
           "size_bytes": 255428
         }
-      }
+      },
+      "identity_binding_valid": true
     }
   ],
   "security_outcome": "NOT_EVALUATED",

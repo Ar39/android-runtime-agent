@@ -205,6 +205,23 @@ JSON 与 Markdown 使用同一分类和身份来源。多 Target/未解析时 Ma
 
 未重新执行设备，未修改历史原始 Evidence。
 
+## Recovery Fix 7：Verified Identity Completeness Validation
+
+仅检查 dict 类型不足以证明 Identity 有效。本轮依据当前 Verifier 实际输出，要求 Task ID、Execution ID、Validation ID、Device ID、Package Name、APK SHA-256、Session ID、Candidate ID、Plan ID、Dispatch ID、Script Artifact ID、Script Hash 全部存在且格式正确。ID 使用当前契约前缀/长度，APK 与 Script Hash 必须为 64 位小写十六进制；不引入新字段。
+
+完整性、Raw/Verified Binding 和 Evidence Chain 分开判断：
+
+- 完整 Identity + 一致 Binding + 有效 Chain：identity_status=VERIFIED，independent_evidence_valid=true，Assessment 按正常规则。
+- Identity 不完整或 Binding 不一致：UNRESOLVED、BLOCKED、independent_evidence_valid=false，即使 chain_complete=true。
+- Identity 完整且 Binding 一致但 Chain 无效：identity_status=VERIFIED，assessment_status=BLOCKED，independent_evidence_valid=false。
+- None/非 dict：UNRESOLVED、BLOCKED、false。
+
+非 Target 字段缺失也会使 Execution Target Verification 和聚合分类为 UNRESOLVED，不再仅凭 Device/Package/APK 三元组形成 SINGLE_TARGET。Raw Execution ID 仅作关联，Raw Target 不补齐。
+
+新增 13 个完整 main() 测试，覆盖空字典、仅 Execution ID、Session/Validation/Dispatch/Script Artifact/Script Hash 缺失、空字符串/None、APK 长度与非 hex、Chain 无效和 Execution Binding 错配。三种报告均实际生成，Execution 保留且无 DEVICE_LIVE_COMPLETED。历史原始 Evidence 重验仍为 VERIFIED/PARTIAL，Manifest COMPLETE。
+
+未重新执行设备，未修改历史原始 Evidence。
+
 ## 完整回归
 
-`.venv/bin/pytest -q tests/unit tests/integration --tb=short`：**835 passed，0 failed，0 skipped**，1 个既有 Starlette TestClient 弃用警告。Phase 3D-4 Independent Evidence Verification 相关测试同时通过。
+`.venv/bin/pytest -q tests/unit tests/integration --tb=short`：**848 passed，0 failed，0 skipped**，1 个既有 Starlette TestClient 弃用警告。Phase 3D-4 Independent Evidence Verification 相关测试同时通过。
