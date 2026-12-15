@@ -875,6 +875,28 @@ def android_cancel_active_validation(args: dict, **kwargs: Any) -> str:
     return _json_result(action)
 
 
+# Phase 3F-1 WebView tools are deliberately thin wrappers over the existing
+# Active Validation API.  No additional Runtime or Frida execution route exists.
+def android_prepare_webview_validation(args: dict, **kwargs: Any) -> str:
+    return android_prepare_active_validation(args, **kwargs)
+
+
+def android_authorize_webview_validation(args: dict, **kwargs: Any) -> str:
+    return android_authorize_active_validation(args, **kwargs)
+
+
+def android_submit_webview_validation(args: dict, **kwargs: Any) -> str:
+    return android_submit_active_validation(args, **kwargs)
+
+
+def android_get_webview_validation_status(args: dict, **kwargs: Any) -> str:
+    return android_get_active_validation_status(args, **kwargs)
+
+
+def android_cancel_webview_validation(args: dict, **kwargs: Any) -> str:
+    return android_cancel_active_validation(args, **kwargs)
+
+
 HANDLERS = {
     "android_runtime_status": android_runtime_status,
     "android_list_devices": android_list_devices,
@@ -901,4 +923,9 @@ HANDLERS = {
     "android_cancel_active_validation": android_cancel_active_validation,
     "android_webview_security_test": android_webview_security_test,
     "android_get_webview_test_report": android_get_webview_test_report,
+    "android_prepare_webview_validation": android_prepare_webview_validation,
+    "android_authorize_webview_validation": android_authorize_webview_validation,
+    "android_submit_webview_validation": android_submit_webview_validation,
+    "android_get_webview_validation_status": android_get_webview_validation_status,
+    "android_cancel_webview_validation": android_cancel_webview_validation,
 }

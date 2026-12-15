@@ -1,0 +1,214 @@
+{
+  "$defs": {
+    "ArtifactBinding": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_id": {
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "execution_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Execution Id"
+        },
+        "script_hash": {
+          "title": "Script Hash",
+          "type": "string"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "script_hash"
+      ],
+      "title": "ArtifactBinding",
+      "type": "object"
+    },
+    "AuthorizationRequirement": {
+      "additionalProperties": false,
+      "properties": {
+        "max_ttl_seconds": {
+          "const": 600,
+          "default": 600,
+          "title": "Max Ttl Seconds",
+          "type": "integer"
+        },
+        "one_time_token": {
+          "const": true,
+          "default": true,
+          "title": "One Time Token",
+          "type": "boolean"
+        },
+        "operator_approval": {
+          "const": true,
+          "default": true,
+          "title": "Operator Approval",
+          "type": "boolean"
+        },
+        "worker_reauthorization": {
+          "const": true,
+          "default": true,
+          "title": "Worker Reauthorization",
+          "type": "boolean"
+        }
+      },
+      "title": "AuthorizationRequirement",
+      "type": "object"
+    },
+    "ValidationTargetBinding": {
+      "additionalProperties": false,
+      "properties": {
+        "apk_sha256": {
+          "title": "Apk Sha256",
+          "type": "string"
+        },
+        "device_id": {
+          "title": "Device Id",
+          "type": "string"
+        },
+        "dispatch_id": {
+          "title": "Dispatch Id",
+          "type": "string"
+        },
+        "package_name": {
+          "title": "Package Name",
+          "type": "string"
+        },
+        "process_identity": {
+          "title": "Process Identity",
+          "type": "string"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "device_id",
+        "package_name",
+        "apk_sha256",
+        "session_id",
+        "process_identity",
+        "dispatch_id"
+      ],
+      "title": "ValidationTargetBinding",
+      "type": "object"
+    }
+  },
+  "$id": "https://local.android-runtime/contracts/webview_validation_plan.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "candidate_id": {
+      "title": "Candidate Id",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "evidence_requirements": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Evidence Requirements",
+      "type": "array"
+    },
+    "expected_observations": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Expected Observations",
+      "type": "array"
+    },
+    "failure_criteria": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Failure Criteria",
+      "type": "array"
+    },
+    "plan_id": {
+      "title": "Plan Id",
+      "type": "string"
+    },
+    "registered_script_artifact": {
+      "$ref": "#/$defs/ArtifactBinding"
+    },
+    "required_authorization": {
+      "$ref": "#/$defs/AuthorizationRequirement"
+    },
+    "runtime_candidate_id": {
+      "title": "Runtime Candidate Id",
+      "type": "string"
+    },
+    "runtime_plan_id": {
+      "title": "Runtime Plan Id",
+      "type": "string"
+    },
+    "runtime_validation_id": {
+      "title": "Runtime Validation Id",
+      "type": "string"
+    },
+    "stop_conditions": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Stop Conditions",
+      "type": "array"
+    },
+    "success_criteria": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Success Criteria",
+      "type": "array"
+    },
+    "target_binding": {
+      "$ref": "#/$defs/ValidationTargetBinding"
+    },
+    "timeout": {
+      "exclusiveMinimum": 0.1,
+      "maximum": 5,
+      "title": "Timeout",
+      "type": "number"
+    },
+    "validation_capability": {
+      "enum": [
+        "WEBVIEW_BRIDGE_REGISTRATION_VALIDATION",
+        "WEBVIEW_FILE_ACCESS_BOUNDARY_VALIDATION",
+        "WEBVIEW_MIXED_CONTENT_VALIDATION",
+        "WEBVIEW_NAVIGATION_BOUNDARY_VALIDATION"
+      ],
+      "title": "Validation Capability",
+      "type": "string"
+    }
+  },
+  "required": [
+    "plan_id",
+    "candidate_id",
+    "validation_capability",
+    "target_binding",
+    "required_authorization",
+    "registered_script_artifact",
+    "expected_observations",
+    "timeout",
+    "evidence_requirements",
+    "success_criteria",
+    "failure_criteria",
+    "stop_conditions",
+    "runtime_validation_id",
+    "runtime_candidate_id",
+    "runtime_plan_id"
+  ],
+  "title": "WebViewValidationPlan",
+  "type": "object"
+}

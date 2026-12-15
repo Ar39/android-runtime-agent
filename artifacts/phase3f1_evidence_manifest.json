@@ -1,0 +1,101 @@
+{
+  "schema_version": 1,
+  "status": "INSUFFICIENT_EVIDENCE",
+  "assessment_id": "WPA_d7b8a95362821dbe28b0534b09025217",
+  "candidate_id": "WVC_ae8ec4fb61ae59fa1cb7c5ca",
+  "plan_id": "WVP_d8aa2c931b1f313b8ed0f31e",
+  "validation_status": "BLOCKED",
+  "verification_checks": {
+    "independent_identity_valid": true,
+    "raw_evidence_chain_complete": false,
+    "evidence_refs_unique": true,
+    "interface_hooks_installed": true,
+    "registration_removal_binding_valid": true,
+    "registration_removal_temporal_valid": true,
+    "no_cross_webview_activity_or_dispatch": true
+  },
+  "identity": {
+    "task_id": "TASK_2d9134f5b6186e3f0869d521701560a5",
+    "validation_id": "VAL_496958653338404b9775b719f66423d2",
+    "execution_id": "EXE_af1b23306e3d48019f4d08b1f4cb1ece",
+    "device_id": "9B071FFBA005TL",
+    "package_name": "com.insecureshop",
+    "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
+    "session_id": "SES_a3e6e4406af24fb597fe4eb5af5e9f78",
+    "candidate_id": "CAND_f8e6d38332b2ff8367f250fa",
+    "plan_id": "IVP_ead3f5c69edf57e5eef1fa48",
+    "dispatch_id": "DSP_626c217cee0b4f7d9c93ffaeb2f6449e",
+    "script_artifact_id": "ASA_5764059a315d86032dc53bd0cf103d71",
+    "script_hash": "31371b246f03010a351dee5a1a32aefbc132a9a32490c282bca56ebe2cad020f"
+  },
+  "instances": [],
+  "debugging": null,
+  "checks": {
+    "execution_identity_valid": true,
+    "task_result_succeeded": false,
+    "script_completed": false,
+    "evidence_task_identity_valid": true,
+    "script_identity_valid": true,
+    "artifact_hash_valid": true,
+    "archived_source_valid": true,
+    "execution_source_hash_valid": true,
+    "execution_source_binding_valid": true,
+    "task_validation_binding_valid": true,
+    "session_target_binding_valid": true,
+    "apk_identity_valid": true,
+    "message_evidence_refs_valid": true,
+    "raw_hook_evidence_valid": true,
+    "raw_posture_message_valid": true,
+    "raw_dispatch_evidence_valid": false,
+    "raw_activity_received_valid": false,
+    "verified_identity_complete": true
+  },
+  "chain_complete": false,
+  "limitations": [],
+  "evidence_refs": [],
+  "installed_hooks": [
+    "Activity.onCreate",
+    "Activity.onDestroy",
+    "Activity.onNewIntent",
+    "Activity.onPause",
+    "Activity.onResume",
+    "Activity.onStart",
+    "Activity.onStop",
+    "WebView.$init",
+    "WebView.addJavascriptInterface",
+    "WebView.loadData",
+    "WebView.loadDataWithBaseURL",
+    "WebView.loadUrl",
+    "WebView.removeJavascriptInterface",
+    "WebView.setWebViewClient",
+    "WebViewClient.shouldOverrideUrlLoading"
+  ],
+  "validated_at": "2026-12-15 12:04:17.608086+00:00",
+  "files": {
+    "validation": {
+      "path": "artifacts/phase3f1-runtime/tasks/active-validations/VAL_496958653338404b9775b719f66423d2.json",
+      "sha256": "667487a783deec20a5236fea9ec4e84d698c78f8a3e1e589b56c1a14cb99aba7",
+      "size_bytes": 25464
+    },
+    "task_result": {
+      "path": "artifacts/phase3f1-runtime/tasks/TASK_2d9134f5b6186e3f0869d521701560a5.json",
+      "sha256": "8570340543e9f7798ce8426b428d2b88973e2fb11c5e319da6ee6e0c2cf57b63",
+      "size_bytes": 28625
+    },
+    "script_evidence": {
+      "path": "artifacts/phase3f1-runtime/tasks/EXE_af1b23306e3d48019f4d08b1f4cb1ece.evidence.json",
+      "sha256": "b5b44cee89da9464a77a110812bd13238b9ce4347f406ddf32787faee4806fea",
+      "size_bytes": 7913
+    },
+    "registered_source": {
+      "path": "artifacts/phase3f1-runtime/tasks/EXE_af1b23306e3d48019f4d08b1f4cb1ece.js",
+      "sha256": "31371b246f03010a351dee5a1a32aefbc132a9a32490c282bca56ebe2cad020f",
+      "size_bytes": 17620
+    },
+    "execution_source": {
+      "path": "artifacts/phase3f1-runtime/tasks/EXE_af1b23306e3d48019f4d08b1f4cb1ece.execution.js",
+      "sha256": "bec01cd565aa7c78cbaed59ba22733ff186a62f65535554f37ccb2057a704046",
+      "size_bytes": 254783
+    }
+  }
+}

@@ -1,0 +1,453 @@
+{
+  "$defs": {
+    "ArtifactBinding": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_id": {
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "execution_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Execution Id"
+        },
+        "script_hash": {
+          "title": "Script Hash",
+          "type": "string"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "script_hash"
+      ],
+      "title": "ArtifactBinding",
+      "type": "object"
+    },
+    "PostureObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "activity_instance_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Activity Instance Id"
+        },
+        "collection_status": {
+          "enum": [
+            "OBSERVED",
+            "UNSUPPORTED",
+            "UNAVAILABLE",
+            "ERROR"
+          ],
+          "title": "Collection Status",
+          "type": "string"
+        },
+        "dispatch_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dispatch Id"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "event_monotonic_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Event Monotonic Ms"
+        },
+        "evidence_ref": {
+          "title": "Evidence Ref",
+          "type": "string"
+        },
+        "interface_class": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Interface Class"
+        },
+        "interface_event": {
+          "anyOf": [
+            {
+              "enum": [
+                "REGISTERED",
+                "REMOVED"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Interface Event"
+        },
+        "interface_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Interface Name"
+        },
+        "is_content": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Is Content"
+        },
+        "is_file": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Is File"
+        },
+        "is_https": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Is Https"
+        },
+        "observation_type": {
+          "enum": [
+            "SETTING",
+            "DEBUGGING",
+            "INTERFACE",
+            "NAVIGATION"
+          ],
+          "title": "Observation Type",
+          "type": "string"
+        },
+        "observed_value": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Observed Value"
+        },
+        "property": {
+          "title": "Property",
+          "type": "string"
+        },
+        "scope": {
+          "enum": [
+            "TARGET_ACTIVITY",
+            "PROCESS_GLOBAL",
+            "PROCESS_LEVEL"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "source_method": {
+          "title": "Source Method",
+          "type": "string"
+        },
+        "timestamp": {
+          "format": "date-time",
+          "title": "Timestamp",
+          "type": "string"
+        },
+        "url_host": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url Host"
+        },
+        "url_parse_status": {
+          "anyOf": [
+            {
+              "enum": [
+                "PARSED",
+                "INVALID",
+                "UNAVAILABLE"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url Parse Status"
+        },
+        "url_scheme": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url Scheme"
+        },
+        "webview_instance_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Webview Instance Id"
+        }
+      },
+      "required": [
+        "observation_type",
+        "property",
+        "observed_value",
+        "collection_status",
+        "source_method",
+        "webview_instance_id",
+        "activity_instance_id",
+        "timestamp",
+        "event_monotonic_ms",
+        "evidence_ref",
+        "scope"
+      ],
+      "title": "PostureObservation",
+      "type": "object"
+    },
+    "ValidationTargetBinding": {
+      "additionalProperties": false,
+      "properties": {
+        "apk_sha256": {
+          "title": "Apk Sha256",
+          "type": "string"
+        },
+        "device_id": {
+          "title": "Device Id",
+          "type": "string"
+        },
+        "dispatch_id": {
+          "title": "Dispatch Id",
+          "type": "string"
+        },
+        "package_name": {
+          "title": "Package Name",
+          "type": "string"
+        },
+        "process_identity": {
+          "title": "Process Identity",
+          "type": "string"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "device_id",
+        "package_name",
+        "apk_sha256",
+        "session_id",
+        "process_identity",
+        "dispatch_id"
+      ],
+      "title": "ValidationTargetBinding",
+      "type": "object"
+    }
+  },
+  "$id": "https://local.android-runtime/contracts/webview_validation_result.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "assessment_id": {
+      "title": "Assessment Id",
+      "type": "string"
+    },
+    "business_outcome_verified": {
+      "const": false,
+      "default": false,
+      "title": "Business Outcome Verified",
+      "type": "boolean"
+    },
+    "candidate_id": {
+      "title": "Candidate Id",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "evidence_refs": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Evidence Refs",
+      "type": "array"
+    },
+    "limitations": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Limitations",
+      "type": "array"
+    },
+    "observations": {
+      "items": {
+        "$ref": "#/$defs/PostureObservation"
+      },
+      "title": "Observations",
+      "type": "array"
+    },
+    "plan_id": {
+      "title": "Plan Id",
+      "type": "string"
+    },
+    "script_artifact": {
+      "$ref": "#/$defs/ArtifactBinding"
+    },
+    "security_outcome": {
+      "const": "NOT_EVALUATED",
+      "default": "NOT_EVALUATED",
+      "title": "Security Outcome",
+      "type": "string"
+    },
+    "source": {
+      "enum": [
+        "UNIT_TEST",
+        "INTEGRATION_TEST",
+        "SIMULATED",
+        "DEVICE_LIVE"
+      ],
+      "title": "Source",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "VERIFIED",
+        "NOT_REPRODUCED",
+        "NEED_MORE_EVIDENCE",
+        "BLOCKED",
+        "UNSUPPORTED",
+        "ERROR",
+        "PARTIAL"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "target": {
+      "$ref": "#/$defs/ValidationTargetBinding"
+    },
+    "validation_capability": {
+      "enum": [
+        "WEBVIEW_BRIDGE_REGISTRATION_VALIDATION",
+        "WEBVIEW_FILE_ACCESS_BOUNDARY_VALIDATION",
+        "WEBVIEW_MIXED_CONTENT_VALIDATION",
+        "WEBVIEW_NAVIGATION_BOUNDARY_VALIDATION"
+      ],
+      "title": "Validation Capability",
+      "type": "string"
+    },
+    "verification_checks": {
+      "additionalProperties": {
+        "type": "boolean"
+      },
+      "title": "Verification Checks",
+      "type": "object"
+    },
+    "vulnerability_verified": {
+      "const": false,
+      "default": false,
+      "title": "Vulnerability Verified",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "assessment_id",
+    "candidate_id",
+    "plan_id",
+    "validation_capability",
+    "status",
+    "target",
+    "script_artifact",
+    "evidence_refs",
+    "verification_checks",
+    "limitations",
+    "source"
+  ],
+  "title": "WebViewValidationResult",
+  "type": "object"
+}

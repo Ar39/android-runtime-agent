@@ -194,3 +194,25 @@ def test_active_validation_skill_documents_explicit_human_workflow():
         assert "RUNTIME_PROBE" in text
         assert "non-executable" in text
         assert "business_outcome_verified" in text
+
+
+def test_webview_validation_tools_are_only_existing_active_api_wrappers(monkeypatch):
+    client = Mock()
+    client.request.return_value = {"validation": {}}
+    monkeypatch.setattr(tools, "_get_client", lambda: client)
+    args = _active_prepare_args()
+    args["validation_type"] = "INTENT_DELIVERY_PROBE"
+    args["execution_policy"]["allowed_capabilities"] = ["INTENT_DELIVERY_PROBE"]
+    args["execution_policy"]["max_script_size"] = 32768
+    args["requested_actions"] = [{"action": "INTENT_DELIVERY_PROBE", "payload": {}}]
+    json.loads(tools.android_prepare_webview_validation(args))
+    assert client.request.call_args.args[:2] == ("POST", "/api/v1/active-validations/prepare")
+    validation_id = "VAL_" + "a" * 32
+    for handler in (tools.android_submit_webview_validation,
+                    tools.android_get_webview_validation_status,
+                    tools.android_cancel_webview_validation):
+        json.loads(handler({"validation_id": validation_id}))
+    paths = [call.args[1] for call in client.request.call_args_list]
+    assert f"/api/v1/active-validations/{validation_id}/submit" in paths
+    assert f"/api/v1/active-validations/{validation_id}/cancel" in paths
+    assert f"/api/v1/active-validations/{validation_id}" in paths

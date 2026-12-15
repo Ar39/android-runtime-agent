@@ -1,0 +1,19 @@
+{
+  "artifact": {
+    "artifact_id": "ASA_5764059a315d86032dc53bd0cf103d71",
+    "script_hash": "31371b246f03010a351dee5a1a32aefbc132a9a32490c282bca56ebe2cad020f",
+    "execution_id": null
+  },
+  "source_path": "artifacts/phase3f1-runtime/tasks/EXE_af1b23306e3d48019f4d08b1f4cb1ece.js",
+  "execution_source_path": "artifacts/phase3f1-runtime/tasks/EXE_af1b23306e3d48019f4d08b1f4cb1ece.execution.js",
+  "evidence_path": "artifacts/phase3f1-runtime/tasks/EXE_af1b23306e3d48019f4d08b1f4cb1ece.evidence.json",
+  "required_hooks": [
+    "WebView.addJavascriptInterface",
+    "WebView.removeJavascriptInterface"
+  ],
+  "forbidden_actions": [
+    "JAVASCRIPT_EXECUTION",
+    "BRIDGE_METHOD_INVOCATION",
+    "ARBITRARY_JAVA_OR_FRIDA"
+  ]
+}
