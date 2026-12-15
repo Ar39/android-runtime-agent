@@ -59,6 +59,235 @@ def _load(path):
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
+def _parse_time(value):
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        raise ValueError("timestamp must be timezone-aware")
+    return parsed
+
+
+def _independent_runtime_verification(evidence, validation, task_document, expected_binding, artifact_hash):
+    execution_id = evidence.get("execution_id", "")
+    dispatch_id = validation["intent"]["dispatch_id"]
+    target = validation["target"]
+    intent = validation["intent"]
+    messages = evidence.get("frida_messages") or []
+    observations = task_document["result"].get("observations") or []
+    failures = []
+    temporal_failures = []
+    instance_failures = []
+    sequence_valid = evidence.get("message_count") == len(messages) and not evidence.get("dropped_message_count")
+    binding_valid = True
+    task_provenance_valid = len(observations) == len(messages)
+    parsed_messages = []
+    previous_wall = None
+    observation_refs = set(evidence.get("observation_refs") or [])
+    for index, message in enumerate(messages, 1):
+        ref = f"script://{execution_id}/message/{index}"
+        payload = message.get("payload")
+        try:
+            wall = _parse_time(message.get("timestamp", ""))
+        except (ValueError, TypeError, AttributeError):
+            sequence_valid = False
+            wall = None
+        valid = (
+            message.get("sequence") == index
+            and message.get("evidence_ref") == ref
+            and message.get("message_type") == "send"
+            and ref in observation_refs
+            and isinstance(payload, dict)
+            and wall is not None
+            and (previous_wall is None or wall is None or wall >= previous_wall)
+        )
+        sequence_valid = sequence_valid and valid
+        if not isinstance(payload, dict):
+            payload = {}
+            binding_valid = False
+        if payload.get("binding") != expected_binding:
+            binding_valid = False
+        if index <= len(observations):
+            observation = observations[index - 1]
+            task_provenance_valid = task_provenance_valid and (
+                observation.get("evidence_ref") == ref
+                and observation.get("source") == f"frida://{execution_id}"
+                and observation.get("data", {}).get("payload") == payload
+            )
+        parsed_messages.append((index, message, payload, wall, ref))
+        if wall is not None:
+            previous_wall = wall
+
+    installed = set()
+    unavailable = set()
+    if parsed_messages and parsed_messages[0][2].get("type") == "hooks_installed":
+        first = parsed_messages[0][2]
+        installed = set(first.get("installed") or [])
+        unavailable = {item.get("hook") for item in first.get("unavailable") or [] if isinstance(item, dict)}
+    else:
+        failures.append("First raw Frida message is not hooks_installed")
+    activity_hooks_valid = REQUIRED_ACTIVITY_HOOKS <= installed and not REQUIRED_ACTIVITY_HOOKS & unavailable
+    webview_hooks_valid = REQUIRED_WEBVIEW_HOOKS <= installed and not REQUIRED_WEBVIEW_HOOKS & unavailable
+
+    hooks_seen = False
+    dispatch_started = None
+    intent_sent = None
+    runtime_complete = None
+    activity_seen = False
+    activity_valid = True
+    receipts = {}
+    webview_invocation_count = 0
+    target_count = 0
+    process_count = 0
+    ambiguous_count = 0
+    unattributed_count = 0
+    webview_failures = []
+
+    for index, message, payload, wall, ref in parsed_messages:
+        kind = payload.get("type")
+        if kind == "hooks_installed":
+            if index != 1:
+                failures.append("hooks_installed is not the first message")
+            hooks_seen = True
+        elif kind == "dispatch_started":
+            if dispatch_started is not None:
+                failures.append("Duplicate dispatch_started")
+                continue
+            mono = payload.get("dispatch_monotonic_ms")
+            if (not hooks_seen or payload.get("dispatch_id") != dispatch_id
+                    or type(mono) is not int or mono < 0 or wall is None):
+                failures.append("Invalid dispatch_started boundary")
+                continue
+            dispatch_started = {"index": index, "wall": wall, "mono": mono, "ref": ref}
+        elif kind == "intent_sent":
+            if (dispatch_started is None or index <= dispatch_started["index"]
+                    or payload.get("dispatch_id") != dispatch_id or wall is None):
+                failures.append("intent_sent has no valid current Dispatch boundary")
+                continue
+            intent_sent = {"index": index, "wall": wall, "ref": ref}
+        elif kind == "activity_received":
+            activity_seen = True
+            instance = payload.get("activity_instance_id")
+            mono = payload.get("event_monotonic_ms")
+            valid = (
+                dispatch_started is not None and intent_sent is not None
+                and index > intent_sent["index"] and wall is not None
+                and wall >= intent_sent["wall"]
+                and payload.get("dispatch_id") == dispatch_id
+                and isinstance(instance, str) and bool(instance)
+                and payload.get("component") == intent["component"]
+                and payload.get("pid") == target["pid"]
+                and payload.get("action") == intent["action"]
+                and payload.get("data_uri") == intent["data_uri"]
+                and type(mono) is int and mono >= dispatch_started["mono"]
+            )
+            if not valid:
+                activity_valid = False
+                failures.append(f"Invalid activity_received at message {index}")
+                continue
+            key = (dispatch_id, instance)
+            if key not in receipts:
+                receipts[key] = {"index": index, "wall": wall, "mono": mono, "ref": ref}
+        elif kind == "webview_invocation":
+            webview_invocation_count += 1
+            level = payload.get("attribution")
+            hint = payload.get("attribution_hint")
+            if level == "PROCESS_LEVEL_OBSERVATION":
+                process_count += 1
+                continue
+            if level == "AMBIGUOUS_ATTRIBUTION" or hint == "AMBIGUOUS_ATTRIBUTION":
+                ambiguous_count += 1
+                continue
+            if level == "UNATTRIBUTED":
+                unattributed_count += 1
+                continue
+            if level not in {None, "TARGET_ACTIVITY_OBSERVED"}:
+                webview_failures.append(f"Unknown attribution at message {index}")
+                continue
+            instance = payload.get("activity_instance_id")
+            webview_instance = payload.get("webview_instance_id") or payload.get("webview_instance")
+            mono = payload.get("event_monotonic_ms")
+            structural = (
+                isinstance(webview_instance, str) and bool(webview_instance)
+                and (payload.get("webview_instance_id") is None or payload.get("webview_instance") is None
+                     or payload.get("webview_instance_id") == payload.get("webview_instance"))
+                and isinstance(payload.get("hook"), str) and bool(payload.get("hook"))
+                and isinstance(payload.get("method"), str) and bool(payload.get("method"))
+                and isinstance(instance, str) and bool(instance)
+                and payload.get("activity_class") == intent["component"]
+                and payload.get("dispatch_id") == dispatch_id
+                and type(mono) is int and mono >= 0
+                and wall is not None
+                and evidence.get("script_hash") == artifact_hash
+                and message.get("evidence_ref") == ref
+            )
+            if not structural:
+                webview_failures.append(f"Missing/invalid WebView fields at message {index}")
+                if not isinstance(instance, str) or payload.get("activity_class") != intent["component"]:
+                    instance_failures.append(f"Invalid target instance at message {index}")
+                if type(mono) is not int:
+                    temporal_failures.append(f"Missing monotonic time at message {index}")
+                continue
+            if dispatch_started is None or mono < dispatch_started["mono"] or wall < dispatch_started["wall"]:
+                temporal_failures.append(f"WebView precedes Dispatch at message {index}")
+                continue
+            receipt = receipts.get((dispatch_id, instance))
+            if receipt is None or receipt["index"] >= index:
+                temporal_failures.append(f"WebView precedes Activity RECEIVED at message {index}")
+                if receipts:
+                    instance_failures.append(f"No prior RECEIVED for WebView Activity instance at message {index}")
+                continue
+            if mono <= receipt["mono"] or wall < receipt["wall"]:
+                temporal_failures.append(f"WebView is not strictly after Activity RECEIVED at message {index}")
+                continue
+            target_count += 1
+        elif kind == "runtime_task_complete":
+            if intent_sent is None or index <= intent_sent["index"] or payload.get("sent") is not True:
+                failures.append("Invalid runtime_task_complete")
+                continue
+            runtime_complete = {"index": index, "wall": wall, "ref": ref}
+
+    if not activity_seen:
+        activity_valid = False
+        failures.append("No activity_received in raw Frida Evidence")
+    if not target_count:
+        webview_failures.append("No independently verified target Activity WebView invocation")
+    if parsed_messages and runtime_complete is not None and runtime_complete["index"] != len(parsed_messages):
+        failures.append("runtime_task_complete is not the final raw message")
+    raw_hook_valid = bool(
+        sequence_valid and binding_valid and activity_hooks_valid and webview_hooks_valid
+        and dispatch_started is not None and dispatch_started["index"] > 1
+    )
+    raw_dispatch_valid = bool(
+        sequence_valid and binding_valid and task_provenance_valid
+        and dispatch_started is not None and intent_sent is not None and runtime_complete is not None
+        and dispatch_started["index"] < intent_sent["index"] < runtime_complete["index"]
+    )
+    raw_activity_valid = bool(activity_seen and activity_valid and receipts and raw_dispatch_valid)
+    raw_webview_valid = bool(
+        sequence_valid and binding_valid and target_count > 0 and not webview_failures
+        and not temporal_failures and not instance_failures and raw_activity_valid
+    )
+    temporal_valid = bool(target_count > 0 and not temporal_failures and raw_activity_valid)
+    instance_valid = bool(target_count > 0 and not instance_failures and raw_activity_valid)
+    return {
+        "activity_hook_evidence_valid": activity_hooks_valid,
+        "webview_hook_evidence_valid": webview_hooks_valid,
+        "raw_hook_evidence_valid": raw_hook_valid,
+        "raw_dispatch_evidence_valid": raw_dispatch_valid,
+        "raw_activity_received_valid": raw_activity_valid,
+        "raw_webview_evidence_valid": raw_webview_valid,
+        "webview_temporal_attribution_valid": temporal_valid,
+        "webview_target_instance_binding_valid": instance_valid,
+        "webview_target_event_count_verified": target_count,
+        "webview_invocation_count_verified": webview_invocation_count,
+        "webview_process_level_event_count_verified": process_count,
+        "webview_ambiguous_event_count_verified": ambiguous_count,
+        "webview_unattributed_event_count_verified": unattributed_count,
+        "message_sequence_and_binding_valid": sequence_valid and binding_valid,
+        "task_result_message_provenance": task_provenance_valid,
+        "independent_evidence_failures": list(dict.fromkeys(failures + webview_failures + temporal_failures + instance_failures)),
+    }
+
+
 def verify_execution(raw_report_path: Path, state_dir: Path, root: Path):
     raw = _load(raw_report_path)
     test = raw["tests"][0]
@@ -84,13 +313,20 @@ def verify_execution(raw_report_path: Path, state_dir: Path, root: Path):
     issued = datetime.fromisoformat(authorization["created_at"].replace("Z", "+00:00"))
     expires = datetime.fromisoformat(authorization["expires_at"].replace("Z", "+00:00"))
     artifact_hash = artifact["script_hash"]
-    message_payloads = [item.get("payload") for item in evidence["frida_messages"] if isinstance(item.get("payload"), dict)]
-    activity_messages = [
-        item for item in message_payloads
-        if item.get("type") == "activity_received"
-        and item.get("dispatch_id") == test["dispatch_id"]
-        and item.get("binding", {}).get("dispatch_id") == test["dispatch_id"]
-    ]
+    expected_binding = {
+        "validation_id": validation_id,
+        "task_id": task_id,
+        "session_id": validation["session_id"],
+        **validation["intent"],
+    }
+    independent = _independent_runtime_verification(
+        evidence, validation, task_document, expected_binding, artifact_hash)
+    independent_webview_pass = (
+        independent["raw_webview_evidence_valid"]
+        and independent["webview_temporal_attribution_valid"]
+        and independent["webview_target_instance_binding_valid"]
+        and independent["webview_target_event_count_verified"] > 0
+    )
     checks = {
         "validation_task_binding": task_document["task"]["metadata"].get("active_validation_id") == validation_id,
         "task_result_succeeded": task_document["result"]["status"] == "SUCCEEDED",
@@ -109,9 +345,19 @@ def verify_execution(raw_report_path: Path, state_dir: Path, root: Path):
         "dispatch_binding": validation["intent"]["dispatch_id"] == test["dispatch_id"],
         "trusted_operator_approval": authorization.get("approval_provenance") == "TRUSTED_OPERATOR_CONSOLE",
         "approval_ttl_within_600_seconds": 0 < (expires - issued).total_seconds() <= 600,
-        "real_activity_received_message": bool(activity_messages),
+        "real_activity_received_message": independent["raw_activity_received_valid"],
         "reported_chain_complete": test["evidence_chain_status"] == "COMPLETE",
         "real_device_result": raw["source"] == "DEVICE_LIVE" and test["overall_status"] == "DEVICE_LIVE",
+        "raw_hook_evidence_valid": independent["raw_hook_evidence_valid"],
+        "raw_dispatch_evidence_valid": independent["raw_dispatch_evidence_valid"],
+        "raw_activity_received_valid": independent["raw_activity_received_valid"],
+        "raw_webview_evidence_valid": independent["raw_webview_evidence_valid"],
+        "webview_temporal_attribution_valid": independent["webview_temporal_attribution_valid"],
+        "webview_target_instance_binding_valid": independent["webview_target_instance_binding_valid"],
+        "message_sequence_and_binding_valid": independent["message_sequence_and_binding_valid"],
+        "task_result_message_provenance": independent["task_result_message_provenance"],
+        "raw_report_webview_count_consistent": test["webview_runtime_observation_live"]["target_activity_event_count"] == independent["webview_target_event_count_verified"],
+        "raw_report_webview_status_consistent": (test["webview_runtime_observation_live"]["status"] == "PASS") == independent_webview_pass,
     }
     return {
         "validation_id": validation_id,
@@ -137,21 +383,19 @@ def verify_execution(raw_report_path: Path, state_dir: Path, root: Path):
         },
         "checks": checks,
         "chain_complete": all(checks.values()),
+        **independent,
         "evidence_refs": test["evidence_refs"],
         "observation_refs": test["observation_refs"],
-        "activity_instance_ids": sorted({item.get("activity_instance_id") for item in message_payloads if item.get("type") == "activity_received"}),
-        "webview_target_event_count": test["webview_runtime_observation_live"]["target_activity_event_count"],
+        "activity_instance_ids": sorted({
+            item.get("payload", {}).get("activity_instance_id")
+            for item in evidence["frida_messages"]
+            if item.get("payload", {}).get("type") == "activity_received"
+            and item.get("payload", {}).get("activity_instance_id")
+        }),
         "files": {name: _file_record(path, root) for name, path in paths.items()},
     }
 
 
-def _hooks_verified(raw_reports):
-    return any(
-        REQUIRED_ACTIVITY_HOOKS.issubset({name for name, status in raw["tests"][0]["hook_statuses"].items() if status == "INSTALLED"})
-        and REQUIRED_WEBVIEW_HOOKS.issubset({name for name, status in raw["tests"][0]["hook_statuses"].items() if status == "INSTALLED"})
-        and raw["tests"][0]["evidence_chain_status"] == "COMPLETE"
-        for raw in raw_reports
-    )
 
 
 def main():
@@ -200,8 +444,9 @@ def main():
             or device.abi == "x86" and server_name.endswith("android-x86")
             or device.abi == "armeabi-v7a" and server_name.endswith("android-arm")
         )
-        activity_hooks = _hooks_verified(raw_reports)
-        webview_hooks = activity_hooks
+        executions = [verify_execution(path, args.state_dir, root) for path in (args.explicit, args.implicit)]
+        activity_hooks = all(item["activity_hook_evidence_valid"] and item["raw_hook_evidence_valid"] for item in executions)
+        webview_hooks = all(item["webview_hook_evidence_valid"] and item["raw_hook_evidence_valid"] for item in executions)
         compatibility = compatibility_status(
             server_running=server_process is not None,
             abi_match=abi_match,
@@ -209,7 +454,6 @@ def main():
             activity_hooks=activity_hooks,
             webview_hooks=webview_hooks,
         )
-        executions = [verify_execution(path, args.state_dir, root) for path in (args.explicit, args.implicit)]
         failed_attempts = []
         for path in args.failed_attempt:
             raw = _load(path)
@@ -290,7 +534,14 @@ def main():
         explicit_test = raw_reports[0]["tests"][0]
         implicit_test = raw_reports[1]["tests"][0]
         both_intent_pass = all(test["intent_delivery_live"]["status"] == "PASS" for test in (explicit_test, implicit_test))
-        both_webview_pass = all(test["webview_runtime_observation_live"]["status"] == "PASS" for test in (explicit_test, implicit_test))
+        both_webview_pass = all(
+            item["chain_complete"]
+            and item["raw_webview_evidence_valid"]
+            and item["webview_temporal_attribution_valid"]
+            and item["webview_target_instance_binding_valid"]
+            and item["webview_target_event_count_verified"] > 0
+            for item in executions
+        )
         resolver_pass = (
             implicit_test["resolver_status"] == "RESOLVER_MATCHED"
             and implicit_test["resolver_candidates"] == [f"com.insecureshop/{implicit_test['activity']}"]
@@ -307,12 +558,13 @@ def main():
             "frida": compatibility_document["client"] | {"server_version": server_version, "compatibility": compatibility},
             "intent_delivery_live": {"status": "PASS" if both_intent_pass else "FAIL", "explicit": explicit_test["intent_delivery_live"], "implicit": implicit_test["intent_delivery_live"]},
             "implicit_resolver_live": {"status": "PASS" if resolver_pass else "BLOCKED", "uri": implicit_test["uri"], "candidates": implicit_test["resolver_candidates"], "selected_activity": implicit_test["resolved_activity"], "explicit_component_or_package_fallback": False},
-            "activity_received_live": {"status": "PASS" if all(test["activity_received"] for test in (explicit_test, implicit_test)) else "FAIL", "explicit_received_at": explicit_test["received_at"], "implicit_received_at": implicit_test["received_at"]},
+            "activity_received_live": {"status": "PASS" if all(item["raw_activity_received_valid"] for item in executions) else "FAIL", "explicit_received_at": explicit_test["received_at"], "implicit_received_at": implicit_test["received_at"]},
             "webview_runtime_observation_live": {
                 "status": "PASS" if both_webview_pass else "NOT_OBSERVED",
-                "observed_event_count": sum(test["webview_runtime_observation_live"]["observed_event_count"] for test in (explicit_test, implicit_test)),
-                "target_activity_event_count": sum(test["webview_runtime_observation_live"]["target_activity_event_count"] for test in (explicit_test, implicit_test)),
-                "process_level_event_count": sum(test["webview_runtime_observation_live"]["process_level_event_count"] for test in (explicit_test, implicit_test)),
+                "observed_event_count": sum(item["webview_invocation_count_verified"] for item in executions),
+                "target_activity_event_count": sum(item["webview_target_event_count_verified"] for item in executions),
+                "process_level_event_count": sum(item["webview_process_level_event_count_verified"] for item in executions),
+                "independently_verified_from_frida_messages": True,
                 "page_load_success_verified": False,
                 "note": "Real invocations include constructors, setWebViewClient and loadUrl; null URL arguments remain null",
             },
@@ -323,7 +575,9 @@ def main():
             "security_outcome": "NOT_EVALUATED", "business_outcome_verified": False,
         }
         manifest_document = {
-            "schema_version": 1, "source": "DEVICE_LIVE", "verification_timestamp": utc_now().isoformat(),
+            "schema_version": 1,
+            "source": "DEVICE_LIVE" if all(item["chain_complete"] for item in executions) else "DEVICE_PREFLIGHT",
+            "verification_timestamp": utc_now().isoformat(),
             "chain_semantics": "Task -> TaskResult -> Validation -> Device -> Package -> APK Hash -> Session -> Candidate -> Plan -> Dispatch -> Script Artifact -> Runtime Evidence",
             "status": "COMPLETE" if all(item["chain_complete"] for item in executions) else "INSUFFICIENT_EVIDENCE",
             "executions": executions,

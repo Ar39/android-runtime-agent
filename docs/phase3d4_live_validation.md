@@ -190,7 +190,29 @@ Manifest：[phase3d4_evidence_manifest.json](../artifacts/phase3d4_evidence_mani
 - DEVICE_PREFLIGHT：真实版本、设备、APK、attach、Hook 和哈希检查 READY。
 - DEVICE_SIMULATED：完整 pytest、Mock Frida 和报告回放测试；不替代上述 Live 执行。
 
-完整 pytest：`.venv/bin/pytest -q tests/unit tests/integration --tb=short`，**701 passed，0 failed，0 skipped**，1 个既有 Starlette TestClient 弃用警告。新增 Phase 3D-4 集成测试只回放已记录的真实报告和磁盘哈希，不会重新执行设备或把回放称作新的 DEVICE_LIVE。
+完整 pytest：`.venv/bin/pytest -q tests/unit tests/integration --tb=short`，**713 passed，0 failed，0 skipped**，1 个既有 Starlette TestClient 弃用警告。新增 Phase 3D-4 集成测试只回放已记录的真实报告和磁盘哈希，不会重新执行设备或把回放称作新的 DEVICE_LIVE。
+
+## Recovery Fix：Independent Runtime Evidence Verification
+
+本修复没有重新执行设备 Intent。报告生成器现在直接读取 Validation、TaskResult、Script Evidence、Registered Source 和 Execution Source，从原始 `frida_messages` 独立重建 Hook、Dispatch、Activity 和 WebView 结果，不采用 raw report 已计算的 WebView PASS 或计数。
+
+新增独立检查：
+
+- `raw_hook_evidence_valid`
+- `raw_dispatch_evidence_valid`
+- `raw_activity_received_valid`
+- `raw_webview_evidence_valid`
+- `webview_temporal_attribution_valid`
+- `webview_target_instance_binding_valid`
+- `webview_target_event_count_verified`
+
+校验按原始消息顺序执行，核对连续 Sequence、Evidence Ref、完整 Binding 和 TaskResult Observation Payload。第一条 `hooks_installed` 必须真实包含 `Activity.onCreate/onNewIntent` 与 `WebView.$init/loadUrl`，且先于 Dispatch。
+
+WebView TARGET 计数只接受同 Dispatch、同 Activity instance、有效 WebView instance/Hook/Method/Artifact/Evidence Ref，并严格要求事件在原始顺序和 monotonic/wall 时间上晚于已出现的 Activity RECEIVED。PROCESS、AMBIGUOUS、UNATTRIBUTED 单独计数，不得提升。后续 RECEIVED 不会追溯提升先前 WebView。
+
+`chain_complete` 现在还包含 raw report 计数/状态与独立结果的一致性。篡改 raw report 的 PASS 或计数无法覆盖原始 Frida Evidence。
+
+新增 12 个只读证据副本测试，覆盖无 WebView、instance 不匹配、时间倒序、跨 Dispatch、PROCESS/AMBIGUOUS、缺 monotonic、缺 WebView instance、缺 Hook、raw 计数篡改、RECEIVED 晚于 WebView，以及原 Explicit/Implicit 正常证据。原始真实结果仍为 Explicit 4、Implicit 6，总计 10，Manifest `COMPLETE`。
 
 ## 限制
 

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "source": "DEVICE_LIVE",
-  "verification_timestamp": "2026-12-15T03:07:54.399721+00:00",
+  "verification_timestamp": "2026-12-15T03:25:23.265182+00:00",
   "chain_semantics": "Task -> TaskResult -> Validation -> Device -> Package -> APK Hash -> Session -> Candidate -> Plan -> Dispatch -> Script Artifact -> Runtime Evidence",
   "status": "COMPLETE",
   "executions": [
@@ -47,9 +47,35 @@
         "approval_ttl_within_600_seconds": true,
         "real_activity_received_message": true,
         "reported_chain_complete": true,
-        "real_device_result": true
+        "real_device_result": true,
+        "raw_hook_evidence_valid": true,
+        "raw_dispatch_evidence_valid": true,
+        "raw_activity_received_valid": true,
+        "raw_webview_evidence_valid": true,
+        "webview_temporal_attribution_valid": true,
+        "webview_target_instance_binding_valid": true,
+        "message_sequence_and_binding_valid": true,
+        "task_result_message_provenance": true,
+        "raw_report_webview_count_consistent": true,
+        "raw_report_webview_status_consistent": true
       },
       "chain_complete": true,
+      "activity_hook_evidence_valid": true,
+      "webview_hook_evidence_valid": true,
+      "raw_hook_evidence_valid": true,
+      "raw_dispatch_evidence_valid": true,
+      "raw_activity_received_valid": true,
+      "raw_webview_evidence_valid": true,
+      "webview_temporal_attribution_valid": true,
+      "webview_target_instance_binding_valid": true,
+      "webview_target_event_count_verified": 4,
+      "webview_invocation_count_verified": 4,
+      "webview_process_level_event_count_verified": 0,
+      "webview_ambiguous_event_count_verified": 0,
+      "webview_unattributed_event_count_verified": 0,
+      "message_sequence_and_binding_valid": true,
+      "task_result_message_provenance": true,
+      "independent_evidence_failures": [],
       "evidence_refs": [
         "task://TASK_8aed906cf33c42c6a1de32da65f34929/result",
         "validation://VAL_5044654655f24384acb11bf1fda2e881/plan",
@@ -85,7 +111,6 @@
       "activity_instance_ids": [
         "233084433"
       ],
-      "webview_target_event_count": 4,
       "files": {
         "validation": {
           "path": "artifacts/phase3d4-runtime/tasks/active-validations/VAL_5044654655f24384acb11bf1fda2e881.json",
@@ -156,9 +181,35 @@
         "approval_ttl_within_600_seconds": true,
         "real_activity_received_message": true,
         "reported_chain_complete": true,
-        "real_device_result": true
+        "real_device_result": true,
+        "raw_hook_evidence_valid": true,
+        "raw_dispatch_evidence_valid": true,
+        "raw_activity_received_valid": true,
+        "raw_webview_evidence_valid": true,
+        "webview_temporal_attribution_valid": true,
+        "webview_target_instance_binding_valid": true,
+        "message_sequence_and_binding_valid": true,
+        "task_result_message_provenance": true,
+        "raw_report_webview_count_consistent": true,
+        "raw_report_webview_status_consistent": true
       },
       "chain_complete": true,
+      "activity_hook_evidence_valid": true,
+      "webview_hook_evidence_valid": true,
+      "raw_hook_evidence_valid": true,
+      "raw_dispatch_evidence_valid": true,
+      "raw_activity_received_valid": true,
+      "raw_webview_evidence_valid": true,
+      "webview_temporal_attribution_valid": true,
+      "webview_target_instance_binding_valid": true,
+      "webview_target_event_count_verified": 6,
+      "webview_invocation_count_verified": 6,
+      "webview_process_level_event_count_verified": 0,
+      "webview_ambiguous_event_count_verified": 0,
+      "webview_unattributed_event_count_verified": 0,
+      "message_sequence_and_binding_valid": true,
+      "task_result_message_provenance": true,
+      "independent_evidence_failures": [],
       "evidence_refs": [
         "task://TASK_b46756fc462149a7a5f487e30ed644e8/result",
         "validation://VAL_318bc4af9b184ff094696ce4527cf21f/plan",
@@ -202,7 +253,6 @@
       "activity_instance_ids": [
         "152809182"
       ],
-      "webview_target_event_count": 6,
       "files": {
         "validation": {
           "path": "artifacts/phase3d4-runtime/tasks/active-validations/VAL_318bc4af9b184ff094696ce4527cf21f.json",

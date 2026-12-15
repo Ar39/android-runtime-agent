@@ -2,7 +2,7 @@
   "schema_version": 1,
   "source": "DEVICE_PREFLIGHT",
   "status": "COMPATIBLE",
-  "verification_timestamp": "2026-12-15T03:07:54.397878+00:00",
+  "verification_timestamp": "2026-12-15T03:25:23.263693+00:00",
   "device_identity": {
     "serial": "9B071FFBA005TL",
     "model": "Pixel 4 XL",

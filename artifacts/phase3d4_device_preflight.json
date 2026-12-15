@@ -3,7 +3,7 @@
   "source": "DEVICE_PREFLIGHT",
   "mock": false,
   "status": "READY",
-  "verification_timestamp": "2026-12-15T03:07:54.398286+00:00",
+  "verification_timestamp": "2026-12-15T03:25:23.264032+00:00",
   "checks": {
     "android_device_connected": true,
     "device_identity_readable": true,
@@ -631,7 +631,7 @@
         "Null exported or permission values are unknown, not proof that no protection exists",
         "Deep Link routes remain runtime_unverified until a matching runtime Intent is observed"
       ],
-      "source_dump_sha256": "3458a2a05b9a0355d81733ab3a4356bd82567306d0f2c83b03c19a1a9ad34264",
+      "source_dump_sha256": "688167970d333620c79d097262f1f15a1a433297c62cbfb1f48e7d7501a2af04",
       "runtime_verified": false
     },
     "target_binding": {
@@ -639,10 +639,10 @@
       "package_name": "com.insecureshop",
       "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd"
     },
-    "discovery_timestamp": "2026-12-15T03:07:52.207390Z",
-    "manifest_evidence_ref": "pm://9B071FFBA005TL/com.insecureshop/manifest/3458a2a05b9a0355d81733ab3a4356bd82567306d0f2c83b03c19a1a9ad34264",
+    "discovery_timestamp": "2026-12-15T03:25:21.109729Z",
+    "manifest_evidence_ref": "pm://9B071FFBA005TL/com.insecureshop/manifest/688167970d333620c79d097262f1f15a1a433297c62cbfb1f48e7d7501a2af04",
     "target_evidence_ref": "installed-app://9B071FFBA005TL/com.insecureshop/a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
-    "package_manager_dump_sha256": "3458a2a05b9a0355d81733ab3a4356bd82567306d0f2c83b03c19a1a9ad34264",
+    "package_manager_dump_sha256": "688167970d333620c79d097262f1f15a1a433297c62cbfb1f48e7d7501a2af04",
     "limitations": [
       "Package Manager rows are declaration evidence; exported state, runtime delivery and caller identity are not inferred",
       "Package Manager omitted Receiver Resolver Table: empty resolver tables are not treated as proof of absent components",

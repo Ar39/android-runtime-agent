@@ -45,12 +45,22 @@ def test_phase3d4_live_capabilities_and_on_disk_evidence_chain():
     assert live["activity_received_live"]["status"] == "PASS"
     assert live["webview_runtime_observation_live"]["status"] == "PASS"
     assert live["webview_runtime_observation_live"]["target_activity_event_count"] == 10
+    assert live["webview_runtime_observation_live"]["independently_verified_from_frida_messages"] is True
     assert live["evidence_chain_status"] == "COMPLETE"
     assert manifest["status"] == "COMPLETE"
+    verified_counts = []
     for execution in manifest["executions"]:
         assert execution["chain_complete"] and all(execution["checks"].values())
+        for field in (
+            "raw_hook_evidence_valid", "raw_dispatch_evidence_valid", "raw_activity_received_valid",
+            "raw_webview_evidence_valid", "webview_temporal_attribution_valid",
+            "webview_target_instance_binding_valid",
+        ):
+            assert execution[field] is True
+        verified_counts.append(execution["webview_target_event_count_verified"])
         assert execution["approval"]["provenance"] == "TRUSTED_OPERATOR_CONSOLE"
         assert 0 < execution["approval"]["ttl_seconds"] <= 600
         for record in execution["files"].values():
             path = ROOT / record["path"]
             assert hashlib.sha256(path.read_bytes()).hexdigest() == record["sha256"]
+    assert verified_counts == [4, 6]
