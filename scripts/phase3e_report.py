@@ -67,6 +67,19 @@ def aggregate_device_live_executions(executions: list[dict]) -> bool:
     return consistent_execution_target(executions) is not None
 
 
+def classify_execution_targets(executions: list[dict]) -> str:
+    if not isinstance(executions, list) or not executions:
+        return "TARGET_IDENTITY_UNRESOLVED"
+    targets = []
+    for item in executions:
+        verified = execution_target_identity(item.get("verified_target_identity") or {})
+        raw = execution_target_identity(item.get("raw_target_identity") or {})
+        if verified is None or raw is None or verified != raw:
+            return "TARGET_IDENTITY_UNRESOLVED"
+        targets.append(verified)
+    unique = {(item["device_id"], item["package_name"], item["apk_sha256"]) for item in targets}
+    return "MULTIPLE_TARGETS" if len(unique) > 1 else "SINGLE_TARGET"
+
 def consistent_execution_target(executions: list[dict]) -> dict | None:
     if not isinstance(executions, list) or not executions:
         return None
@@ -109,6 +122,7 @@ def main():
     parser.add_argument("--explicit", type=Path, required=True)
     parser.add_argument("--implicit", type=Path, required=True)
     parser.add_argument("--state-dir", type=Path, required=True)
+    parser.add_argument("--output-dir", type=Path, default=Path("artifacts"))
     args = parser.parse_args()
     root = Path.cwd()
     raw_reports = []
@@ -134,8 +148,10 @@ def main():
     all_findings = [item for assessment in assessments for item in assessment.findings]
     instances = [item for assessment in assessments for item in assessment.instances]
     # Aggregate only the already verified per-execution decisions.
+    target_classification = classify_execution_targets(verified_executions)
     aggregate_target = consistent_execution_target(verified_executions)
-    device_live = aggregate_device_live_executions(verified_executions) and aggregate_target is not None
+    device_live = (target_classification == "SINGLE_TARGET"
+                   and aggregate_device_live_executions(verified_executions) and aggregate_target is not None)
     if device_live:
         result_source = "DEVICE_LIVE"
     elif any(item["raw"]["source"] == "SIMULATED" for item in raw_reports):
@@ -150,18 +166,28 @@ def main():
         assessment_status = "PARTIAL"
     # Descriptive metadata is read only after identity validation; authoritative
     # Target identity always comes from the consistent verified aggregate.
-    target = dict(raw_reports[0]["raw"]["target"])
-    if aggregate_target is not None:
+    target = None
+    if target_classification == "SINGLE_TARGET" and aggregate_target is not None:
+        target = dict(raw_reports[0]["raw"]["target"])
         target.update(device_serial=aggregate_target["device_id"], package_name=aggregate_target["package_name"],
                       apk_sha256=aggregate_target["apk_sha256"])
+    execution_targets = {item["kind"]: item["verified_target_identity"] for item in verified_executions}
     result = {
         "schema_version": 1, "capability": "WEBVIEW_SECURITY_POSTURE_ASSESSMENT",
         "source": result_source, "device_live_completed": device_live,
-        "assessment_status": assessment_status, "generated_at": utc_now().isoformat(),
-        "device": {"serial": target["device_serial"], "android_version": target["android_version"], "android_sdk": target["android_sdk"]},
-        "package_name": target["package_name"], "version_name": target["version_name"], "version_code": target["version_code"],
-        "target_identity": aggregate_target,
-        "apk_sha256": target["apk_sha256"], "webview_instance_count": len(instances),
+        "assessment_status": assessment_status, "target_classification": target_classification,
+        "target_identity": aggregate_target if target_classification == "SINGLE_TARGET" else None,
+        "execution_targets": execution_targets, "generated_at": utc_now().isoformat(),
+        "target_classification": target_classification,
+        "target_identity": aggregate_target if target_classification == "SINGLE_TARGET" else None,
+        "execution_targets": execution_targets,
+        "device": ({"serial": target["device_serial"], "android_version": target["android_version"],
+                    "android_sdk": target["android_sdk"]} if target is not None else None),
+        "package_name": target["package_name"] if target is not None else None,
+        "version_name": target["version_name"] if target is not None else None,
+        "version_code": target["version_code"] if target is not None else None,
+        "apk_sha256": target["apk_sha256"] if target is not None else None,
+        "webview_instance_count": len(instances),
         "assessments": [item.model_dump(mode="json") for item in assessments],
         "execution_device_live_eligibility": {item["kind"]: item["device_live_eligible"] for item in verified_executions},
         "settings": [
@@ -186,7 +212,9 @@ def main():
     manifest = {
         "schema_version": 1, "source": result_source,
         "status": "COMPLETE" if all(item["verified"]["chain_complete"] for item in verified_executions) else "INSUFFICIENT_EVIDENCE",
-        "assessment_status": assessment_status, "generated_at": utc_now().isoformat(),
+        "assessment_status": assessment_status, "target_classification": target_classification,
+        "target_identity": aggregate_target if target_classification == "SINGLE_TARGET" else None,
+        "execution_targets": execution_targets, "generated_at": utc_now().isoformat(),
         "chain_semantics": "Task -> TaskResult -> Validation -> Device -> Package -> APK Hash -> Session -> Candidate -> Plan -> Dispatch -> Script Artifact -> Runtime Evidence -> Assessment",
         "executions": [
             {"kind": item["kind"], "assessment_id": item["assessment_id"], **item["verified"]}
@@ -194,14 +222,20 @@ def main():
         ],
         "security_outcome": "NOT_EVALUATED", "business_outcome_verified": False,
     }
-    (root / "artifacts/phase3e_webview_posture_result.json").write_text(json.dumps(result, indent=2, default=str) + "\n")
-    (root / "artifacts/phase3e_evidence_manifest.json").write_text(json.dumps(manifest, indent=2, default=str) + "\n")
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    (args.output_dir / "phase3e_webview_posture_result.json").write_text(json.dumps(result, indent=2, default=str) + "\n")
+    (args.output_dir / "phase3e_evidence_manifest.json").write_text(json.dumps(manifest, indent=2, default=str) + "\n")
     lines = [
         "# Phase 3E WebView Security Posture Assessment", "",
         f"- Source: **{result['source']}**", f"- Assessment: **{assessment_status}**",
-        f"- Device: {target['device_serial']} / Android {target['android_version']} (API {target['android_sdk']})",
-        f"- Package: {target['package_name']} {target['version_name']} ({target['version_code']})",
-        f"- APK SHA-256: `{target['apk_sha256']}`", f"- WebView instances: **{len(instances)}**", "",
+        f"- Target Classification: **{target_classification}**",
+        *( [f"- Device: {target['device_serial']} / Android {target['android_version']} (API {target['android_sdk']})",
+            f"- Package: {target['package_name']} {target['version_name']} ({target['version_code']})",
+            f"- APK SHA-256: `{target['apk_sha256']}`"] if target is not None else
+           ["- No unified top-level Target is emitted; see per-Execution Target identities."] ),
+        f"- WebView instances: **{len(instances)}**", "",
+        *([f"- Execution {kind}: device={identity['device_id']}, package={identity['package_name']}, apk={identity['apk_sha256']}"
+           for kind, identity in execution_targets.items()] if target is None else []),
         "## Actual WebSettings", "", "| WebView | Activity | Property | Value | Status | Evidence |", "|---|---|---|---|---|---|",
     ]
     for item in result["settings"]:
@@ -224,7 +258,7 @@ def main():
         lines.append(f"- **{item.severity} {item.rule_id}** — {item.description} Evidence: `{item.evidence_refs}`. {item.limitations[0]}")
     lines += ["", "## Limitations", ""] + [f"- {item}" for item in result["limitations"]]
     lines += ["", "No configuration finding is a verified vulnerability. No page-load success, JavaScript execution, Bridge invocation or business impact was inferred.", ""]
-    (root / "artifacts/phase3e_assessment_report.md").write_text("\n".join(lines))
+    (args.output_dir / "phase3e_assessment_report.md").write_text("\n".join(lines))
 
 
 if __name__ == "__main__":

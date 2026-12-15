@@ -2,6 +2,7 @@
 
 - Source: **DEVICE_LIVE**
 - Assessment: **PARTIAL**
+- Target Classification: **SINGLE_TARGET**
 - Device: 9B071FFBA005TL / Android 13 (API 33)
 - Package: com.insecureshop 1.0 (1)
 - APK SHA-256: `a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd`

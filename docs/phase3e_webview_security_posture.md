@@ -158,6 +158,20 @@ Receipt 创建时即要求有效 Execution/Script/Ref/Binding、Dispatch、Activ
 
 本轮仍只重验现有原始 Evidence；Explicit/Implicit 均有效，未重新执行设备 Intent，未修改历史原始文件。
 
+## Recovery Fix 4：Final Report Target Isolation
+
+最终报告新增三种明确分类：
+
+- `SINGLE_TARGET`：所有 Execution 的 Device、Package、APK 完整且一致，Raw/Verified 相同；允许输出顶层 Target，既有 DEVICE_LIVE 行为不变。
+- `MULTIPLE_TARGETS`：各 Execution 各自有效但 Target 不同；顶层 Device、Package、APK 和 target_identity 均为 null，保留 `execution_targets`，整体不得 DEVICE_LIVE_COMPLETED。
+- `TARGET_IDENTITY_UNRESOLVED`：字段缺失、非法或 Raw/Verified 不一致；同样不输出顶层 Target，不退回第一份 Raw Report。
+
+JSON 与 Markdown 使用同一分类和身份来源。多 Target/未解析时 Markdown 明确写出无统一顶层 Target，并列出每个 Execution 的 Target Identity；不会显示 first-report-wins。
+
+新增 11 个完整报告生成测试，直接调用 `phase3e_report.main()` 并检查 JSON 与 Markdown：正常单 Target、不同 Device/Package/APK、三个字段分别缺失、三种 Raw/Verified 错配，以及 Device A/B 顺序反转。报告输出目录可独立指定，测试不会覆盖正式报告或原始 Evidence。
+
+本轮仍无需重新执行设备；正式历史 Evidence 分类为 SINGLE_TARGET，DEVICE_LIVE、PARTIAL Assessment 和 COMPLETE Manifest 语义保持不变。
+
 ## 完整回归
 
-`.venv/bin/pytest -q tests/unit tests/integration --tb=short`：**812 passed，0 failed，0 skipped**，1 个既有 Starlette TestClient 弃用警告。Phase 3D-4 Independent Evidence Verification 相关测试同时通过。
+`.venv/bin/pytest -q tests/unit tests/integration --tb=short`：**823 passed，0 failed，0 skipped**，1 个既有 Starlette TestClient 弃用警告。Phase 3D-4 Independent Evidence Verification 相关测试同时通过。
