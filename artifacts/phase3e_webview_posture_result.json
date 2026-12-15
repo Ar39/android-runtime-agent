@@ -4,7 +4,7 @@
   "source": "DEVICE_LIVE",
   "device_live_completed": true,
   "assessment_status": "PARTIAL",
-  "generated_at": "2026-12-15T07:10:40.019916+00:00",
+  "generated_at": "2026-12-15T07:22:05.375203+00:00",
   "device": {
     "serial": "9B071FFBA005TL",
     "android_version": "13",
@@ -13,6 +13,11 @@
   "package_name": "com.insecureshop",
   "version_name": "1.0",
   "version_code": 1,
+  "target_identity": {
+    "device_id": "9B071FFBA005TL",
+    "package_name": "com.insecureshop",
+    "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd"
+  },
   "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
   "webview_instance_count": 2,
   "assessments": [
@@ -967,31 +972,35 @@
   "vulnerability_verified": false,
   "test_results": {
     "unit": {
-      "passed": 38,
+      "passed": 48,
       "failed": 0,
       "skipped": 0
     },
     "integration": {
-      "focused_passed": 26,
+      "focused_passed": 37,
       "failed": 0,
       "skipped": 0
     },
     "full_regression": {
       "command": ".venv/bin/pytest -q tests/unit tests/integration --tb=short",
-      "passed": 791,
+      "passed": 812,
       "failed": 0,
       "skipped": 0
     },
     "device_live_executions": 2,
-    "note": "Recovery Fix 2 revalidates original Evidence; no additional device execution"
+    "note": "Recovery Fix 3 revalidates original Evidence only"
   },
-  "evidence_integrity_recovery_2": {
-    "raw_and_verified_identity_cross_checked": true,
-    "task_script_dispatch_activity_completion_verified": true,
-    "observation_refs_unique_and_complete": true,
-    "assessment_execution_id_bound": true,
-    "duplicate_assessment_or_execution_rejected": true,
-    "manifest_summary_tampering_ignored_by_verifier": true,
+  "target_lifecycle_recovery_3": {
+    "target_identity_fields": [
+      "device_id",
+      "package_name",
+      "apk_sha256"
+    ],
+    "all_execution_targets_match": true,
+    "raw_and_verified_targets_match": true,
+    "destroyed_receipt_rejected": true,
+    "destroyed_instance_cannot_be_reactivated": true,
+    "new_activity_requires_own_receipt": true,
     "original_device_evidence_modified": false,
     "device_reexecution_performed": false,
     "original_evidence_reverification": "PASS",

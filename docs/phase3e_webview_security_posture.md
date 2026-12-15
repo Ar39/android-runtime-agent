@@ -138,6 +138,26 @@ Anchor 仅接受实际注册的精确 Hook/Method：
 
 本轮使用现有 Pixel 4 XL 原始 Evidence 重验，Explicit/Implicit 均保持 `chain_complete=true` 和 DEVICE_LIVE eligibility=true；未重新执行设备 Intent，未修改原始设备文件。Assessment 仍因 Debugging UNSUPPORTED 为 PARTIAL，Manifest 为 COMPLETE。
 
+## Recovery Fix 3：Target Isolation & Activity Lifecycle Integrity
+
+### Target Identity 聚合
+
+顶层聚合统一使用 `(device_id, package_name, apk_sha256)`。当前 Target 模型没有额外 Android User ID 安装实例字段，因此不虚构该维度。每个 Execution 的 Raw Target 与 Verified Target 必须完整且相同，所有 Explicit/Implicit Execution 的 Target 必须一致；缺失、非法或不同 Device/Package/APK 均不能生成 DEVICE_LIVE_COMPLETED。
+
+顶层描述性 Target 只在一致性验证后使用，权威 `target_identity` 来自一致的 Verified Aggregate，不允许用第一份 Raw Report 覆盖其他 Execution。不同 Target 的独立结果可以保留，但顶层状态为 BLOCKED。
+
+新增不同 Device/Package/APK、缺失字段、Raw/Verified 错配、两个有效但不同 Target，以及错误采用首个 Target 的负向测试；同 Target 正向聚合和真实 Evidence 重验均通过。
+
+### Activity Lifecycle
+
+Receipt 创建时即要求有效 Execution/Script/Ref/Binding、Dispatch、Activity instance、monotonic/wall 时间以及仓库现有有效生命周期状态。缺失、UNKNOWN、DESTROYED 或时间倒退的 Receipt 不进入有效集合。
+
+销毁状态按 Dispatch + Activity instance 记录并撤销旧 Receipt；后续正常事件不能复活该实例。Invocation 必须严格晚于同实例 Receipt，且自身处于有效活动状态。新 Activity instance 必须有自己的 Receipt，不同 Dispatch 不能共享 Receipt。
+
+新增 DESTROYED Receipt、缺失生命周期/时间、Invocation 早于或等于 Receipt、销毁后正常事件、旧 Receipt 复用、新实例继承、跨 Dispatch、生命周期冲突和顺序倒退测试。Recovery Fix 1/2 的 Hook、Anchor、Manifest、Target 和 DEVICE_LIVE 负向测试全部保留。
+
+本轮仍只重验现有原始 Evidence；Explicit/Implicit 均有效，未重新执行设备 Intent，未修改历史原始文件。
+
 ## 完整回归
 
-`.venv/bin/pytest -q tests/unit tests/integration --tb=short`：**791 passed，0 failed，0 skipped**，1 个既有 Starlette TestClient 弃用警告。Phase 3D-4 Independent Evidence Verification 相关测试同时通过。
+`.venv/bin/pytest -q tests/unit tests/integration --tb=short`：**812 passed，0 failed，0 skipped**，1 个既有 Starlette TestClient 弃用警告。Phase 3D-4 Independent Evidence Verification 相关测试同时通过。

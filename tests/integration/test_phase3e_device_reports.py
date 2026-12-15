@@ -14,6 +14,9 @@ def test_phase3e_real_settings_findings_and_partial_debugging_are_traceable():
     manifest = json.loads((ROOT / "artifacts/phase3e_evidence_manifest.json").read_text())
     assert result["source"] == "DEVICE_LIVE" and result["device_live_completed"] is True
     assert result["assessment_status"] == "PARTIAL" and result["webview_instance_count"] == 2
+    assert result["target_identity"] == {
+        "device_id": result["device"]["serial"], "package_name": result["package_name"],
+        "apk_sha256": result["apk_sha256"]}
     assert len(result["settings"]) == 16
     assert all(item["collection_status"] == "OBSERVED" for item in result["settings"])
     values = {(item["webview_instance_id"], item["property"]): item["observed_value"] for item in result["settings"]}

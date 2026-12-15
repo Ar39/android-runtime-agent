@@ -50,19 +50,47 @@ def assessment_device_live_eligible(raw: dict, verified: dict) -> bool:
         return False
 
 
+
+def execution_target_identity(identity: dict) -> dict | None:
+    try:
+        result = {key: identity[key] for key in ("device_id", "package_name", "apk_sha256")}
+    except (KeyError, TypeError):
+        return None
+    if any(not isinstance(value, str) or not value for value in result.values()):
+        return None
+    if len(result["apk_sha256"]) != 64 or any(char not in "0123456789abcdef" for char in result["apk_sha256"]):
+        return None
+    return result
+
+
 def aggregate_device_live_executions(executions: list[dict]) -> bool:
+    return consistent_execution_target(executions) is not None
+
+
+def consistent_execution_target(executions: list[dict]) -> dict | None:
     if not isinstance(executions, list) or not executions:
-        return False
+        return None
     try:
         assessment_ids = [item["assessment_id"] for item in executions]
         execution_ids = [item["execution_id"] for item in executions]
         if any(not isinstance(value, str) or not value for value in assessment_ids + execution_ids):
-            return False
+            return None
         if len(set(assessment_ids)) != len(assessment_ids) or len(set(execution_ids)) != len(execution_ids):
-            return False
-        return all(item.get("device_live_eligible") is True for item in executions)
+            return None
+        targets = []
+        for item in executions:
+            if item.get("device_live_eligible") is not True:
+                return None
+            verified_target = execution_target_identity(item.get("verified_target_identity") or {})
+            raw_target = execution_target_identity(item.get("raw_target_identity") or {})
+            if verified_target is None or raw_target is None or verified_target != raw_target:
+                return None
+            targets.append(verified_target)
+        if any(target != targets[0] for target in targets[1:]):
+            return None
+        return targets[0]
     except (KeyError, TypeError):
-        return False
+        return None
 
 
 def _paths(raw_path, state_dir):
@@ -93,13 +121,21 @@ def main():
         assessment = assess_execution(verified, source="DEVICE_LIVE" if live else "SIMULATED")
         raw_reports.append({"kind": name, "raw": raw})
         assessments.append(assessment)
-        verified_executions.append({"kind": name, "verified": verified, "assessment_id": assessment.assessment_id,
-                                    "device_live_eligible": live, "execution_id": verified["identity"]["execution_id"]})
+        raw_target = raw["target"]
+        verified_executions.append({
+            "kind": name, "verified": verified, "assessment_id": assessment.assessment_id,
+            "device_live_eligible": live, "execution_id": verified["identity"]["execution_id"],
+            "verified_target_identity": execution_target_identity(verified["identity"]),
+            "raw_target_identity": execution_target_identity({
+                "device_id": raw_target.get("device_serial"), "package_name": raw_target.get("package_name"),
+                "apk_sha256": raw_target.get("apk_sha256")}),
+        })
     all_observations = [item for assessment in assessments for item in assessment.observations]
     all_findings = [item for assessment in assessments for item in assessment.findings]
     instances = [item for assessment in assessments for item in assessment.instances]
     # Aggregate only the already verified per-execution decisions.
-    device_live = aggregate_device_live_executions(verified_executions)
+    aggregate_target = consistent_execution_target(verified_executions)
+    device_live = aggregate_device_live_executions(verified_executions) and aggregate_target is not None
     if device_live:
         result_source = "DEVICE_LIVE"
     elif any(item["raw"]["source"] == "SIMULATED" for item in raw_reports):
@@ -112,13 +148,19 @@ def main():
         assessment_status = "BLOCKED"
     else:
         assessment_status = "PARTIAL"
-    target = raw_reports[0]["raw"]["target"]
+    # Descriptive metadata is read only after identity validation; authoritative
+    # Target identity always comes from the consistent verified aggregate.
+    target = dict(raw_reports[0]["raw"]["target"])
+    if aggregate_target is not None:
+        target.update(device_serial=aggregate_target["device_id"], package_name=aggregate_target["package_name"],
+                      apk_sha256=aggregate_target["apk_sha256"])
     result = {
         "schema_version": 1, "capability": "WEBVIEW_SECURITY_POSTURE_ASSESSMENT",
         "source": result_source, "device_live_completed": device_live,
         "assessment_status": assessment_status, "generated_at": utc_now().isoformat(),
         "device": {"serial": target["device_serial"], "android_version": target["android_version"], "android_sdk": target["android_sdk"]},
         "package_name": target["package_name"], "version_name": target["version_name"], "version_code": target["version_code"],
+        "target_identity": aggregate_target,
         "apk_sha256": target["apk_sha256"], "webview_instance_count": len(instances),
         "assessments": [item.model_dump(mode="json") for item in assessments],
         "execution_device_live_eligibility": {item["kind"]: item["device_live_eligible"] for item in verified_executions},

@@ -2,7 +2,9 @@ from copy import deepcopy
 
 import pytest
 
-from scripts.phase3e_report import aggregate_device_live_executions, assessment_device_live_eligible
+from scripts.phase3e_report import (
+    aggregate_device_live_executions, assessment_device_live_eligible, consistent_execution_target,
+)
 
 IDENTITY = {
     "execution_id": "EXE_" + "a" * 32, "task_id": "TASK_" + "b" * 32,
@@ -24,8 +26,16 @@ CHECKS = {name: True for name in (
 VERIFIED = {"chain_complete": True, "identity": IDENTITY, "checks": CHECKS}
 
 
-def entry(assessment="WPA_a", execution="EXE_a", eligible=True):
-    return {"assessment_id": assessment, "execution_id": execution, "device_live_eligible": eligible}
+TARGET = {"device_id": "device", "package_name": "com.insecureshop", "apk_sha256": "1" * 64}
+
+
+def entry(assessment="WPA_a", execution="EXE_a", eligible=True, target=None, raw_target=None):
+    verified_target = deepcopy(TARGET if target is None else target)
+    return {
+        "assessment_id": assessment, "execution_id": execution, "device_live_eligible": eligible,
+        "verified_target_identity": verified_target,
+        "raw_target_identity": deepcopy(verified_target if raw_target is None else raw_target),
+    }
 
 
 @pytest.mark.parametrize(("source", "overall"), [
@@ -88,3 +98,38 @@ def test_top_level_only_aggregates_unique_verified_execution_decisions():
     assert aggregate_device_live_executions([entry("WPA_a", "EXE_a"), entry("WPA_a", "EXE_b")]) is False
     assert aggregate_device_live_executions([entry("WPA_a", "EXE_a"), entry("WPA_b", "EXE_a")]) is False
     assert aggregate_device_live_executions([{"device_live_eligible": True}]) is False
+
+
+@pytest.mark.parametrize("field", ["device_id", "package_name", "apk_sha256"])
+def test_explicit_implicit_different_targets_cannot_aggregate(field):
+    other = deepcopy(TARGET)
+    other[field] = "f" * 64 if field == "apk_sha256" else "different-target"
+    executions = [entry("WPA_a", "EXE_a"), entry("WPA_b", "EXE_b", target=other)]
+    assert aggregate_device_live_executions(executions) is False
+    assert consistent_execution_target(executions) is None
+
+
+@pytest.mark.parametrize("field", ["device_id", "package_name", "apk_sha256"])
+def test_missing_target_identity_never_defaults_to_equal(field):
+    other = deepcopy(TARGET)
+    other.pop(field)
+    executions = [entry("WPA_a", "EXE_a"), entry("WPA_b", "EXE_b", target=other)]
+    assert aggregate_device_live_executions(executions) is False
+
+
+@pytest.mark.parametrize("field", ["device_id", "package_name", "apk_sha256"])
+def test_raw_and_verified_target_mismatch_cannot_aggregate(field):
+    raw = deepcopy(TARGET)
+    raw[field] = "f" * 64 if field == "apk_sha256" else "different-raw-target"
+    executions = [entry("WPA_a", "EXE_a", raw_target=raw), entry("WPA_b", "EXE_b")]
+    assert aggregate_device_live_executions(executions) is False
+
+
+def test_same_verified_target_returns_identity_not_first_raw_override():
+    executions = [entry("WPA_a", "EXE_a"), entry("WPA_b", "EXE_b")]
+    assert consistent_execution_target(executions) == TARGET
+    wrong_first = deepcopy(TARGET)
+    wrong_first["device_id"] = "wrong-first-device"
+    executions[0]["raw_target_identity"] = wrong_first
+    assert consistent_execution_target(executions) is None
+    assert aggregate_device_live_executions(executions) is False

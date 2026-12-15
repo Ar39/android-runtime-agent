@@ -178,3 +178,104 @@ def test_manifest_observation_refs_must_be_unique_and_complete(tmp_path, mode):
     verified = verify_posture_execution(*case["paths"])
     assert not verified["chain_complete"]
     assert not verified["checks"]["message_evidence_refs_valid"]
+
+
+def activity_receipt(data):
+    return next(item for item in data["frida_messages"] if item["payload"].get("type") == "activity_received")
+
+
+def test_destroyed_receipt_cannot_support_normal_invocation(tmp_path):
+    case = make_case(tmp_path)
+    data = document(case)
+    activity_receipt(data)["payload"]["activity_lifecycle_state"] = "DESTROYED"
+    save(case, data)
+    verified = verify_posture_execution(*case["paths"])
+    assert not verified["chain_complete"] and not verified_settings(verified)
+
+
+def test_receipt_missing_lifecycle_is_not_assumed_active(tmp_path):
+    case = make_case(tmp_path)
+    data = document(case)
+    activity_receipt(data)["payload"].pop("activity_lifecycle_state")
+    save(case, data)
+    verified = verify_posture_execution(*case["paths"])
+    assert not verified["chain_complete"] and not verified_settings(verified)
+
+
+@pytest.mark.parametrize("timestamp", ["monotonic", "wall"])
+def test_receipt_missing_or_invalid_timestamp_fails_closed(tmp_path, timestamp):
+    case = make_case(tmp_path)
+    data = document(case)
+    receipt = activity_receipt(data)
+    if timestamp == "monotonic":
+        receipt["payload"].pop("event_monotonic_ms")
+    else:
+        receipt["timestamp"] = None
+    save(case, data)
+    verified = verify_posture_execution(*case["paths"])
+    assert not verified["chain_complete"] and not verified_settings(verified)
+
+
+@pytest.mark.parametrize("relation", ["before", "equal"])
+def test_invocation_must_be_strictly_after_receipt(tmp_path, relation):
+    case = make_case(tmp_path)
+    data = document(case)
+    receipt_mono = activity_receipt(data)["payload"]["event_monotonic_ms"]
+    invocation(data)["payload"]["event_monotonic_ms"] = receipt_mono - 1 if relation == "before" else receipt_mono
+    save(case, data)
+    verified = verify_posture_execution(*case["paths"])
+    assert not verified["chain_complete"] and not verified_settings(verified)
+
+
+def test_destroyed_activity_cannot_be_reactivated_by_later_normal_event(tmp_path):
+    case = make_case(tmp_path)
+    data = document(case)
+    events = [item for item in data["frida_messages"] if item["payload"].get("type") == "webview_invocation"]
+    events[0]["payload"]["activity_lifecycle_state"] = "DESTROYED"
+    events[1]["payload"]["activity_lifecycle_state"] = "RESUMED"
+    save(case, data)
+    verified = verify_posture_execution(*case["paths"])
+    assert not verified["chain_complete"] and not verified_settings(verified)
+
+
+def test_new_activity_instance_cannot_inherit_old_receipt(tmp_path):
+    case = make_case(tmp_path)
+    data = document(case)
+    invocation(data)["payload"]["activity_instance_id"] = "new-activity-without-receipt"
+    save(case, data)
+    verified = verify_posture_execution(*case["paths"])
+    assert not verified["chain_complete"] and not verified_settings(verified)
+
+
+def test_same_activity_id_in_different_dispatch_cannot_use_receipt(tmp_path):
+    case = make_case(tmp_path)
+    data = document(case)
+    invocation(data)["payload"]["dispatch_id"] = "DSP_" + "f" * 32
+    save(case, data)
+    verified = verify_posture_execution(*case["paths"])
+    assert not verified["chain_complete"] and not verified_settings(verified)
+
+
+def test_conflicting_destroyed_and_resumed_states_fail_closed(tmp_path):
+    case = make_case(tmp_path)
+    data = document(case)
+    events = [item for item in data["frida_messages"] if item["payload"].get("type") == "webview_invocation"]
+    events[1]["payload"]["activity_lifecycle_state"] = "DESTROYED"
+    events[2]["payload"]["activity_lifecycle_state"] = "RESUMED"
+    save(case, data)
+    verified = verify_posture_execution(*case["paths"])
+    assert not verified["chain_complete"]
+
+
+def test_activity_lifecycle_order_cannot_move_backwards(tmp_path):
+    case = make_case(tmp_path)
+    data = document(case)
+    messages = data["frida_messages"]
+    receipt = deepcopy(activity_receipt(data)["payload"])
+    original_mono = receipt["event_monotonic_ms"]
+    receipt["event_monotonic_ms"] = original_mono - 1
+    second_invocation = next(item for item in messages if item["payload"].get("type") == "webview_invocation" and item["payload"]["event_monotonic_ms"] > original_mono)
+    second_invocation["payload"] = receipt
+    save(case, data)
+    verified = verify_posture_execution(*case["paths"])
+    assert not verified["chain_complete"]

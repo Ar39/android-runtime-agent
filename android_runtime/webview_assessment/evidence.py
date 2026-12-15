@@ -25,6 +25,7 @@ INTERFACE_METHODS = {
     "WebView.addJavascriptInterface": ("addJavascriptInterface", "REGISTERED"),
     "WebView.removeJavascriptInterface": ("removeJavascriptInterface", "REMOVED"),
 }
+ACTIVE_ACTIVITY_STATES = {"CREATED", "NEW_INTENT", "STARTED", "RESUMED", "PAUSED", "STOPPED"}
 ANCHOR_METHODS = {
     "WebView.$init": "$init", "WebView.loadUrl": "loadUrl", "WebView.loadData": "loadData",
     "WebView.loadDataWithBaseURL": "loadDataWithBaseURL", "WebView.setWebViewClient": "setWebViewClient",
@@ -137,6 +138,7 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
         and {"Activity.onCreate", "Activity.onNewIntent", "WebView.$init", "WebView.loadUrl"} <= installed
     )
     receipts = {}
+    destroyed_activities = set()
     webview_anchors = {}
     instances = {}
     instance_errors = []
@@ -150,9 +152,12 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
 
     def target_receipt(payload, index, wall):
         mono = payload.get("event_monotonic_ms")
-        receipt = receipts.get((dispatch_id, payload.get("activity_instance_id")))
+        key = (dispatch_id, payload.get("activity_instance_id"))
+        receipt = receipts.get(key)
         return bool(
-            payload.get("dispatch_id") == dispatch_id and dispatch_mono is not None
+            key not in destroyed_activities
+            and payload.get("activity_lifecycle_state") in ACTIVE_ACTIVITY_STATES
+            and payload.get("dispatch_id") == dispatch_id and dispatch_mono is not None
             and type(mono) is int and mono >= dispatch_mono and receipt is not None
             and payload.get("activity_lifecycle_state") != "DESTROYED"
             and receipt["index"] < index and mono > receipt["mono"] and wall is not None
@@ -189,22 +194,54 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
         elif kind == "activity_received":
             aid = payload.get("activity_instance_id")
             mono = payload.get("event_monotonic_ms")
-            if (payload.get("dispatch_id") == dispatch_id and isinstance(aid, str) and aid
-                    and payload.get("component") == intent["component"] and type(mono) is int
-                    and dispatch_boundary is not None and intent_sent_boundary is not None
-                    and index > intent_sent_boundary["index"] and mono >= dispatch_mono
-                    and wall is not None and wall >= intent_sent_boundary["wall"]
-                    and payload.get("action") == intent["action"] and payload.get("data_uri") == intent["data_uri"]
-                    and payload.get("pid") == target["pid"]
-                    and payload.get("hook") in {"Activity.onCreate", "Activity.onNewIntent"}
-                    and payload.get("hook") in installed):
-                receipts.setdefault((dispatch_id, aid), {"index": index, "wall": wall, "mono": mono})
+            state = payload.get("activity_lifecycle_state")
+            key = (payload.get("dispatch_id"), aid)
+            identity_valid = (
+                checks["execution_identity_valid"] and checks["script_identity_valid"]
+                and message.get("evidence_ref") == ref and payload.get("binding") == expected_binding
+                and payload.get("dispatch_id") == dispatch_id and isinstance(aid, str) and aid
+            )
+            if not identity_valid:
+                continue
+            if state == "DESTROYED":
+                destroyed_activities.add((dispatch_id, aid))
+                receipts.pop((dispatch_id, aid), None)
+                continue
+            if (dispatch_id, aid) in destroyed_activities or state not in ACTIVE_ACTIVITY_STATES:
+                instance_errors.append(f"Invalid or destroyed Activity Receipt lifecycle at message {index}")
+                continue
+            previous = receipts.get((dispatch_id, aid))
+            valid = (
+                payload.get("component") == intent["component"] and type(mono) is int
+                and dispatch_boundary is not None and intent_sent_boundary is not None
+                and index > intent_sent_boundary["index"] and mono >= dispatch_mono
+                and wall is not None and wall >= intent_sent_boundary["wall"]
+                and payload.get("action") == intent["action"] and payload.get("data_uri") == intent["data_uri"]
+                and payload.get("pid") == target["pid"]
+                and payload.get("hook") in {"Activity.onCreate", "Activity.onNewIntent"}
+                and payload.get("hook") in installed
+                and (previous is None or mono >= previous["mono"] and wall >= previous["wall"])
+            )
+            if not valid:
+                instance_errors.append(f"Invalid Activity Receipt at message {index}")
+                continue
+            if (dispatch_id, aid) not in receipts:
+                receipts[(dispatch_id, aid)] = {
+                    "index": index, "wall": wall, "mono": mono, "lifecycle": state,
+                }
         elif kind == "webview_invocation":
             wid = payload.get("webview_instance_id") or payload.get("webview_instance")
             aid = payload.get("activity_instance_id")
             method = payload.get("method")
             hook = payload.get("hook")
             mono = payload.get("event_monotonic_ms")
+            activity_key = (payload.get("dispatch_id"), aid)
+            if payload.get("activity_lifecycle_state") == "DESTROYED":
+                if isinstance(aid, str) and aid:
+                    destroyed_activities.add(activity_key)
+                    receipts.pop(activity_key, None)
+                instance_errors.append(f"Destroyed Activity Invocation at message {index}")
+                continue
             if (not checks["execution_identity_valid"] or not checks["script_identity_valid"]
                     or message.get("evidence_ref") != ref or payload.get("binding") != expected_binding
                     or not target_receipt(payload, index, wall)
