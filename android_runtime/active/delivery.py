@@ -82,70 +82,143 @@ def source(intent: IntentBinding, validation_id: str, task_id: str, session_id: 
     throw Error('Installed-app Target or process identity changed');
   }
   const Activity = Java.use('android.app.Activity');
+  const ContextWrapper = Java.use('android.content.ContextWrapper');
   const Intent = Java.use('android.content.Intent');
   const Uri = Java.use('android.net.Uri');
+  const System = Java.use('java.lang.System');
+  const SystemClock = Java.use('android.os.SystemClock');
   const installed = [];
   const unavailable = [];
+  const targetActivities = {};
+  const webViewOwners = {};
+  let dispatchMonotonicMs = null;
   let sent = false;
   let finished = false;
 
+  function monotonicNow() {
+    return Number(SystemClock.elapsedRealtime());
+  }
+  function identity(value) {
+    return String(System.identityHashCode(value));
+  }
   function emit(type, extra) {
     const value = extra || {};
     value.type = type;
     value.binding = binding;
     send(value);
   }
-  function componentName(value) {
-    return value === null ? null : String(value);
-  }
   function intentMatches(value) {
     if (value === null) return false;
-    const action = value.getAction();
-    const data = value.getDataString();
-    return String(action) === binding.action && String(data) === String(binding.data_uri);
+    return String(value.getAction()) === String(binding.action)
+      && String(value.getDataString()) === String(binding.data_uri);
   }
-  function receive(receiver, value, hook) {
+  function trackActivity(receiver, lifecycle) {
     const component = String(receiver.getClass().getName());
-    if (component !== binding.component || !intentMatches(value)) return;
+    if (component !== binding.component) return null;
+    const id = identity(receiver);
+    targetActivities[id] = {component:component, lifecycle:lifecycle};
+    return id;
+  }
+  function receive(receiver, value, hook, lifecycle) {
+    const component = String(receiver.getClass().getName());
+    const instance = trackActivity(receiver, lifecycle);
+    if (component !== binding.component || instance === null || !intentMatches(value)) return;
+    if (dispatchMonotonicMs === null) return;
     emit('activity_received', {
+      dispatch_id: binding.dispatch_id,
       component: component,
-      action: String(value.getAction()),
+      activity_instance_id: instance,
+      activity_lifecycle_state: lifecycle,
+      event_monotonic_ms: monotonicNow(),
+      action: value.getAction(),
       data_uri: value.getDataString(),
       hook: hook,
       pid: Process.id
     });
   }
+  function lifecycleHook(name, state) {
+    Activity[name].overload().implementation = function () {
+      try { trackActivity(this, state); } catch (_) {}
+      return this[name]();
+    };
+    installed.push('Activity.' + name);
+  }
   function installActivityHooks() {
     Activity.onCreate.overload('android.os.Bundle').implementation = function (bundle) {
-      const result = this.onCreate(bundle);
-      try { receive(this, this.getIntent(), 'Activity.onCreate'); } catch (error) {
+      try { receive(this, this.getIntent(), 'Activity.onCreate', 'CREATED'); } catch (error) {
         emit('observation_error', {hook:'Activity.onCreate', detail:String(error)});
       }
-      return result;
+      return this.onCreate(bundle);
     };
     installed.push('Activity.onCreate');
     Activity.onNewIntent.overload('android.content.Intent').implementation = function (value) {
-      const result = this.onNewIntent(value);
-      try { receive(this, value, 'Activity.onNewIntent'); } catch (error) {
+      try { receive(this, value, 'Activity.onNewIntent', 'NEW_INTENT'); } catch (error) {
         emit('observation_error', {hook:'Activity.onNewIntent', detail:String(error)});
       }
-      return result;
+      return this.onNewIntent(value);
     };
     installed.push('Activity.onNewIntent');
+    lifecycleHook('onStart', 'STARTED');
+    lifecycleHook('onResume', 'RESUMED');
+    lifecycleHook('onPause', 'PAUSED');
+    lifecycleHook('onStop', 'STOPPED');
+    lifecycleHook('onDestroy', 'DESTROYED');
   }
-  function contextClass(view) {
+  function activityDetails(view) {
+    let context = null;
+    let originalClass = null;
     try {
-      const context = view.getContext();
-      return context === null ? null : String(context.getClass().getName());
-    } catch (_) { return null; }
-  }
-  function instanceId(view) {
-    return String(Java.cast(view, Java.use('java.lang.Object')).hashCode());
+      context = view.getContext();
+      originalClass = context === null ? null : String(context.getClass().getName());
+    } catch (_) {}
+    let activity = null;
+    for (let depth = 0; context !== null && depth < 8; depth += 1) {
+      try {
+        activity = Java.cast(context, Activity);
+        break;
+      } catch (_) {}
+      try {
+        const wrapper = Java.cast(context, ContextWrapper);
+        const base = wrapper.getBaseContext();
+        if (base === null || identity(base) === identity(context)) break;
+        context = base;
+      } catch (_) { break; }
+    }
+    if (activity === null) {
+      return {context_class:originalClass, activity_class:null, activity_instance_id:null,
+              activity_lifecycle_state:null};
+    }
+    const activityClass = String(activity.getClass().getName());
+    const activityId = identity(activity);
+    const tracked = targetActivities[activityId];
+    return {
+      context_class: originalClass,
+      activity_class: activityClass,
+      activity_instance_id: activityId,
+      activity_lifecycle_state: tracked ? tracked.lifecycle : 'UNKNOWN'
+    };
   }
   function webviewEvent(view, hook, method, url) {
+    if (view === null) return;
+    const details = activityDetails(view);
+    const webviewId = identity(view);
+    const owner = details.activity_instance_id;
+    const previous = webViewOwners[webviewId];
+    let ownerConflict = false;
+    if (owner !== null) {
+      ownerConflict = previous !== undefined && previous !== owner;
+      if (previous === undefined) webViewOwners[webviewId] = owner;
+    }
     emit('webview_invocation', {
-      webview_instance: instanceId(view),
-      context_class: contextClass(view),
+      dispatch_id: dispatchMonotonicMs === null ? null : binding.dispatch_id,
+      webview_instance: webviewId,
+      webview_instance_id: webviewId,
+      context_class: details.context_class,
+      activity_class: details.activity_class,
+      activity_instance_id: details.activity_instance_id,
+      activity_lifecycle_state: details.activity_lifecycle_state,
+      attribution_hint: ownerConflict ? 'AMBIGUOUS_ATTRIBUTION' : 'UNSPECIFIED',
+      event_monotonic_ms: monotonicNow(),
       hook: hook,
       method: method,
       observed_url: url === undefined || url === null ? null : String(url)
@@ -216,7 +289,8 @@ def source(intent: IntentBinding, validation_id: str, task_id: str, session_id: 
             if (args.length > 1 && args[1] !== null) {
               try { url = args[1].getUrl().toString(); } catch (_) { url = String(args[1]); }
             }
-            emit('webview_client_invocation', {hook:'WebViewClient.shouldOverrideUrlLoading', observed_url:url});
+            webviewEvent(args.length ? args[0] : null,
+                         'WebViewClient.shouldOverrideUrlLoading', 'shouldOverrideUrlLoading', url);
           } catch (_) {}
           return result;
         };
@@ -259,12 +333,15 @@ def source(intent: IntentBinding, validation_id: str, task_id: str, session_id: 
   }
 
   if (binding.intent_type === 'EXPLICIT_ACTIVITY' || resolverMatched) {
+    dispatchMonotonicMs = monotonicNow();
+    emit('dispatch_started', {dispatch_id:binding.dispatch_id,
+                              dispatch_monotonic_ms:dispatchMonotonicMs});
     try {
       app.startActivity(value);
       sent = true;
-      emit('intent_sent', {});
+      emit('intent_sent', {dispatch_id:binding.dispatch_id});
     } catch (error) {
-      emit('dispatch_failed', {detail:String(error)});
+      emit('dispatch_failed', {dispatch_id:binding.dispatch_id, detail:String(error)});
     }
   }
 
@@ -298,6 +375,42 @@ def summary(record: ActiveValidation) -> IntentDispatchObservation:
 
 def _valid_component(value: object) -> bool:
     return isinstance(value, str) and bool(_COMPONENT_RE.fullmatch(value))
+
+
+def _optional_text(value: object, maximum: int) -> bool:
+    return value is None or isinstance(value, str) and 0 < len(value) <= maximum
+
+
+def _webview_attribution(
+    payload: dict,
+    target_activities: dict[str, str],
+    target_component: str,
+) -> tuple[str, str]:
+    """Conservatively attribute an invocation; URLs and process identity are not selectors."""
+    activity_class = payload.get("activity_class")
+    activity_instance = payload.get("activity_instance_id")
+    lifecycle = payload.get("activity_lifecycle_state")
+    if payload.get("event_monotonic_ms") is None:
+        return "UNATTRIBUTED", "The event has no device monotonic timestamp; the Dispatch boundary cannot be proven"
+    if payload.get("attribution_hint") == "AMBIGUOUS_ATTRIBUTION":
+        return "AMBIGUOUS_ATTRIBUTION", "The WebView was observed with conflicting Activity owner identities"
+    if activity_instance is not None and activity_class is None:
+        return "AMBIGUOUS_ATTRIBUTION", "Activity instance identity is present without an Activity class"
+    if activity_class == target_component and activity_instance is not None:
+        if target_activities.get(activity_instance) == target_component:
+            if lifecycle == "DESTROYED":
+                return "AMBIGUOUS_ATTRIBUTION", "The matching Activity instance was already destroyed"
+            return "TARGET_ACTIVITY_OBSERVED", "WebView Context resolves to the exact Activity instance that received this Dispatch"
+        return "AMBIGUOUS_ATTRIBUTION", "Target class matches, but the Activity instance did not receive this Dispatch"
+    if activity_class is not None and activity_class != target_component:
+        return "PROCESS_LEVEL_OBSERVATION", "The WebView belongs to a different Activity in the target process"
+    if len(target_activities) > 1:
+        return "AMBIGUOUS_ATTRIBUTION", "Multiple dispatch Activity instances exist and the WebView has no unique instance identity"
+    if activity_class == target_component:
+        return "PROCESS_LEVEL_OBSERVATION", "Activity class is available but instance identity is unavailable"
+    if payload.get("webview_instance") or payload.get("context_class"):
+        return "PROCESS_LEVEL_OBSERVATION", "Only process/WebView Context evidence is available; no Activity instance association was proven"
+    return "UNATTRIBUTED", "No trustworthy Activity or WebView instance association is available"
 
 
 def read_events(
@@ -334,6 +447,9 @@ def read_events(
     complete = False
     hooks_seen = False
     resolver_seen = False
+    last_timestamp = None
+    target_activities: dict[str, str] = {}
+    pending_webviews = []
     for index, (message, observation) in enumerate(zip(evidence.frida_messages, result.observations), 1):
         ref = f"script://{evidence.execution_id}/message/{index}"
         payload = message.payload
@@ -342,8 +458,7 @@ def read_events(
             or message.message_type != "send" or not message.timestamp.tzinfo
             or not result.started_at or not result.started_at.tzinfo
             or message.timestamp < result.started_at
-            or (report.observed_at and message.timestamp < report.observed_at)
-            or (report.dispatched_at and message.timestamp < report.dispatched_at)
+            or (last_timestamp is not None and message.timestamp < last_timestamp)
             or (result.completed_at and (not result.completed_at.tzinfo or message.timestamp > result.completed_at))
             or ref not in evidence.observation_refs or ref not in result.evidence_refs
             or observation.evidence_ref != ref
@@ -355,8 +470,10 @@ def read_events(
             or not isinstance(payload.get("type"), str)
         ):
             return False
+        last_timestamp = message.timestamp
         kind = payload["type"]
         common = {"type", "binding"}
+        include_ref = True
         if kind == "hooks_installed" and index == 1 and not hooks_seen:
             if set(payload) != common | {"installed", "unavailable"}:
                 return False
@@ -374,7 +491,7 @@ def read_events(
                     return False
                 report.hook_statuses[item["hook"]] = "UNAVAILABLE"
             hooks_seen = True
-        elif kind == "resolver_result" and hooks_seen and not resolver_seen and not report.dispatched_at:
+        elif kind == "resolver_result" and hooks_seen and not resolver_seen and report.dispatch_started_at is None:
             if (record.intent.intent_type != "DEEP_LINK"
                     or set(payload) != common | {"status", "candidates", "selected_component"}):
                 return False
@@ -398,25 +515,47 @@ def read_events(
             if status != "RESOLVER_MATCHED" or report.resolved_component != record.intent.component:
                 report.dispatch_status = "BLOCKED"
             resolver_seen = True
-        elif kind == "intent_sent" and hooks_seen and not report.dispatched_at:
-            if set(payload) != common or (record.intent.intent_type == "DEEP_LINK" and (
+        elif kind == "dispatch_started" and hooks_seen and report.dispatch_started_at is None:
+            if (set(payload) != common | {"dispatch_id", "dispatch_monotonic_ms"}
+                    or payload["dispatch_id"] != record.intent.dispatch_id
+                    or type(payload["dispatch_monotonic_ms"]) is not int
+                    or payload["dispatch_monotonic_ms"] < 0):
+                return False
+            if record.intent.intent_type == "DEEP_LINK" and (
                 not resolver_seen or report.resolver_status != "RESOLVER_MATCHED"
                 or report.resolved_component != record.intent.component
-            )):
+            ):
+                return False
+            report.dispatch_started_at = message.timestamp
+            report.dispatch_monotonic_ms = payload["dispatch_monotonic_ms"]
+        elif kind == "intent_sent" and report.dispatch_started_at and not report.dispatched_at:
+            if set(payload) != common | {"dispatch_id"} or payload["dispatch_id"] != record.intent.dispatch_id:
                 return False
             report.dispatch_status = "SENT"
             report.dispatched_at = message.timestamp
-        elif kind == "activity_received" and report.dispatched_at:
-            if set(payload) != common | {"component", "action", "data_uri", "hook", "pid"}:
+        elif kind == "activity_received" and report.dispatch_started_at:
+            allowed = common | {
+                "dispatch_id", "component", "action", "data_uri", "hook", "pid",
+                "activity_instance_id", "activity_lifecycle_state", "event_monotonic_ms",
+            }
+            if set(payload) != allowed:
                 return False
-            if len(report.events) >= 16:
-                return False
-            if (payload["component"] != record.intent.component
+            if (payload["dispatch_id"] != record.intent.dispatch_id
+                    or payload["component"] != record.intent.component
                     or payload["action"] != record.intent.action
                     or payload["data_uri"] != record.intent.data_uri
                     or payload["hook"] not in {"Activity.onCreate", "Activity.onNewIntent"}
-                    or payload["pid"] != record.target.pid):
+                    or payload["pid"] != record.target.pid
+                    or not _optional_text(payload["activity_instance_id"], 128)
+                    or not _optional_text(payload["activity_lifecycle_state"], 64)
+                    or type(payload["event_monotonic_ms"]) is not int
+                    or payload["event_monotonic_ms"] < report.dispatch_monotonic_ms):
                 return False
+            if len(report.events) >= 16:
+                return False
+            instance = payload["activity_instance_id"]
+            if instance is not None:
+                target_activities[instance] = payload["component"]
             normalized = IntentObservationPayload(
                 task_id=record.runtime_task_id,
                 session_id=record.session_id,
@@ -449,59 +588,84 @@ def read_events(
             report.observation_status = "RECEIVED"
             report.runtime_events.append(RuntimeObservationEvidence(
                 process_identity=record.target.process_identity,
+                dispatch_id=record.intent.dispatch_id,
                 activity=payload["component"],
+                activity_class=payload["component"],
+                activity_instance_id=instance,
+                activity_lifecycle_state=payload["activity_lifecycle_state"],
                 hook_name=payload["hook"],
                 hook_status="INVOKED",
                 method_invocation=payload["hook"],
                 observed_url=payload["data_uri"],
                 timestamp=message.timestamp,
+                event_timestamp=message.timestamp,
+                event_monotonic_ms=payload["event_monotonic_ms"],
+                attribution="TARGET_ACTIVITY_OBSERVED",
+                attribution_reason="The hooked receiver is the Activity that received this Dispatch",
                 artifact_hash=evidence.script_hash,
                 evidence_ref=ref,
             ))
         elif kind in {"webview_invocation", "webview_client_invocation"} and hooks_seen:
-            allowed = common | {"hook", "observed_url"}
+            allowed = common | {
+                "dispatch_id", "hook", "observed_url", "event_monotonic_ms",
+                "activity_class", "activity_instance_id", "activity_lifecycle_state",
+                "context_class", "attribution_hint", "webview_instance_id",
+            }
             if kind == "webview_invocation":
-                allowed |= {"webview_instance", "context_class", "method"}
-            if (set(payload) != allowed or not isinstance(payload.get("hook"), str)
+                allowed |= {"webview_instance", "method"}
+            if (not set(payload).issubset(allowed) or not isinstance(payload.get("hook"), str)
                     or len(payload["hook"]) > 255
-                    or (payload.get("context_class") is not None and len(payload["context_class"]) > 512)
-                    or (payload.get("webview_instance") is not None and len(payload["webview_instance"]) > 128)):
+                    or not _optional_text(payload.get("context_class"), 512)
+                    or not _optional_text(payload.get("activity_class"), 512)
+                    or not _optional_text(payload.get("activity_instance_id"), 128)
+                    or not _optional_text(payload.get("activity_lifecycle_state"), 64)
+                    or not _optional_text(payload.get("webview_instance"), 128)
+                    or not _optional_text(payload.get("webview_instance_id"), 128)
+                    or payload.get("attribution_hint", "UNSPECIFIED") not in {"UNSPECIFIED", "AMBIGUOUS_ATTRIBUTION"}
+                    or payload.get("dispatch_id") not in (None, record.intent.dispatch_id)):
                 return False
             method = payload.get("method") or payload["hook"]
-            if not isinstance(method, str) or len(method) > 255:
+            if not isinstance(method, str) or not method or len(method) > 255:
                 return False
             url = payload.get("observed_url")
             if url is not None and (not isinstance(url, str) or len(url) > 4096):
                 return False
             if kind == "webview_invocation" and not isinstance(payload.get("webview_instance"), str):
                 return False
-            report.runtime_events.append(RuntimeObservationEvidence(
-                process_identity=record.target.process_identity,
-                context_class=payload.get("context_class"),
-                webview_instance=payload.get("webview_instance"),
-                hook_name=payload["hook"],
-                hook_status="INVOKED",
-                method_invocation=method,
-                observed_url=url,
-                timestamp=message.timestamp,
-                artifact_hash=evidence.script_hash,
-                evidence_ref=ref,
-            ))
-            report.observed_at = message.timestamp
+            event_monotonic = payload.get("event_monotonic_ms")
+            if event_monotonic is not None and (type(event_monotonic) is not int or event_monotonic < 0):
+                return False
+            before_boundary = (
+                report.dispatch_started_at is None
+                or payload.get("dispatch_id") != record.intent.dispatch_id
+                or message.timestamp < report.dispatch_started_at
+                or event_monotonic is not None and event_monotonic < report.dispatch_monotonic_ms
+            )
+            if before_boundary:
+                report.webview_excluded_event_count += 1
+                include_ref = False
+            else:
+                pending_webviews.append((payload, message, ref, method, url))
         elif kind == "observation_error" and hooks_seen:
             if set(payload) != common | {"hook", "detail"} or not isinstance(payload["hook"], str):
                 return False
+            in_dispatch = report.dispatch_started_at is not None and message.timestamp >= report.dispatch_started_at
             report.runtime_events.append(RuntimeObservationEvidence(
                 process_identity=record.target.process_identity,
+                dispatch_id=record.intent.dispatch_id if in_dispatch else None,
                 hook_name=payload["hook"],
                 hook_status="FAILED",
                 timestamp=message.timestamp,
+                event_timestamp=message.timestamp,
+                attribution="UNATTRIBUTED",
+                attribution_reason="Observation failure carries no target Activity attribution",
                 artifact_hash=evidence.script_hash,
                 evidence_ref=ref,
                 detail=str(payload["detail"])[:1000],
             ))
-        elif kind == "dispatch_failed" and hooks_seen and not report.dispatched_at:
-            if set(payload) != common | {"detail"}:
+        elif kind == "dispatch_failed" and report.dispatch_started_at and not report.dispatched_at:
+            if (set(payload) != common | {"dispatch_id", "detail"}
+                    or payload["dispatch_id"] != record.intent.dispatch_id):
                 return False
             report.dispatch_status = "FAILED"
         elif kind == "runtime_task_complete" and hooks_seen:
@@ -510,6 +674,37 @@ def read_events(
             complete = True
         else:
             return False
+        if include_ref:
+            refs.append(ref)
+
+    for payload, message, ref, method, url in pending_webviews:
+        attribution, reason = _webview_attribution(payload, target_activities, record.intent.component)
+        activity_class = payload.get("activity_class")
+        webview_id = payload.get("webview_instance_id") or payload.get("webview_instance")
+        report.runtime_events.append(RuntimeObservationEvidence(
+            process_identity=record.target.process_identity,
+            dispatch_id=record.intent.dispatch_id,
+            activity=activity_class if attribution == "TARGET_ACTIVITY_OBSERVED" else None,
+            activity_class=activity_class,
+            activity_instance_id=payload.get("activity_instance_id"),
+            activity_lifecycle_state=payload.get("activity_lifecycle_state"),
+            context_class=payload.get("context_class"),
+            webview_instance=payload.get("webview_instance"),
+            webview_instance_id=webview_id,
+            hook_name=payload["hook"],
+            hook_status="INVOKED",
+            method_invocation=method,
+            observed_url=url,
+            timestamp=message.timestamp,
+            event_timestamp=message.timestamp,
+            event_monotonic_ms=payload.get("event_monotonic_ms"),
+            attribution=attribution,
+            attribution_reason=reason,
+            artifact_hash=evidence.script_hash,
+            evidence_ref=ref,
+        ))
+        if report.observed_at is None or message.timestamp > report.observed_at:
+            report.observed_at = message.timestamp
         refs.append(ref)
     if record.intent.intent_type == "DEEP_LINK" and not resolver_seen:
         return False

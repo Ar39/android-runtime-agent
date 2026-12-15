@@ -175,6 +175,32 @@
           "title": "Dispatch Id",
           "type": "string"
         },
+        "dispatch_monotonic_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dispatch Monotonic Ms"
+        },
+        "dispatch_started_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dispatch Started At"
+        },
         "dispatch_status": {
           "enum": [
             "PREPARED",
@@ -366,6 +392,12 @@
           "pattern": "^[a-f0-9]{64}$",
           "title": "Target Id",
           "type": "string"
+        },
+        "webview_excluded_event_count": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Webview Excluded Event Count",
+          "type": "integer"
         }
       },
       "required": [
@@ -841,9 +873,65 @@
           "default": null,
           "title": "Activity"
         },
+        "activity_class": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Activity Class"
+        },
+        "activity_instance_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Activity Instance Id"
+        },
+        "activity_lifecycle_state": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Activity Lifecycle State"
+        },
         "artifact_hash": {
           "pattern": "^[a-f0-9]{64}$",
           "title": "Artifact Hash",
+          "type": "string"
+        },
+        "attribution": {
+          "default": "UNATTRIBUTED",
+          "enum": [
+            "TARGET_ACTIVITY_OBSERVED",
+            "PROCESS_LEVEL_OBSERVATION",
+            "AMBIGUOUS_ATTRIBUTION",
+            "UNATTRIBUTED"
+          ],
+          "title": "Attribution",
+          "type": "string"
+        },
+        "attribution_reason": {
+          "default": "No trustworthy Activity attribution is available",
+          "maxLength": 1000,
+          "title": "Attribution Reason",
           "type": "string"
         },
         "context_class": {
@@ -871,6 +959,45 @@
           ],
           "default": null,
           "title": "Detail"
+        },
+        "dispatch_id": {
+          "anyOf": [
+            {
+              "pattern": "^DSP_[a-f0-9]{32}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dispatch Id"
+        },
+        "event_monotonic_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Event Monotonic Ms"
+        },
+        "event_timestamp": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Event Timestamp"
         },
         "evidence_ref": {
           "pattern": "^script://EXE_[a-f0-9]{32}/message/[0-9]+$",
@@ -947,6 +1074,19 @@
           ],
           "default": null,
           "title": "Webview Instance"
+        },
+        "webview_instance_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Webview Instance Id"
         }
       },
       "required": [

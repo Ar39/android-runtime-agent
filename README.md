@@ -39,7 +39,7 @@ Active Validation additionally requires a one-time, context-bound Operator Appro
 
 **Phase 3D-2 delivery governance:** `INTENT_DELIVERY_PROBE` retains the governed Task, one-time Approval, Worker reauthorization and Evidence chain. The former private self-test APK has been retired; Phase 3D-3 now derives a bounded route from actual installed-app Manifest Evidence. `SENT` never proves receipt and WebView invocation never proves page-load success or a vulnerability.
 
-**Phase 3D-3 (InsecureShop):** [Installed-app discovery and device QA](docs/phase3d3_insecureshop_live_validation.md) uses the actual device APK hash, Package Manager Activities/Intent Filters, the Android Resolver, and governed Activity/WebView Frida observation. No Fixture build is required. Use `scripts/insecureshop_live.py` for separate preflight, discovery, optional explicit local-APK installation, and TTY-approved Live runs. Simulated tests are never reported as `DEVICE_LIVE`.
+**Phase 3D-3 (InsecureShop):** [Installed-app discovery and device QA](docs/phase3d3_insecureshop_live_validation.md) uses the actual device APK hash, Package Manager Activities/Intent Filters, the Android Resolver, and governed Activity/WebView Frida observation. No Fixture build is required. Use `scripts/insecureshop_live.py` for separate preflight, discovery, optional explicit local-APK installation, and TTY-approved Live runs. Only single-APK targets are supported; split layouts fail closed. WebView Evidence uses Dispatch/Activity-instance attribution, and Intent Delivery Live and WebView Observation Live are reported independently. Simulated tests are never reported as `DEVICE_LIVE`.
 
 ## Implemented boundaries
 

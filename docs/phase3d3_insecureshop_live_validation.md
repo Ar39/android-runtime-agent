@@ -1,6 +1,6 @@
 # Phase 3D-3：InsecureShop 真实设备 Intent / Deep Link / WebView 验证
 
-日期：2026-12-14
+日期：2026-12-14；Recovery Fix：2026-12-15
 基线：`main@6a28c9423e698d98bb5569f70af9218768542d90`
 迁移分析：[phase3d3_insecureshop_migration.md](phase3d3_insecureshop_migration.md)
 结构化结果：[`artifacts/phase3d3_insecureshop_live_result.json`](../artifacts/phase3d3_insecureshop_live_result.json)
@@ -46,10 +46,10 @@ Package Manager 本次返回 11 个声明 Activity：`AppDetailsActivity`、`Abo
 
 1. 明确选择唯一 ready 设备，读取 Android 版本和 SDK。
 2. 通过 `pm list packages` 验证安装状态；不存在时返回 `INSTALLED_APP_NOT_FOUND/BLOCKED` 和显式安装指导。
-3. 通过 `pm path` 获取设备 APK 路径，要求唯一 base APK；对设备上的 base APK 执行 `sha256sum`，再次读取路径以检测发现期间变化。
+3. 读取 `pm path` 的全部 APK 路径，先规范化去重；只有恰好一个 base APK 才计算设备 `sha256sum`，并再次读取路径以检测发现期间变化。多个 split 直接返回 `UNSUPPORTED_TARGET_PACKAGE_LAYOUT/BLOCKED`，不会只哈希 base 后继续。
 4. 从 Package Manager 的已安装 Manifest/Resolver 输出解析版本、权限、声明/可启动 Activity、exported（若提供）、Intent Filter 和 Deep Link。
 5. 读取目标进程；无法获得的字段保持 `UNKNOWN`，Manifest 信息不改标为 Runtime Observed。
-6. Target Binding 固定 `device_serial + package_name + apk_sha256`。split 路径单独记录；无法确定 base APK 身份时拒绝建立 Target。
+6. Target Binding 固定 `device_serial + package_name + apk_sha256`。当前只支持单 APK 安装布局；空路径、非 base 单路径、多 split 或摘要无法确认时均拒绝建立 Target。
 
 本次还适配了真实 Android 13 输出：空 Receiver/Service Resolver 表可省略、Compiler stats 可为 `(No recorded stats)`，Deep Link host 可使用 `Authority: "…": -1`。这些变化均有失败关闭的完整性检查，不把缺表解释为组件不存在。
 
@@ -105,6 +105,33 @@ Runner 不下载 APK，不用 `-r` 覆盖安装，已安装任何版本都会拒
 - Target、Manifest、Delivery 和 Runtime Evidence 绑定 Task、TaskResult、Validation、Device、Package、APK Hash、Session、Candidate、Plan、Dispatch 和 Script Artifact。跨上下文消息拒绝。
 - `security_outcome=NOT_EVALUATED`、`business_outcome_verified=false`。本阶段不执行任意 JavaScript、Bridge exploit 或漏洞 Payload。
 
+## 2026-12-15 Recovery Fix
+
+### P2-1：WebView Evidence Attribution
+
+- 每次投递新增 `dispatch_started`，记录唯一 `dispatch_id`、主机采集时间和设备 `SystemClock.elapsedRealtime()` monotonic 毫秒边界。
+- Activity Hook 使用运行时 `System.identityHashCode` 记录实际 Activity instance，并尽力采集 `CREATED/STARTED/RESUMED/PAUSED/STOPPED/DESTROYED` 生命周期。无法解包 WebView Context 获得 Activity 时保持空值，不伪造 identity。
+- WebView 事件记录 `activity_class`、`activity_instance_id`、生命周期、WebView instance、Context class、事件 monotonic/主机采集时间、Dispatch ID 和 attribution reason。
+- Python 在完整事件序列后重新计算归属，不信任脚本自报的成功归属，也不使用 URL 匹配。只有 WebView Context 能解析到“本次 Dispatch 实际接收 Intent 的同一 Activity instance”时才是 `TARGET_ACTIVITY_OBSERVED`。
+- 其他 Activity 或只有 Context/进程信息时为 `PROCESS_LEVEL_OBSERVATION`；instance 冲突为 `AMBIGUOUS_ATTRIBUTION`；缺少时间或可信关联时为 `UNATTRIBUTED`。
+- Dispatch 前事件增加 `webview_excluded_event_count`，不加入本次 Dispatch 的 WebView runtime Evidence/Evidence refs。多个 WebView、相同进程或相同 URL 均不是目标 Activity 的充分条件。
+
+### P2-2：APK Identity Integrity
+
+`installed_apk_identity()` 在哈希前读取并去重所有路径。单 APK 行为保持不变；多 split 在 Discovery、Prepare、Submit 和 Worker `before_load` 重验证中均返回 `UNSUPPORTED_TARGET_PACKAGE_LAYOUT`。Prepare 后单 APK 变多 split 同样失败。内容变化仍由 SHA-256 不匹配阻断，不允许 package-name-only fallback。
+
+### P2-3：独立 Live 能力结果
+
+Live Result 升级为 **schema v2**：
+
+- `intent_delivery_live`：真实设备、受治理 Dispatch、可信 Activity RECEIVED、完整 Validation/Device/Package/APK/Session/Candidate/Plan/Dispatch/Artifact 绑定同时成立才为 `PASS`。
+- `webview_runtime_observation_live`：另行要求 WebView Hook 已安装、至少一个 Dispatch 后真实方法调用，且该事件为 `TARGET_ACTIVITY_OBSERVED` 并关联同一 Dispatch/Activity instance。
+- 分别统计 `observed_event_count`、`target_activity_event_count`、`process_level_event_count`，并报告 ambiguous、unattributed 和 pre-Dispatch excluded 数量。
+- `overall_status=DEVICE_LIVE` 只由 Intent Delivery Live PASS 决定。WebView FAIL/BLOCKED 不会抹掉已独立验证的 Intent Delivery；Intent 未通过时整体不得为 DEVICE_LIVE。
+- 旧 `status` 暂保留为 `overall_status` 兼容别名。v1 Live JSON 不会被静默解释为 v2；新 Schema 使用 `schema_version=2`。Active Evidence 的旧 `activity`、`webview_instance`、`timestamp` 字段保留，新 Runtime 可读取缺少新增可选字段的旧记录。
+
+Process-level Observation 只说明目标进程中观察到了调用，不说明 Deep Link 触发了目标 Activity 的 WebView。Hook Installed 也不计入 invocation 数。
+
 ## 自动化测试（SIMULATED）
 
 最终全量结果见下方“回归记录”。测试包括 Package/APK Discovery、Authority/Manifest 解析、Candidate/Plan、Target/Evidence 绑定、APK/版本变化、显式与隐式投递、Resolver 多候选、Activity/WebView Hook、Worker 重授权、过期、重放、取消、超时、幂等，以及所有要求的负向安全边界。
@@ -130,7 +157,7 @@ Runner 不下载 APK，不用 `-r` 覆盖安装，已安装任何版本都会拒
 
 - exported 只能采用 Package Manager 实际提供的值；本次 UNKNOWN。没有额外 Root Manifest 反推或历史资料补全。
 - Deep Link 当前只为主动投递生成无 MIME、无 port、无 pathPattern/pathPrefix 的确定 URI；不完整或模糊 Candidate 保持 NEEDS_REVIEW/BLOCKED。
-- 多 split 安装只以 base APK SHA-256 为 Target 身份并记录 split 路径，不声称覆盖每个 split 的合并摘要。
+- 多 split 安装布局暂不支持；Prepare、Submit 和 Worker 重验证均 fail closed，不回退为 base-only 或 package-name-only 身份。
 - WebViewClient 子类覆写、Bridge 方法可见性和页面最终加载状态需要独立运行时证据；Hook 不可用不等于方法不存在。
 - 真实 Frida Java Bridge、Resolver 和 Activity/WebView 行为仍需在版本兼容性可确认的环境完成 DEVICE_LIVE 验收。
 
@@ -138,14 +165,14 @@ Runner 不下载 APK，不用 `-r` 覆盖安装，已安装任何版本都会拒
 
 | 实际命令 | 最终结果 |
 | --- | --- |
-| `.venv/bin/pytest -q tests/unit --tb=short` | **520 passed**，0 skipped |
-| `.venv/bin/pytest -q tests/integration --tb=short` | **140 passed**，0 skipped；包含回环 Uvicorn 测试 |
-| 合计 | **660 passed**，仅各有 1 个既有 Starlette TestClient 弃用警告 |
+| `.venv/bin/pytest -q tests/unit --tb=short` | **531 passed**，0 skipped |
+| `.venv/bin/pytest -q tests/integration --tb=short` | **151 passed**，0 skipped；包含回环 Uvicorn 测试 |
+| 合计 | **682 passed**，仅各有 1 个既有 Starlette TestClient 弃用警告 |
 | `.venv/bin/python scripts/export_contracts.py` | 已重新生成全部契约，schema parity 通过 |
 | `.venv/bin/python -m compileall -q android_runtime hermes scripts` | 通过 |
 | 当前 Deep Link / null-action Explicit Script 的 `node --check` | 均通过；未执行 Android API |
 | `git diff --check` | 通过 |
 
-InsecureShop 定向 Integration 覆盖 30 项场景，其中包含已签发 Approval 后的 Device/APK/Session/Candidate/Plan 变化，以及 Activity 从最新 Package Manager 结果消失后的拒绝。沙箱内禁止回环监听时三个既有 Uvicorn 用例出现 `PermissionError`；最终在允许 `127.0.0.1` 临时端口的环境按原命令全量重跑通过，未跳过测试或放宽生产控制。
+InsecureShop 定向 Integration 覆盖 41 项场景，其中包含已签发 Approval 后的 Device/APK/Session/Candidate/Plan 变化，以及 Activity 从最新 Package Manager 结果消失后的拒绝。Recovery Fix 另覆盖 Dispatch 前 WebView 排除、Activity instance 冲突/缺失、多 WebView 同 URL、多 split 的 Prepare/Submit/Worker 阻断，以及两项 Live 能力的独立判定。沙箱内禁止回环监听时三个既有 Uvicorn 用例出现 `PermissionError`；最终在允许 `127.0.0.1` 临时端口的环境按原命令全量重跑通过，未跳过测试或放宽生产控制。
 
-上述 660 项均为 **SIMULATED / 离线或模拟设备治理测试**。DEVICE_LIVE 仍为 0；结构化 JSON 将模拟统计放在独立 `automated_validation` 字段，不计入 Live 通过数。
+上述 682 项均为 **SIMULATED / 离线或模拟设备治理测试**。DEVICE_LIVE 仍为 0；结构化 JSON 将模拟统计放在独立 `automated_validation` 字段，不计入 Live 通过数。

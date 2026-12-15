@@ -121,14 +121,30 @@ class IntentBinding(ContractModel):
 
 class RuntimeObservationEvidence(ContractModel):
     process_identity: str = Field(min_length=1, max_length=80)
+    dispatch_id: str | None = Field(default=None, pattern=r"^DSP_[a-f0-9]{32}$")
+    # Legacy activity/webview fields remain for consumers of schema v1.  New
+    # attribution decisions use the explicit fields below, never these aliases.
     activity: str | None = Field(default=None, max_length=512)
+    activity_class: str | None = Field(default=None, max_length=512)
+    activity_instance_id: str | None = Field(default=None, max_length=128)
+    activity_lifecycle_state: str | None = Field(default=None, max_length=64)
     context_class: str | None = Field(default=None, max_length=512)
     webview_instance: str | None = Field(default=None, max_length=128)
+    webview_instance_id: str | None = Field(default=None, max_length=128)
     hook_name: str = Field(min_length=1, max_length=255)
     hook_status: Literal["INVOKED", "UNAVAILABLE", "FAILED"]
     method_invocation: str | None = Field(default=None, max_length=255)
     observed_url: str | None = Field(default=None, max_length=4096)
     timestamp: datetime
+    event_timestamp: datetime | None = None
+    event_monotonic_ms: int | None = Field(default=None, ge=0)
+    attribution: Literal[
+        "TARGET_ACTIVITY_OBSERVED",
+        "PROCESS_LEVEL_OBSERVATION",
+        "AMBIGUOUS_ATTRIBUTION",
+        "UNATTRIBUTED",
+    ] = "UNATTRIBUTED"
+    attribution_reason: str = Field(default="No trustworthy Activity attribution is available", max_length=1000)
     source: Literal["FRIDA_RUNTIME"] = "FRIDA_RUNTIME"
     artifact_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
     evidence_ref: str = Field(pattern=r"^script://EXE_[a-f0-9]{32}/message/[0-9]+$")
@@ -145,7 +161,10 @@ class IntentDispatchObservation(IntentBinding):
     capability: Literal["INTENT_DELIVERY_PROBE"] = "INTENT_DELIVERY_PROBE"
     dispatch_status: Literal["PREPARED", "AUTHORIZED", "SUBMITTED", "SENT", "BLOCKED", "FAILED", "TIMEOUT", "CANCELLED"]
     observation_status: Literal["INSUFFICIENT_EVIDENCE", "RECEIVED", "PROCESSING", "HANDLED"] = "INSUFFICIENT_EVIDENCE"
+    dispatch_started_at: datetime | None = None
+    dispatch_monotonic_ms: int | None = Field(default=None, ge=0)
     dispatched_at: datetime | None = None
+    webview_excluded_event_count: int = Field(default=0, ge=0)
     observed_at: datetime | None = None
     received_at: datetime | None = None
     handled_at: datetime | None = None

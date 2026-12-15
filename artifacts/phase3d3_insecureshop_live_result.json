@@ -1,10 +1,38 @@
 {
-  "schema_version": 1,
-  "mode": "run",
-  "timestamp": "2026-12-14T10:13:18.486510+00:00",
+  "schema_version": 2,
+  "mode": "preflight",
+  "timestamp": "2026-12-15T01:50:43.241623+00:00",
   "runtime_version": "0.3.0",
   "source": "DEVICE_PREFLIGHT",
   "status": "BLOCKED",
+  "overall_status": "BLOCKED",
+  "intent_delivery_live": {
+    "status": "BLOCKED",
+    "reason": "Frida Server version is not exposed; compatibility is UNKNOWN, so governance stopped before approval or Intent delivery",
+    "dispatch_id": null,
+    "activity_received": false
+  },
+  "webview_runtime_observation_live": {
+    "status": "BLOCKED",
+    "reason": "Frida Server version is not exposed; compatibility is UNKNOWN, so governance stopped before approval or Intent delivery",
+    "dispatch_id": null,
+    "observed_event_count": 0,
+    "target_activity_event_count": 0,
+    "process_level_event_count": 0,
+    "ambiguous_event_count": 0,
+    "unattributed_event_count": 0,
+    "excluded_pre_dispatch_event_count": 0,
+    "hook_installed": false
+  },
+  "limitations": [
+    "Only single-APK installed layouts are supported; multiple APK paths return UNSUPPORTED_TARGET_PACKAGE_LAYOUT",
+    "No Activity instance or WebView attribution was verified because Active Validation was not executed",
+    "Process-level WebView observations are not target Activity or Deep Link triggering evidence",
+    "Frida Server version compatibility remains UNKNOWN"
+  ],
+  "blocked_reasons": [
+    "Frida Server version is not exposed; compatibility is UNKNOWN, so governance stopped before approval or Intent delivery"
+  ],
   "package_name": "com.insecureshop",
   "target": {
     "status": "READY",
@@ -298,7 +326,7 @@
       {
         "pid": 32237,
         "name": "com.insecureshop",
-        "state": "S",
+        "state": "S<",
         "uid": 10292
       }
     ],
@@ -609,7 +637,7 @@
         "Null exported or permission values are unknown, not proof that no protection exists",
         "Deep Link routes remain runtime_unverified until a matching runtime Intent is observed"
       ],
-      "source_dump_sha256": "b046d4316bbe872e755d71bed630fd45d38a8bb96507a93ba8a42f74aa110fb3",
+      "source_dump_sha256": "28ed0f42aef26ca97c5fbcfb3548758e77a68819b290c25f4e9b5f12d3c2c9f8",
       "runtime_verified": false
     },
     "target_binding": {
@@ -617,10 +645,10 @@
       "package_name": "com.insecureshop",
       "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd"
     },
-    "discovery_timestamp": "2026-12-14T10:13:18.515419Z",
-    "manifest_evidence_ref": "pm://9B071FFBA005TL/com.insecureshop/manifest/b046d4316bbe872e755d71bed630fd45d38a8bb96507a93ba8a42f74aa110fb3",
+    "discovery_timestamp": "2026-12-15T01:50:43.268909Z",
+    "manifest_evidence_ref": "pm://9B071FFBA005TL/com.insecureshop/manifest/28ed0f42aef26ca97c5fbcfb3548758e77a68819b290c25f4e9b5f12d3c2c9f8",
     "target_evidence_ref": "installed-app://9B071FFBA005TL/com.insecureshop/a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
-    "package_manager_dump_sha256": "b046d4316bbe872e755d71bed630fd45d38a8bb96507a93ba8a42f74aa110fb3",
+    "package_manager_dump_sha256": "28ed0f42aef26ca97c5fbcfb3548758e77a68819b290c25f4e9b5f12d3c2c9f8",
     "limitations": [
       "Package Manager rows are declaration evidence; exported state, runtime delivery and caller identity are not inferred",
       "Package Manager omitted Receiver Resolver Table: empty resolver tables are not treated as proof of absent components",
@@ -656,7 +684,9 @@
     },
     {
       "item": "WEBVIEW_RUNTIME_OBSERVATION",
-      "reason": "Frida Server version is not exposed; compatibility is UNKNOWN, so governance stopped before approval or Intent delivery"
+      "reason": "Frida Server version is not exposed; compatibility is UNKNOWN, so governance stopped before approval or Intent delivery",
+      "observed_event_count": 0,
+      "target_activity_event_count": 0
     },
     {
       "item": "OPERATOR_APPROVAL_AND_ACTIVE_VALIDATION",
@@ -664,7 +694,7 @@
     },
     {
       "item": "EXISTING_TESTS_LIVE",
-      "reason": "Not executed in this Phase 3D-3 run; not counted as DEVICE_LIVE"
+      "reason": "Not executed in this Recovery Fix; not counted as DEVICE_LIVE"
     }
   ],
   "security_outcome": "NOT_EVALUATED",
@@ -672,9 +702,10 @@
   "actual_tested_uri": null,
   "resolver_result": "NOT_RUN",
   "activity_received": false,
+  "activity_received_status": "NOT_RUN",
   "webview_runtime_observed": false,
   "live_summary": {
-    "SIMULATED": "see automated_validation",
+    "SIMULATED": 682,
     "DEVICE_PREFLIGHT": 1,
     "DEVICE_LIVE": 0,
     "BLOCKED": 1,
@@ -685,17 +716,17 @@
     "device_live_claim": false,
     "unit": {
       "command": ".venv/bin/pytest -q tests/unit --tb=short",
-      "passed": 520,
+      "passed": 531,
       "failed": 0,
       "skipped": 0
     },
     "integration": {
       "command": ".venv/bin/pytest -q tests/integration --tb=short",
-      "passed": 140,
+      "passed": 151,
       "failed": 0,
       "skipped": 0
     },
-    "total_passed": 660,
+    "total_passed": 682,
     "static_checks": [
       "compileall",
       "contract_export_and_schema_parity",
@@ -705,5 +736,14 @@
     ],
     "note": "Simulated adapters and offline tests validate governance only; they are not Android DEVICE_LIVE results."
   },
-  "baseline_head": "6a28c9423e698d98bb5569f70af9218768542d90"
+  "recovery_baseline_head": "d53346a79c9a13c05a93e64505a21e0e43f6923f",
+  "recovery_fix": {
+    "webview_evidence_attribution": "Dispatch monotonic boundary plus exact receiving Activity instance; conservative four-state attribution",
+    "apk_identity": "All pm path rows normalized and counted; multi-APK layouts fail before hashing and at Worker reauthorization",
+    "live_result": "schema v2 separates Intent Delivery Live and WebView Runtime Observation Live"
+  },
+  "schema_compatibility": {
+    "live_result": "v2; legacy status retained as an overall_status alias; v1 is not silently interpreted as v2",
+    "active_evidence": "Legacy activity/webview_instance/timestamp fields retained; new attribution fields are optional for old-record reading"
+  }
 }

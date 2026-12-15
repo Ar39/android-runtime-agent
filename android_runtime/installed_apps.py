@@ -154,6 +154,12 @@ def discover_installed_app(adb: ADBAdapter, serial: str, package_name: str = DEF
             {"device_serial": serial, "package_name": package_name, "status": "BLOCKED"},
         )
     identity = adb.installed_apk_identity(serial, package_name)
+    if len(identity["paths"]) != 1:
+        raise conflict(
+            "UNSUPPORTED_TARGET_PACKAGE_LAYOUT",
+            "Only a single installed APK path is supported; split APK discovery is BLOCKED",
+            {"package_name": package_name, "apk_path_count": len(identity["paths"]), "status": "BLOCKED"},
+        )
     dump = adb.dump_package(serial, package_name)
     discovery = parse_package_dump(package_name, dump)
     metadata = parse_installed_package_metadata(package_name, dump)
@@ -175,8 +181,6 @@ def discover_installed_app(adb: ADBAdapter, serial: str, package_name: str = DEF
         limitations.append("The application is not currently running; Active Validation remains BLOCKED until the operator starts it")
     if metadata["version_name"] is None or metadata["version_code"] is None:
         limitations.append("Package version fields are UNKNOWN in the available Package Manager evidence")
-    if len(identity["paths"]) > 1:
-        limitations.append("Target identity binds the installed base APK; split APK paths are recorded separately")
     binding = InstalledTargetBinding(
         device_serial=serial,
         package_name=package_name,

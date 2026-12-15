@@ -90,3 +90,27 @@ def test_hermes_raw_insecureshop_script_denied_before_http(monkeypatch):
             "process_name": PACKAGE, "pid": 42, "device_serial": "emulator-5554"}}
     assert json.loads(tools.android_execute_frida_script(args))["error_code"] == "ACTIVE_INSTALLED_APP_SCRIPT_BLOCKED"
     client.request.assert_not_called()
+
+
+def test_webview_attribution_fields_survive_serialization_roundtrip():
+    from datetime import timedelta
+    from android_runtime.models import utc_now
+    from android_runtime.active.models import RuntimeObservationEvidence
+    now = utc_now()
+    event = RuntimeObservationEvidence(
+        process_identity="process-start-1", dispatch_id="DSP_" + "a" * 32,
+        activity_class="com.insecureshop.WebViewActivity", activity_instance_id="activity-42",
+        activity_lifecycle_state="RESUMED", context_class="android.view.ContextThemeWrapper",
+        webview_instance_id="webview-7", hook_name="WebView.loadUrl", hook_status="INVOKED",
+        method_invocation="loadUrl", observed_url="insecureshop://com.insecureshop",
+        timestamp=now, event_timestamp=now + timedelta(milliseconds=1), event_monotonic_ms=1002,
+        attribution="TARGET_ACTIVITY_OBSERVED", attribution_reason="Exact receiving Activity instance",
+        artifact_hash="f" * 64, evidence_ref="script://EXE_" + "b" * 32 + "/message/4",
+    )
+    restored = RuntimeObservationEvidence.model_validate_json(event.model_dump_json())
+    assert restored.dispatch_id == event.dispatch_id
+    assert restored.attribution == "TARGET_ACTIVITY_OBSERVED"
+    assert restored.activity_instance_id == "activity-42"
+    assert restored.webview_instance_id == "webview-7"
+    assert restored.event_timestamp == event.event_timestamp
+    assert restored.event_monotonic_ms == 1002

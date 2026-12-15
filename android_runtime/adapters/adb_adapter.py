@@ -344,19 +344,28 @@ class ADBAdapter:
                     or any(part in {"", ".", ".."} for part in path.split("/")[1:])):
                 raise conflict("INSTALLED_APK_PATH_INVALID", "Package Manager returned an unsafe or incomplete APK path", {})
             paths.append(path)
-        if not paths or len(set(paths)) != len(paths):
-            raise not_found("INSTALLED_APP_NOT_FOUND", "The selected package has no unambiguous installed APK path", {"package_name": package_name})
-        if sum(path.endswith("/base.apk") for path in paths) != 1:
-            raise conflict("INSTALLED_BASE_APK_UNKNOWN", "Exactly one installed base APK is required for Target Binding", {})
+        # Package Manager versions may repeat a row.  Normalize before layout
+        # validation so duplicates are not mistaken for installed splits.
+        paths = list(dict.fromkeys(paths))
+        if not paths:
+            raise not_found("INSTALLED_APP_NOT_FOUND", "The selected package has no installed APK path", {"package_name": package_name})
         return paths
 
     def installed_apk_identity(self, serial: str, package_name: str) -> dict[str, Any]:
         paths = self.installed_apk_paths(serial, package_name)
-        base = next(path for path in paths if path.endswith("/base.apk"))
+        if len(paths) > 1:
+            raise conflict(
+                "UNSUPPORTED_TARGET_PACKAGE_LAYOUT",
+                "Multiple installed APK paths are unsupported; split APK Active Validation is BLOCKED",
+                {"package_name": package_name, "apk_path_count": len(paths), "status": "BLOCKED"},
+            )
+        base = paths[0]
+        if not base.endswith("/base.apk"):
+            raise conflict("INSTALLED_BASE_APK_UNKNOWN", "Exactly one installed base APK is required for Target Binding", {})
         output = self._run(["shell", "sha256sum", base], serial=serial).stdout.strip()
         match = re.fullmatch(r"([a-f0-9]{64})\s+\*?(.+)", output)
         if not match or match.group(2) != base:
-            raise conflict("INSTALLED_APK_HASH_UNAVAILABLE", "Cannot verify the installed base APK SHA-256", {})
+            raise conflict("INSTALLED_APK_HASH_UNAVAILABLE", "Cannot verify the installed APK SHA-256", {})
         if self.installed_apk_paths(serial, package_name) != paths:
             raise conflict("INSTALLED_APK_CHANGED", "Installed APK paths changed during Target Discovery", {})
         return {"path": base, "paths": paths, "sha256": match.group(1)}

@@ -20,7 +20,7 @@ def test_installed_target_discovery_from_device_pm_and_apk():
     adb.list_installed_packages.return_value = [PACKAGE]
     adb.installed_apk_identity.return_value = {
         "path": "/data/app/actual/base.apk",
-        "paths": ["/data/app/actual/base.apk", "/data/app/actual/split_config.apk"],
+        "paths": ["/data/app/actual/base.apk"],
         "sha256": "a" * 64,
     }
     adb.dump_package.return_value = DUMP
@@ -95,3 +95,37 @@ def test_apk_change_invalidates_target_binding():
     assert caught.value.error_code == "ACTIVE_APK_HASH_MISMATCH"
     adb.installed_apk_identity.return_value["sha256"] = "a" * 64
     require_current_target(adb, binding)
+
+
+def test_duplicate_pm_path_rows_are_deduplicated_before_layout_validation(monkeypatch):
+    adb = ADBAdapter()
+    path = "/data/app/single/base.apk"
+    run = Mock(side_effect=[
+        SimpleNamespace(stdout=f"package:{path}\npackage:{path}\n"),
+        SimpleNamespace(stdout="d" * 64 + "  " + path),
+        SimpleNamespace(stdout=f"package:{path}\n"),
+    ])
+    monkeypatch.setattr(adb, "_run", run)
+    identity = adb.installed_apk_identity("phone", PACKAGE)
+    assert identity["paths"] == [path] and identity["sha256"] == "d" * 64
+
+
+def test_multiple_apk_paths_fail_before_hashing(monkeypatch):
+    adb = ADBAdapter()
+    paths = ["/data/app/pkg/base.apk", "/data/app/pkg/split_config.arm64_v8a.apk"]
+    run = Mock(return_value=SimpleNamespace(stdout="".join(f"package:{path}\n" for path in paths)))
+    monkeypatch.setattr(adb, "_run", run)
+    with pytest.raises(RuntimeEngineError) as caught:
+        adb.installed_apk_identity("phone", PACKAGE)
+    assert caught.value.error_code == "UNSUPPORTED_TARGET_PACKAGE_LAYOUT"
+    assert caught.value.detail.context["apk_path_count"] == 2
+    assert run.call_count == 1
+    assert all(call.args[0][:2] != ["shell", "sha256sum"] for call in run.call_args_list)
+
+
+def test_empty_pm_path_is_explicitly_not_found(monkeypatch):
+    adb = ADBAdapter()
+    monkeypatch.setattr(adb, "_run", Mock(return_value=SimpleNamespace(stdout="")))
+    with pytest.raises(RuntimeEngineError) as caught:
+        adb.installed_apk_identity("phone", PACKAGE)
+    assert caught.value.error_code == "INSTALLED_APP_NOT_FOUND"

@@ -133,15 +133,41 @@ def installed_case(request, client, runtime, monkeypatch):
         should_send = binding["intent_type"] == "EXPLICIT_ACTIVITY" or options.get("resolver", "RESOLVER_MATCHED") == "RESOLVER_MATCHED" and options.get("resolver") != "OTHER_TARGET"
         if options.get("resolver") == "OTHER_TARGET":
             should_send = False
+        def webview_event(index=1, before=False):
+            scenario = options.get("webview_attribution", "target")
+            activity_class = component
+            activity_instance = "activity-1"
+            hint = "UNSPECIFIED"
+            monotonic = 999 if before else 1001 + index
+            if scenario == "other_activity":
+                activity_class, activity_instance = PACKAGE + ".OtherActivity", "activity-other"
+            elif scenario == "no_instance":
+                activity_instance = None
+            elif scenario == "conflict":
+                activity_instance, hint = "activity-conflict", "AMBIGUOUS_ATTRIBUTION"
+            elif scenario == "missing_time":
+                monotonic = None
+            emit("webview_invocation", dispatch_id=None if before else binding["dispatch_id"],
+                 webview_instance=f"wv-{index}", webview_instance_id=f"wv-{index}",
+                 context_class=component, activity_class=activity_class,
+                 activity_instance_id=activity_instance, activity_lifecycle_state="RESUMED",
+                 attribution_hint=hint, event_monotonic_ms=monotonic,
+                 hook="WebView.loadUrl", method="loadUrl", observed_url=binding["data_uri"] or "about:blank")
+        if options.get("webview_before_dispatch"):
+            webview_event(before=True)
         if should_send:
-            emit("intent_sent")
+            emit("dispatch_started", dispatch_id=binding["dispatch_id"], dispatch_monotonic_ms=1000)
+            emit("intent_sent", dispatch_id=binding["dispatch_id"])
             sent.append(binding)
             if options["receive"]:
-                emit("activity_received", component=component, action=binding["action"],
-                     data_uri=binding["data_uri"], hook="Activity.onCreate", pid=PID)
+                emit("activity_received", dispatch_id=binding["dispatch_id"], component=component,
+                     activity_instance_id="activity-1", activity_lifecycle_state="RESUMED",
+                     event_monotonic_ms=1001, action=binding["action"], data_uri=binding["data_uri"],
+                     hook="Activity.onCreate", pid=PID)
             if options["webview"]:
-                emit("webview_invocation", webview_instance="wv-1", context_class=component,
-                     hook="WebView.loadUrl", method="loadUrl", observed_url=binding["data_uri"] or "about:blank")
+                webview_event()
+                if options.get("multiple_webviews"):
+                    webview_event(index=2)
         if options["complete"]:
             emit("runtime_task_complete", sent=bool(sent))
         return FridaScriptRuntimeStatus(execution_id=execution, attachment_id=state["attachment"], loaded=True, destroyed=False)
@@ -470,3 +496,111 @@ def test_issued_approval_is_invalid_after_context_change(client, installed_case,
         assert response.status_code in {403, 409}, response.text
     state = client.get(f"{BASE}/{validation}").json()["execution"]
     assert not sent and not state["intent"]["dispatched_at"] and not state["intent"]["events"]
+
+
+@pytest.mark.parametrize(("scenario", "expected"), [
+    ("other_activity", "PROCESS_LEVEL_OBSERVATION"),
+    ("no_instance", "PROCESS_LEVEL_OBSERVATION"),
+    ("conflict", "AMBIGUOUS_ATTRIBUTION"),
+    ("missing_time", "UNATTRIBUTED"),
+])
+def test_webview_attribution_never_uses_process_or_url_as_target_proof(client, installed_case, scenario, expected):
+    body, sent, options, _, _ = installed_case
+    options["webview_attribution"] = scenario
+    validation = prepare(client, body)
+    submit(client, validation)
+    report = wait_validation(client, validation)["execution"]["intent"]
+    events = [item for item in report["runtime_events"] if item["webview_instance_id"]]
+    assert len(events) == 1 and events[0]["attribution"] == expected
+    assert events[0]["dispatch_id"] == report["dispatch_id"]
+    assert events[0]["event_timestamp"] and events[0]["attribution_reason"]
+    assert events[0]["activity"] is None
+    assert report["observation_status"] == "RECEIVED" and len(sent) == 1
+
+
+def test_target_activity_webview_has_dispatch_and_instance_attribution(client, installed_case):
+    body, _, _, _, _ = installed_case
+    validation = prepare(client, body)
+    submit(client, validation)
+    report = wait_validation(client, validation)["execution"]["intent"]
+    event = next(item for item in report["runtime_events"] if item["webview_instance_id"])
+    assert event["attribution"] == "TARGET_ACTIVITY_OBSERVED"
+    assert event["activity_class"] == report["component"]
+    assert event["activity_instance_id"] == "activity-1"
+    assert event["activity"] == report["component"]
+    assert event["event_monotonic_ms"] >= report["dispatch_monotonic_ms"]
+    assert event["event_timestamp"] >= report["dispatch_started_at"]
+    assert event["dispatch_id"] == report["dispatch_id"]
+
+
+def test_pre_dispatch_webview_event_is_excluded_from_current_dispatch(client, installed_case):
+    body, _, options, _, _ = installed_case
+    options.update(webview=False, webview_before_dispatch=True)
+    validation = prepare(client, body)
+    submit(client, validation)
+    report = wait_validation(client, validation)["execution"]["intent"]
+    assert not [item for item in report["runtime_events"] if item["webview_instance_id"]]
+    assert report["webview_excluded_event_count"] == 1
+    assert report["observation_status"] == "RECEIVED"
+
+
+def test_multiple_webviews_with_same_url_and_no_activity_instance_are_not_target_evidence(client, installed_case):
+    body, _, options, _, _ = installed_case
+    options.update(multiple_webviews=True, webview_attribution="no_instance")
+    validation = prepare(client, body)
+    submit(client, validation)
+    report = wait_validation(client, validation)["execution"]["intent"]
+    events = [item for item in report["runtime_events"] if item["webview_instance_id"]]
+    assert len(events) == 2
+    assert len({item["webview_instance_id"] for item in events}) == 2
+    assert {item["observed_url"] for item in events} == {report["data_uri"] or "about:blank"}
+    assert {item["attribution"] for item in events} == {"PROCESS_LEVEL_OBSERVATION"}
+
+
+def reject_split_layout(*args):
+    from android_runtime.errors import RuntimeEngineError
+    raise RuntimeEngineError(
+        "UNSUPPORTED_TARGET_PACKAGE_LAYOUT", "Multiple installed APK paths are BLOCKED",
+        context={"status": "BLOCKED", "apk_path_count": 2}, http_status=409,
+    )
+
+
+def test_multiple_apk_paths_block_prepare(client, installed_case, runtime):
+    body, sent, _, _, _ = installed_case
+    runtime[2].installed_apk_hash.side_effect = reject_split_layout
+    response = client.post(BASE + "/prepare", json=body)
+    assert response.status_code == 409
+    assert response.json()["error_code"] == "UNSUPPORTED_TARGET_PACKAGE_LAYOUT"
+    assert not sent and not runtime[0].active_validation.store._records
+
+
+def test_multiple_apk_paths_block_submit_after_single_apk_prepare(client, installed_case, runtime):
+    body, sent, _, _, _ = installed_case
+    validation = prepare(client, body)
+    runtime[2].installed_apk_hash.side_effect = reject_split_layout
+    response = submit(client, validation)
+    assert response.status_code == 409
+    assert response.json()["error_code"] == "UNSUPPORTED_TARGET_PACKAGE_LAYOUT"
+    assert not sent
+
+
+def test_multiple_apk_paths_block_worker_reauthorization(client, installed_case, runtime):
+    body, sent, options, _, _ = installed_case
+    options["before_load"] = lambda: setattr(runtime[2].installed_apk_hash, "side_effect", reject_split_layout)
+    validation = prepare(client, body)
+    submit(client, validation)
+    result = wait_validation(client, validation)
+    assert result["execution"]["execution_status"] == "FAILED"
+    assert "UNSUPPORTED_TARGET_PACKAGE_LAYOUT" in result["execution"]["failure_reason"]
+    assert not sent
+
+
+def test_single_to_multiple_apk_transition_fails_closed_at_worker(client, installed_case, runtime):
+    body, sent, options, _, _ = installed_case
+    validation = prepare(client, body)
+    options["before_load"] = lambda: setattr(runtime[2].installed_apk_hash, "side_effect", reject_split_layout)
+    submit(client, validation)
+    result = wait_validation(client, validation)
+    assert result["execution"]["execution_status"] == "FAILED"
+    assert "UNSUPPORTED_TARGET_PACKAGE_LAYOUT" in result["execution"]["failure_reason"]
+    assert not sent

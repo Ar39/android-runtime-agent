@@ -132,22 +132,10 @@ def authorize(engine, console, validation_id):
     )).validation
 
 
-def live_response(service, session, record, response, target: InstalledAppTarget) -> dict:
-    execution = response.execution
-    intent = execution.intent
-    if type(service.adb) is not ADBAdapter or type(service.frida) is not FridaAdapter:
-        raise Blocked("Simulated adapters cannot produce DEVICE_LIVE Evidence")
-    if (not intent or not record.authorization
-            or record.authorization.approval_provenance != "TRUSTED_OPERATOR_CONSOLE"
-            or intent.apk_sha256 != target.apk_sha256
-            or execution.validation_id != record.validation_id
-            or execution.session_id != session.session_id
-            or execution.task_id != record.runtime_task_id
-            or execution.script_hash != record.script_artifact.script_hash):
-        raise Blocked("INSUFFICIENT_EVIDENCE: Validation/Target/Session/APK binding is inconsistent")
-    current = discover_installed_app(service.adb, target.device_serial, target.package_name)
-    if current.apk_sha256 != target.apk_sha256:
-        raise Blocked("APK changed during Live Validation; discard the previous Candidate/Plan/Approval chain")
+def evaluate_live_capabilities(execution, intent, *, binding_valid: bool, binding_errors: list[str]) -> dict:
+    """Evaluate two capabilities independently from already governed Evidence."""
+    limitations: list[str] = []
+    blocked_reasons = list(binding_errors)
     complete_live = (
         execution.execution_status == "COMPLETED"
         and execution.evidence_chain_status == "COMPLETE"
@@ -155,13 +143,130 @@ def live_response(service, session, record, response, target: InstalledAppTarget
         and execution.script_status == "SCRIPT_COMPLETED"
         and not execution.operation_may_still_be_running
     )
-    status = "DEVICE_LIVE" if complete_live and intent.dispatch_status == "SENT" and intent.received_at else "BLOCKED"
-    if complete_live and intent.dispatch_status == "SENT" and not intent.received_at:
-        status = "INSUFFICIENT_EVIDENCE"
-    if intent.dispatch_status in {"BLOCKED", "FAILED", "TIMEOUT", "CANCELLED"}:
-        status = "BLOCKED"
+    delivery_observed = (
+        intent.dispatch_status == "SENT"
+        and intent.received_at is not None
+        and intent.observation_status == "RECEIVED"
+    )
+    intent_pass = binding_valid and complete_live and delivery_observed
+    if intent_pass:
+        intent_status = "PASS"
+        intent_reason = "Governed Intent Dispatch and target Activity RECEIVED Evidence are complete"
+    else:
+        intent_status = "BLOCKED" if not binding_valid or intent.dispatch_status in {"BLOCKED", "TIMEOUT", "CANCELLED"} else "FAIL"
+        intent_reason = execution.failure_reason or "Intent Dispatch/Activity RECEIVED Evidence is incomplete"
+        if not binding_valid:
+            blocked_reasons.append("Intent Delivery identity, authorization, or provenance binding is invalid")
+
+    webview_events = []
+    for item in intent.runtime_events:
+        if item.hook_status != "INVOKED" or not ("WebView" in item.hook_name or item.webview_instance_id):
+            continue
+        if (item.dispatch_id != intent.dispatch_id or item.event_timestamp is None
+                or intent.dispatch_started_at is None or intent.dispatch_monotonic_ms is None):
+            continue
+        if item.event_timestamp < intent.dispatch_started_at:
+            continue
+        if (item.event_monotonic_ms is not None and intent.dispatch_monotonic_ms is not None
+                and item.event_monotonic_ms < intent.dispatch_monotonic_ms):
+            continue
+        webview_events.append(item)
+    target_events = [
+        item for item in webview_events
+        if item.attribution == "TARGET_ACTIVITY_OBSERVED"
+        and item.activity_class == intent.component
+        and item.activity_instance_id is not None
+        and item.event_monotonic_ms is not None
+    ]
+    process_events = [item for item in webview_events if item.attribution == "PROCESS_LEVEL_OBSERVATION"]
+    ambiguous_events = [item for item in webview_events if item.attribution == "AMBIGUOUS_ATTRIBUTION"]
+    unattributed_events = [item for item in webview_events if item.attribution == "UNATTRIBUTED"]
+    hooks_installed = any(
+        name.startswith("WebView") and status == "INSTALLED"
+        for name, status in intent.hook_statuses.items()
+    )
+    if process_events:
+        limitations.append("Process-level WebView events do not prove target Activity or Deep Link triggering")
+    if ambiguous_events or unattributed_events:
+        limitations.append("Ambiguous or unattributed WebView events are excluded from target Activity success")
+    if not hooks_installed:
+        webview_status = "BLOCKED"
+        webview_reason = "No WebView Hook was successfully installed"
+        blocked_reasons.append(webview_reason)
+    elif not binding_valid or not complete_live or intent.dispatch_status != "SENT":
+        webview_status = "BLOCKED"
+        webview_reason = "WebView Observation lacks a complete governed Dispatch/Evidence boundary"
+        blocked_reasons.append(webview_reason)
+    elif not target_events:
+        webview_status = "FAIL"
+        webview_reason = "No post-Dispatch WebView invocation has TARGET_ACTIVITY_OBSERVED attribution"
+    else:
+        webview_status = "PASS"
+        webview_reason = "At least one post-Dispatch WebView invocation is bound to the receiving Activity instance"
+
+    overall_status = "DEVICE_LIVE" if intent_pass else ("BLOCKED" if intent_status == "BLOCKED" else "FAILED")
     return {
-        "status": status,
+        "overall_status": overall_status,
+        "intent_delivery_live": {
+            "status": intent_status,
+            "reason": intent_reason,
+            "dispatch_id": intent.dispatch_id,
+            "activity_received": intent.received_at is not None,
+        },
+        "webview_runtime_observation_live": {
+            "status": webview_status,
+            "reason": webview_reason,
+            "dispatch_id": intent.dispatch_id,
+            "observed_event_count": len(webview_events),
+            "target_activity_event_count": len(target_events),
+            "process_level_event_count": len(process_events),
+            "ambiguous_event_count": len(ambiguous_events),
+            "unattributed_event_count": len(unattributed_events),
+            "excluded_pre_dispatch_event_count": intent.webview_excluded_event_count,
+            "hook_installed": hooks_installed,
+        },
+        "limitations": limitations,
+        "blocked_reasons": list(dict.fromkeys(blocked_reasons)),
+    }
+
+
+def live_response(service, session, record, response, target: InstalledAppTarget) -> dict:
+    execution = response.execution
+    intent = execution.intent
+    if type(service.adb) is not ADBAdapter or type(service.frida) is not FridaAdapter:
+        raise Blocked("Simulated adapters cannot produce DEVICE_LIVE Evidence")
+    if intent is None:
+        raise Blocked("INSUFFICIENT_EVIDENCE: the Validation has no Intent Delivery result")
+    binding_errors: list[str] = []
+    checks = {
+        "Trusted Operator Approval is missing": record.authorization
+            and record.authorization.approval_provenance == "TRUSTED_OPERATOR_CONSOLE",
+        "APK identity differs from Target Discovery": intent.apk_sha256 == target.apk_sha256,
+        "Validation ID binding differs": execution.validation_id == record.validation_id,
+        "Session binding differs": execution.session_id == session.session_id,
+        "Task binding differs": execution.task_id == record.runtime_task_id,
+        "Script Artifact binding differs": execution.script_hash == record.script_artifact.script_hash,
+        "Candidate binding differs": execution.intent.candidate_id == record.candidate_id,
+        "Plan binding differs": execution.intent.plan_id == record.validation_plan_id,
+        "Device binding differs": execution.device_id == target.device_serial,
+        "Package binding differs": execution.target_package == target.package_name,
+        "Dispatch binding differs": record.intent is not None and intent.dispatch_id == record.intent.dispatch_id,
+        "Approval Intent binding differs": record.authorization is not None and record.authorization.intent == record.intent,
+    }
+    for reason, valid in checks.items():
+        if not valid:
+            binding_errors.append(reason)
+    binding_valid = not binding_errors
+    current = discover_installed_app(service.adb, target.device_serial, target.package_name)
+    if current.apk_sha256 != target.apk_sha256:
+        raise Blocked("APK changed during Live Validation; discard the previous Candidate/Plan/Approval chain")
+    capabilities = evaluate_live_capabilities(
+        execution, intent, binding_valid=binding_valid, binding_errors=binding_errors)
+    return {
+        # v1 status retained as an alias of overall_status; v2 consumers must
+        # use the independent capability results below.
+        "status": capabilities["overall_status"],
+        **capabilities,
         "validation_id": record.validation_id,
         "task_id": record.runtime_task_id,
         "execution_id": execution.execution_id,
@@ -172,6 +277,9 @@ def live_response(service, session, record, response, target: InstalledAppTarget
         "action": intent.action,
         "categories": list(intent.categories),
         "uri": intent.data_uri,
+        "dispatch_id": intent.dispatch_id,
+        "dispatch_started_at": intent.dispatch_started_at.isoformat() if intent.dispatch_started_at else None,
+        "dispatch_monotonic_ms": intent.dispatch_monotonic_ms,
         "dispatch_status": intent.dispatch_status,
         "resolver_status": intent.resolver_status,
         "resolver_candidates": intent.resolver_candidates,
@@ -180,7 +288,7 @@ def live_response(service, session, record, response, target: InstalledAppTarget
         "received_at": intent.received_at.isoformat() if intent.received_at else None,
         "observation_status": intent.observation_status,
         "hook_statuses": intent.hook_statuses,
-        "webview_observations": [item.model_dump(mode="json") for item in intent.runtime_events if item.webview_instance or "WebView" in item.hook_name],
+        "webview_observations": [item.model_dump(mode="json") for item in intent.runtime_events if item.webview_instance_id or "WebView" in item.hook_name],
         "runtime_events": [item.model_dump(mode="json") for item in intent.runtime_events],
         "evidence_chain_status": execution.evidence_chain_status.value,
         "evidence_refs": execution.evidence_refs,
@@ -275,12 +383,20 @@ def install_local(service, serial, package, apk: Path, expected_hash: str, appro
 
 def base_report(mode, package):
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "mode": mode,
         "timestamp": utc_now().isoformat(),
         "runtime_version": __version__,
         "source": "DEVICE_PREFLIGHT",
         "status": "BLOCKED",
+        "overall_status": "BLOCKED",
+        "intent_delivery_live": {"status": "NOT_RUN", "reason": "No governed Live execution has completed"},
+        "webview_runtime_observation_live": {
+            "status": "NOT_RUN", "observed_event_count": 0,
+            "target_activity_event_count": 0, "process_level_event_count": 0,
+        },
+        "limitations": [],
+        "blocked_reasons": [],
         "package_name": package,
         "target": None,
         "frida": None,
@@ -313,7 +429,7 @@ def main(argv=None):
                 raise Blocked("install requires explicit --apk and --sha256")
             target = install_local(service, args.serial, args.package, args.apk, args.sha256, args.approve_install)
             report["target"] = target.model_dump(mode="json")
-            report["status"] = "DEVICE_PREFLIGHT"
+            report["status"] = report["overall_status"] = "DEVICE_PREFLIGHT"
             report["not_run"].append({"item": "ACTIVE_VALIDATION", "reason": "Installation is separate; rerun discovery and explicitly select a new Candidate"})
         elif args.mode in {"preflight", "discover", "candidates"}:
             target = discover(service, args.serial, args.package)
@@ -330,28 +446,36 @@ def main(argv=None):
                      "intent_filters": [value.model_dump(mode="json") for value in item.intent_filters]}
                     for item in target.declared_activities
                 ]
-            report["status"] = "DEVICE_PREFLIGHT"
+            report["status"] = report["overall_status"] = "DEVICE_PREFLIGHT"
             report["not_run"].append({"item": "ACTIVE_VALIDATION", "reason": "Read-only discovery/preflight command"})
         elif args.mode == "run":
             run_live(service, report, args.serial, args.package, args.candidate_id, args.activity, args.intent_type)
-            report["source"] = "DEVICE_LIVE"
-            report["status"] = "DEVICE_LIVE" if report["tests"] and report["tests"][0]["status"] == "DEVICE_LIVE" else report["tests"][0]["status"]
+            result = report["tests"][0]
+            for key in ("overall_status", "intent_delivery_live", "webview_runtime_observation_live", "limitations", "blocked_reasons"):
+                report[key] = result[key]
+            report["source"] = "DEVICE_LIVE" if result["overall_status"] == "DEVICE_LIVE" else "DEVICE_PREFLIGHT"
+            report["status"] = result["overall_status"]
         elif args.mode == "status":
             if not args.validation_id:
                 raise Blocked("status requires --validation-id")
             response = service.active_validation.get_status(args.validation_id)
             report["validation"] = response.model_dump(mode="json")
             report["source"] = "DEVICE_PREFLIGHT"
-            report["status"] = response.execution.execution_status.value
+            report["status"] = report["overall_status"] = response.execution.execution_status.value
         else:
             if not args.validation_id:
                 raise Blocked("cancel requires --validation-id")
             response = service.active_validation.cancel(args.validation_id)
             report["validation"] = response.model_dump(mode="json")
-            report["status"] = response.execution.execution_status.value
+            report["status"] = report["overall_status"] = response.execution.execution_status.value
     except (Blocked, RuntimeEngineError, OSError, subprocess.SubprocessError, ValueError, EOFError, KeyboardInterrupt) as exc:
-        report["status"] = "BLOCKED"
+        report["status"] = report["overall_status"] = "BLOCKED"
         report["reason"] = str(exc) if isinstance(exc, Blocked) else getattr(exc, "error_code", type(exc).__name__)
+        report["blocked_reasons"].append(report["reason"])
+        if report["intent_delivery_live"]["status"] == "NOT_RUN":
+            report["intent_delivery_live"]["status"] = "BLOCKED"
+        if report["webview_runtime_observation_live"]["status"] == "NOT_RUN":
+            report["webview_runtime_observation_live"]["status"] = "BLOCKED"
         if isinstance(exc, RuntimeEngineError):
             report["error"] = exc.to_dict()
         report["not_run"].append({"item": "DEVICE_LIVE", "reason": report["reason"]})

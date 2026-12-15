@@ -1,0 +1,112 @@
+{
+  "$id": "https://local.android-runtime/contracts/insecureshop_live_result.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "properties": {
+    "blocked_reasons": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "intent_delivery_live": {
+      "additionalProperties": true,
+      "properties": {
+        "status": {
+          "enum": [
+            "PASS",
+            "FAIL",
+            "BLOCKED",
+            "NOT_RUN"
+          ]
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "type": "object"
+    },
+    "limitations": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "overall_status": {
+      "enum": [
+        "DEVICE_LIVE",
+        "DEVICE_PREFLIGHT",
+        "BLOCKED",
+        "FAILED",
+        "COMPLETED",
+        "CANCELLED",
+        "EXPIRED",
+        "REJECTED",
+        "PENDING_AUTHORIZATION",
+        "AUTHORIZED",
+        "READY",
+        "RUNNING"
+      ]
+    },
+    "schema_version": {
+      "const": 2
+    },
+    "status": {
+      "description": "Legacy alias; use overall_status and independent capabilities"
+    },
+    "webview_runtime_observation_live": {
+      "additionalProperties": true,
+      "properties": {
+        "ambiguous_event_count": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "excluded_pre_dispatch_event_count": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "observed_event_count": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "process_level_event_count": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status": {
+          "enum": [
+            "PASS",
+            "FAIL",
+            "BLOCKED",
+            "NOT_RUN"
+          ]
+        },
+        "target_activity_event_count": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unattributed_event_count": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "status",
+        "observed_event_count",
+        "target_activity_event_count",
+        "process_level_event_count"
+      ],
+      "type": "object"
+    }
+  },
+  "required": [
+    "schema_version",
+    "overall_status",
+    "intent_delivery_live",
+    "webview_runtime_observation_live",
+    "limitations",
+    "blocked_reasons"
+  ],
+  "title": "InsecureShopLiveResultV2",
+  "type": "object"
+}

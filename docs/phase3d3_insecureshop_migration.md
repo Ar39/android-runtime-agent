@@ -37,7 +37,7 @@
 
 新增只读 Installed App Discovery：选择唯一设备，从 Package Manager 获得安装路径和版本，从设备实际 base APK 计算并复核 SHA-256，读取 Package Manager 对已安装 APK Manifest 的解析结果，结合 dumpsys Resolver 和进程信息生成 Target Evidence。默认选择器是 `com.insecureshop`，但包、Activity、exported、permission、scheme、host、path 和 URI 均以本次设备发现为准；缺失值为 `UNKNOWN`/`INSUFFICIENT_EVIDENCE`。
 
-Target Binding 固定 Device + Package + base APK SHA-256。多 APK/split 无法建立单一可信摘要时保持 BLOCKED，不猜测合并身份。安装只接受用户显式给出的本地 APK，不自动下载、不覆盖已安装版本，安装后丢弃旧发现并重新发现。
+Target Binding 固定 Device + Package + 单 APK SHA-256。多 APK/split 无法建立单一可信摘要时保持 BLOCKED，不猜测合并身份；Recovery Fix 后任何多路径布局均在哈希前直接拒绝。安装只接受用户显式给出的本地 APK，不自动下载、不覆盖已安装版本，安装后丢弃旧发现并重新发现。
 
 主动脚本仍由服务器生成且不可由调用方提供。Explicit Intent 使用发现的组件；Implicit Intent 不设置 component/package，先记录系统 Resolver 结果，再投递。Activity hook entry 只证明 RECEIVED；WebView hook installed 只证明安装，`loadUrl` 调用不证明页面加载成功，更不证明漏洞存在。本阶段不生成 HANDLED 或安全漏洞结论，除非未来有独立、可验证的处理证据。
 
@@ -53,3 +53,7 @@ Target Binding 固定 Device + Package + base APK SHA-256。多 APK/split 无法
 - `scripts/insecureshop_live.py` 替代旧 Runner，提供 preflight、discover、candidates、显式 install、run、status、cancel。prepare/authorize 在 run 内同一 Session 生命周期完成，避免跨进程复用失效 Attachment。
 - 真机格式适配包括 Android 13 空 Resolver 表省略、`(No recorded stats)` 终止记录及 `Authority` host/port。未知 exported 保留 UNKNOWN。
 - 删除 `tests/fixtures/intent/`、`intents/fixture.py`、`scripts/fixture_live.py` 与 Fixture 专用测试；通用 ControlledBridge/WebView 测试基础设施保留。
+
+## 2026-12-15 Recovery Fix
+
+仅补充 WebView Dispatch/Activity instance 归属、多 split fail-closed 和 v2 独立 Live 能力结果；未改变 Active Validation、Approval、TTL、Worker Reauthorization 或 InsecureShop 定向范围。
