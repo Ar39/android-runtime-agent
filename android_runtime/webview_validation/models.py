@@ -1,0 +1,109 @@
+"""Candidate, Plan, Capability and Result contracts for boundary validation."""
+
+from datetime import datetime
+from typing import Literal
+
+from pydantic import Field
+
+from ..models import ContractModel, utc_now
+from ..webview_assessment.models import PostureObservation
+
+CAPABILITIES = Literal[
+    "WEBVIEW_BRIDGE_REGISTRATION_VALIDATION", "WEBVIEW_FILE_ACCESS_BOUNDARY_VALIDATION",
+    "WEBVIEW_MIXED_CONTENT_VALIDATION", "WEBVIEW_NAVIGATION_BOUNDARY_VALIDATION",
+]
+
+
+class ValidationTargetBinding(ContractModel):
+    device_id: str
+    package_name: str
+    apk_sha256: str
+    session_id: str
+    process_identity: str
+    dispatch_id: str
+
+
+class ArtifactBinding(ContractModel):
+    artifact_id: str
+    script_hash: str
+    execution_id: str | None = None
+
+
+class WebViewValidationCandidate(ContractModel):
+    candidate_id: str
+    assessment_id: str
+    execution_id: str
+    device_id: str
+    package_name: str
+    apk_sha256: str
+    activity_instance_id: str
+    webview_instance_id: str
+    navigation_context: list[PostureObservation] = Field(default_factory=list)
+    validation_category: CAPABILITIES
+    observed_evidence_refs: list[str] = Field(min_length=1)
+    risk_level: Literal["INFO", "LOW", "MEDIUM", "HIGH"]
+    confidence: Literal["HIGH", "MEDIUM", "LOW"]
+    limitations: list[str] = Field(default_factory=list)
+    runtime_candidate_id: str
+    runtime_plan_id: str
+
+
+class AuthorizationRequirement(ContractModel):
+    operator_approval: Literal[True] = True
+    one_time_token: Literal[True] = True
+    max_ttl_seconds: Literal[600] = 600
+    worker_reauthorization: Literal[True] = True
+
+
+class WebViewValidationPlan(ContractModel):
+    plan_id: str
+    candidate_id: str
+    validation_capability: CAPABILITIES
+    target_binding: ValidationTargetBinding
+    required_authorization: AuthorizationRequirement
+    registered_script_artifact: ArtifactBinding
+    expected_observations: list[str]
+    timeout: float = Field(gt=0.1, le=5)
+    evidence_requirements: list[str]
+    success_criteria: list[str]
+    failure_criteria: list[str]
+    stop_conditions: list[str]
+    runtime_validation_id: str
+    runtime_candidate_id: str
+    runtime_plan_id: str
+    created_at: datetime = Field(default_factory=utc_now)
+
+
+class WebViewValidationResult(ContractModel):
+    assessment_id: str
+    candidate_id: str
+    plan_id: str
+    validation_capability: CAPABILITIES
+    status: Literal["VERIFIED", "NOT_REPRODUCED", "NEED_MORE_EVIDENCE", "BLOCKED", "UNSUPPORTED", "ERROR", "PARTIAL"]
+    target: ValidationTargetBinding
+    script_artifact: ArtifactBinding
+    observations: list[PostureObservation] = Field(default_factory=list)
+    evidence_refs: list[str]
+    verification_checks: dict[str, bool]
+    limitations: list[str]
+    source: Literal["UNIT_TEST", "INTEGRATION_TEST", "SIMULATED", "DEVICE_PREFLIGHT", "DEVICE_LIVE"]
+    security_outcome: Literal["NOT_EVALUATED"] = "NOT_EVALUATED"
+    vulnerability_verified: Literal[False] = False
+    business_outcome_verified: Literal[False] = False
+    created_at: datetime = Field(default_factory=utc_now)
+
+
+class CapabilityDescriptor(ContractModel):
+    capability_id: CAPABILITIES
+    supported_platform: Literal["ANDROID"] = "ANDROID"
+    supported_android_versions: str
+    required_hooks: list[str]
+    required_observations: list[str]
+    allowed_actions: list[str]
+    forbidden_actions: list[str]
+    required_authorization: AuthorizationRequirement
+    timeout_limit: float
+    evidence_schema: str
+    verification_rules: list[str]
+    executable_this_phase: bool
+    unsupported_reason: str | None = None

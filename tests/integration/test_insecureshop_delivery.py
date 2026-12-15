@@ -202,7 +202,7 @@ def installed_case(request, client, runtime, monkeypatch):
                 emit("javascript_interface_observation", **common, event="REGISTERED", interface_class="com.example.Bridge",
                      interface_name="bridge", hook="WebView.addJavascriptInterface", method="addJavascriptInterface", event_monotonic_ms=1103)
                 emit("javascript_interface_observation", **common, event="REMOVED", interface_class=None,
-                     interface_name="oldBridge", hook="WebView.removeJavascriptInterface", method="removeJavascriptInterface", event_monotonic_ms=1104)
+                     interface_name="bridge", hook="WebView.removeJavascriptInterface", method="removeJavascriptInterface", event_monotonic_ms=1104)
             if options["webview"] and not options.get("webview_before_receive") and not options.get("posture"):
                 if options.get("activity_instances"):
                     for event_index, instance in enumerate(options["activity_instances"], 1):

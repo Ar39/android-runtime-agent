@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-15T12:09:04.453161+00:00",
+  "unit_framework": {
+    "passed": 10,
+    "failed": 0,
+    "skipped": 0
+  },
+  "focused_including_hermes_and_phase3d4": {
+    "passed": 93,
+    "failed": 0,
+    "skipped": 0
+  },
+  "full_regression": {
+    "command": ".venv/bin/pytest -q tests/unit tests/integration --tb=short",
+    "passed": 860,
+    "failed": 0,
+    "skipped": 0
+  },
+  "hermes_doctor": {
+    "exit_code": 1,
+    "android_runtime_available": true,
+    "note": "Existing API configuration and upstream npm audit warnings; no auto-fix applied"
+  },
+  "device_live": {
+    "device_live_completed": false,
+    "bridge_registration_status": "BLOCKED",
+    "evidence_status": "INSUFFICIENT_EVIDENCE",
+    "reason": "Real Task/Script timed out at the governed 5-second deadline; no completion evidence"
+  },
+  "security_outcome": "NOT_EVALUATED",
+  "vulnerability_verified": false
+}

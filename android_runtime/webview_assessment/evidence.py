@@ -375,6 +375,7 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
         "identity": identity, "instances": list(instances.values()), "debugging": debugging,
         "checks": checks, "chain_complete": all(checks.values()), "limitations": instance_errors,
         "evidence_refs": [item.evidence_ref for item in all_observations],
+        "installed_hooks": sorted(installed),
         "validated_at": datetime.now(timezone.utc),
         "files": {name: _file(path) for name, path in {
             "validation": validation_path, "task_result": task_path, "script_evidence": evidence_path,

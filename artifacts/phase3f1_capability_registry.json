@@ -1,0 +1,156 @@
+{
+  "schema_version": 1,
+  "capabilities": [
+    {
+      "capability_id": "WEBVIEW_BRIDGE_REGISTRATION_VALIDATION",
+      "supported_platform": "ANDROID",
+      "supported_android_versions": "1+",
+      "required_hooks": [
+        "WebView.addJavascriptInterface",
+        "WebView.removeJavascriptInterface"
+      ],
+      "required_observations": [
+        "javascript_interface_observation",
+        "navigation_context"
+      ],
+      "allowed_actions": [
+        "OBSERVE_REGISTRATION",
+        "OBSERVE_REMOVAL"
+      ],
+      "forbidden_actions": [
+        "JAVASCRIPT_EXECUTION",
+        "BRIDGE_METHOD_INVOCATION",
+        "ARBITRARY_JAVA_INVOCATION",
+        "ARBITRARY_FRIDA_SCRIPT",
+        "ARBITRARY_ADB_SHELL",
+        "FILE_OR_BUSINESS_DATA_MODIFICATION"
+      ],
+      "required_authorization": {
+        "operator_approval": true,
+        "one_time_token": true,
+        "max_ttl_seconds": 600,
+        "worker_reauthorization": true
+      },
+      "timeout_limit": 5.0,
+      "evidence_schema": "webview_validation_result.schema.json",
+      "verification_rules": [
+        "RAW_FRIDA_EVIDENCE_ONLY",
+        "EXACT_HOOK_METHOD",
+        "IDENTITY_AND_TARGET_BINDING",
+        "STRICT_MONOTONIC_ORDER",
+        "NO_FUTURE_ATTRIBUTION",
+        "UNIQUE_EVIDENCE_REFS"
+      ],
+      "executable_this_phase": true,
+      "unsupported_reason": null
+    },
+    {
+      "capability_id": "WEBVIEW_FILE_ACCESS_BOUNDARY_VALIDATION",
+      "supported_platform": "ANDROID",
+      "supported_android_versions": "1+",
+      "required_hooks": [],
+      "required_observations": [
+        "file_access_observation"
+      ],
+      "allowed_actions": [],
+      "forbidden_actions": [
+        "JAVASCRIPT_EXECUTION",
+        "BRIDGE_METHOD_INVOCATION",
+        "ARBITRARY_JAVA_INVOCATION",
+        "ARBITRARY_FRIDA_SCRIPT",
+        "ARBITRARY_ADB_SHELL",
+        "FILE_OR_BUSINESS_DATA_MODIFICATION"
+      ],
+      "required_authorization": {
+        "operator_approval": true,
+        "one_time_token": true,
+        "max_ttl_seconds": 600,
+        "worker_reauthorization": true
+      },
+      "timeout_limit": 5.0,
+      "evidence_schema": "webview_validation_result.schema.json",
+      "verification_rules": [
+        "RAW_FRIDA_EVIDENCE_ONLY",
+        "EXACT_HOOK_METHOD",
+        "IDENTITY_AND_TARGET_BINDING",
+        "STRICT_MONOTONIC_ORDER",
+        "NO_FUTURE_ATTRIBUTION",
+        "UNIQUE_EVIDENCE_REFS"
+      ],
+      "executable_this_phase": false,
+      "unsupported_reason": "Registered for planning only; no file access validation is implemented in Phase 3F-1"
+    },
+    {
+      "capability_id": "WEBVIEW_MIXED_CONTENT_VALIDATION",
+      "supported_platform": "ANDROID",
+      "supported_android_versions": "21+",
+      "required_hooks": [],
+      "required_observations": [
+        "mixed_content_observation"
+      ],
+      "allowed_actions": [],
+      "forbidden_actions": [
+        "JAVASCRIPT_EXECUTION",
+        "BRIDGE_METHOD_INVOCATION",
+        "ARBITRARY_JAVA_INVOCATION",
+        "ARBITRARY_FRIDA_SCRIPT",
+        "ARBITRARY_ADB_SHELL",
+        "FILE_OR_BUSINESS_DATA_MODIFICATION"
+      ],
+      "required_authorization": {
+        "operator_approval": true,
+        "one_time_token": true,
+        "max_ttl_seconds": 600,
+        "worker_reauthorization": true
+      },
+      "timeout_limit": 5.0,
+      "evidence_schema": "webview_validation_result.schema.json",
+      "verification_rules": [
+        "RAW_FRIDA_EVIDENCE_ONLY",
+        "EXACT_HOOK_METHOD",
+        "IDENTITY_AND_TARGET_BINDING",
+        "STRICT_MONOTONIC_ORDER",
+        "NO_FUTURE_ATTRIBUTION",
+        "UNIQUE_EVIDENCE_REFS"
+      ],
+      "executable_this_phase": false,
+      "unsupported_reason": "Registered for planning only; no mixed-content validation is implemented in Phase 3F-1"
+    },
+    {
+      "capability_id": "WEBVIEW_NAVIGATION_BOUNDARY_VALIDATION",
+      "supported_platform": "ANDROID",
+      "supported_android_versions": "1+",
+      "required_hooks": [],
+      "required_observations": [
+        "navigation_observation"
+      ],
+      "allowed_actions": [],
+      "forbidden_actions": [
+        "JAVASCRIPT_EXECUTION",
+        "BRIDGE_METHOD_INVOCATION",
+        "ARBITRARY_JAVA_INVOCATION",
+        "ARBITRARY_FRIDA_SCRIPT",
+        "ARBITRARY_ADB_SHELL",
+        "FILE_OR_BUSINESS_DATA_MODIFICATION"
+      ],
+      "required_authorization": {
+        "operator_approval": true,
+        "one_time_token": true,
+        "max_ttl_seconds": 600,
+        "worker_reauthorization": true
+      },
+      "timeout_limit": 5.0,
+      "evidence_schema": "webview_validation_result.schema.json",
+      "verification_rules": [
+        "RAW_FRIDA_EVIDENCE_ONLY",
+        "EXACT_HOOK_METHOD",
+        "IDENTITY_AND_TARGET_BINDING",
+        "STRICT_MONOTONIC_ORDER",
+        "NO_FUTURE_ATTRIBUTION",
+        "UNIQUE_EVIDENCE_REFS"
+      ],
+      "executable_this_phase": false,
+      "unsupported_reason": "Registered for planning only; no navigation validation is implemented in Phase 3F-1"
+    }
+  ]
+}

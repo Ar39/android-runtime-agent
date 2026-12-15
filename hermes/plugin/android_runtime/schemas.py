@@ -458,6 +458,28 @@ ANDROID_CANCEL_ACTIVE_VALIDATION = _schema(
     },
 )
 
+ANDROID_PREPARE_WEBVIEW_VALIDATION = {
+    **ANDROID_PREPARE_ACTIVE_VALIDATION, "name": "android_prepare_webview_validation",
+    "description": "Prepare the governed Bridge Registration Validation vertical slice using an existing InsecureShop Candidate and READY Plan. No script or JS input.",
+}
+ANDROID_AUTHORIZE_WEBVIEW_VALIDATION = {
+    **ANDROID_AUTHORIZE_ACTIVE_VALIDATION, "name": "android_authorize_webview_validation",
+    "description": "Forward the existing one-time Operator Token for WebView boundary validation; no self-approval.",
+}
+ANDROID_SUBMIT_WEBVIEW_VALIDATION = {
+    **ANDROID_SUBMIT_ACTIVE_VALIDATION, "name": "android_submit_webview_validation",
+    "description": "Submit a governed WebView boundary validation through the existing Active Validation Worker.",
+}
+ANDROID_GET_WEBVIEW_VALIDATION_STATUS = {
+    **ANDROID_GET_ACTIVE_VALIDATION_STATUS, "name": "android_get_webview_validation_status",
+    "description": "Read governed WebView validation Task and Evidence status without inferring vulnerability.",
+}
+ANDROID_CANCEL_WEBVIEW_VALIDATION = {
+    **ANDROID_CANCEL_ACTIVE_VALIDATION, "name": "android_cancel_webview_validation",
+    "description": "Cancel the existing governed WebView validation Runtime Task.",
+}
+
+
 TOOL_SCHEMAS = {
     schema["name"]: schema
     for schema in (
@@ -486,5 +508,10 @@ TOOL_SCHEMAS = {
         ANDROID_CANCEL_ACTIVE_VALIDATION,
         ANDROID_WEBVIEW_SECURITY_TEST,
         ANDROID_GET_WEBVIEW_TEST_REPORT,
+        ANDROID_PREPARE_WEBVIEW_VALIDATION,
+        ANDROID_AUTHORIZE_WEBVIEW_VALIDATION,
+        ANDROID_SUBMIT_WEBVIEW_VALIDATION,
+        ANDROID_GET_WEBVIEW_VALIDATION_STATUS,
+        ANDROID_CANCEL_WEBVIEW_VALIDATION,
     )
 }

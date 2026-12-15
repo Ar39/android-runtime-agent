@@ -30,3 +30,8 @@ provides_tools:
   - android_cancel_active_validation
   - android_webview_security_test
   - android_get_webview_test_report
+  - android_prepare_webview_validation
+  - android_authorize_webview_validation
+  - android_submit_webview_validation
+  - android_get_webview_validation_status
+  - android_cancel_webview_validation

@@ -1,0 +1,137 @@
+{
+  "$defs": {
+    "AuthorizationRequirement": {
+      "additionalProperties": false,
+      "properties": {
+        "max_ttl_seconds": {
+          "const": 600,
+          "default": 600,
+          "title": "Max Ttl Seconds",
+          "type": "integer"
+        },
+        "one_time_token": {
+          "const": true,
+          "default": true,
+          "title": "One Time Token",
+          "type": "boolean"
+        },
+        "operator_approval": {
+          "const": true,
+          "default": true,
+          "title": "Operator Approval",
+          "type": "boolean"
+        },
+        "worker_reauthorization": {
+          "const": true,
+          "default": true,
+          "title": "Worker Reauthorization",
+          "type": "boolean"
+        }
+      },
+      "title": "AuthorizationRequirement",
+      "type": "object"
+    }
+  },
+  "$id": "https://local.android-runtime/contracts/webview_validation_capability.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "allowed_actions": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Allowed Actions",
+      "type": "array"
+    },
+    "capability_id": {
+      "enum": [
+        "WEBVIEW_BRIDGE_REGISTRATION_VALIDATION",
+        "WEBVIEW_FILE_ACCESS_BOUNDARY_VALIDATION",
+        "WEBVIEW_MIXED_CONTENT_VALIDATION",
+        "WEBVIEW_NAVIGATION_BOUNDARY_VALIDATION"
+      ],
+      "title": "Capability Id",
+      "type": "string"
+    },
+    "evidence_schema": {
+      "title": "Evidence Schema",
+      "type": "string"
+    },
+    "executable_this_phase": {
+      "title": "Executable This Phase",
+      "type": "boolean"
+    },
+    "forbidden_actions": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Forbidden Actions",
+      "type": "array"
+    },
+    "required_authorization": {
+      "$ref": "#/$defs/AuthorizationRequirement"
+    },
+    "required_hooks": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Required Hooks",
+      "type": "array"
+    },
+    "required_observations": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Required Observations",
+      "type": "array"
+    },
+    "supported_android_versions": {
+      "title": "Supported Android Versions",
+      "type": "string"
+    },
+    "supported_platform": {
+      "const": "ANDROID",
+      "default": "ANDROID",
+      "title": "Supported Platform",
+      "type": "string"
+    },
+    "timeout_limit": {
+      "title": "Timeout Limit",
+      "type": "number"
+    },
+    "unsupported_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Unsupported Reason"
+    },
+    "verification_rules": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Verification Rules",
+      "type": "array"
+    }
+  },
+  "required": [
+    "capability_id",
+    "supported_android_versions",
+    "required_hooks",
+    "required_observations",
+    "allowed_actions",
+    "forbidden_actions",
+    "required_authorization",
+    "timeout_limit",
+    "evidence_schema",
+    "verification_rules",
+    "executable_this_phase"
+  ],
+  "title": "CapabilityDescriptor",
+  "type": "object"
+}

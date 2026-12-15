@@ -1,0 +1,176 @@
+{
+  "schema_version": "1.0",
+  "validation": {
+    "allowed_capabilities": [
+      "INTENT_DELIVERY_PROBE"
+    ],
+    "analysis_task_id": "TASK_a4151b4b12854af188c05e9d8865bcfe",
+    "authorization": {
+      "allowed_capabilities": [
+        "INTENT_DELIVERY_PROBE"
+      ],
+      "approval_context_hash": "bd1edea8adf354e5c6d257369fdbfe8ce6005420859870fa0764d3b74eacc68e",
+      "approval_provenance": "TRUSTED_OPERATOR_CONSOLE",
+      "approval_reference": "APR_54da70daaa054295a9c8f40e66a33852",
+      "approval_target_hash": "a36617e77aad7a0bdb7b8bb1994d88a47736fb286812cc6b5535668d197b76ac",
+      "authorization_id": "AUT_47c2bae202cd4ca6845f4369d19e3e94",
+      "candidate_id": "CAND_f8e6d38332b2ff8367f250fa",
+      "confirmation": "EXPLICIT_HUMAN_APPROVAL",
+      "created_at": "2026-12-15T12:04:10.362258Z",
+      "device_id": "9B071FFBA005TL",
+      "expires_at": "2026-12-15T12:12:33.053623Z",
+      "intent": {
+        "action": "com.insecureshop.action.WEBVIEW",
+        "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
+        "candidate_id": "CAND_f8e6d38332b2ff8367f250fa",
+        "categories": [
+          "android.intent.category.DEFAULT",
+          "android.intent.category.BROWSABLE"
+        ],
+        "component": "com.insecureshop.WebView2Activity",
+        "data_uri": null,
+        "device_id": "9B071FFBA005TL",
+        "dispatch_id": "DSP_626c217cee0b4f7d9c93ffaeb2f6449e",
+        "input_hash": "bd75daefe772d33cbaac284bb4eb9ae17fccd5cea2f28d36c3dae292204a5b85",
+        "intent_type": "EXPLICIT_ACTIVITY",
+        "mime_type": null,
+        "package_name": "com.insecureshop",
+        "plan_id": "IVP_ead3f5c69edf57e5eef1fa48",
+        "process_id": 32237,
+        "resolver_required": false,
+        "target_id": "8d735336325f1c29f1736eb3d7eaa02dd4749ef05a40639b6fd8c5d7f41b0b91"
+      },
+      "level": "ACTIVE_VALIDATION",
+      "process_identity": "pi.v1.8760daf26c4524b0f22c6377bb044093",
+      "session_id": "SES_a3e6e4406af24fb597fe4eb5af5e9f78",
+      "target_package": "com.insecureshop",
+      "target_process": "com.insecureshop",
+      "validation_id": "VAL_496958653338404b9775b719f66423d2",
+      "validation_plan_id": "IVP_ead3f5c69edf57e5eef1fa48"
+    },
+    "cancellation_requested": false,
+    "candidate_id": "CAND_f8e6d38332b2ff8367f250fa",
+    "created_at": "2026-12-15T12:02:32.129646Z",
+    "device_id": "9B071FFBA005TL",
+    "evidence_refs": [
+      "task://TASK_a4151b4b12854af188c05e9d8865bcfe/result",
+      "validation://VAL_496958653338404b9775b719f66423d2/plan",
+      "validation://VAL_496958653338404b9775b719f66423d2/script/31371b246f03010a351dee5a1a32aefbc132a9a32490c282bca56ebe2cad020f",
+      "validation://VAL_496958653338404b9775b719f66423d2/authorization/AUT_47c2bae202cd4ca6845f4369d19e3e94",
+      "task://TASK_2d9134f5b6186e3f0869d521701560a5/result",
+      "script://EXE_af1b23306e3d48019f4d08b1f4cb1ece/evidence",
+      "script://EXE_af1b23306e3d48019f4d08b1f4cb1ece/message/1",
+      "script://EXE_af1b23306e3d48019f4d08b1f4cb1ece/message/2",
+      "script://EXE_af1b23306e3d48019f4d08b1f4cb1ece/message/3"
+    ],
+    "execution_id": "EXE_af1b23306e3d48019f4d08b1f4cb1ece",
+    "execution_policy": {
+      "allowed_capabilities": [
+        "INTENT_DELIVERY_PROBE"
+      ],
+      "file_access": false,
+      "max_actions": 1,
+      "max_execution_time": 5.0,
+      "max_payload_size": 1024,
+      "max_retries": 0,
+      "max_script_size": 32768,
+      "network_access": false,
+      "process_access": true,
+      "requires_user_approval": true
+    },
+    "execution_timeout": 5.0,
+    "failure_reason": "Script exceeded its Task execution deadline; stop was requested",
+    "finished_at": "2026-12-15T12:04:17.584608Z",
+    "intent": {
+      "action": "com.insecureshop.action.WEBVIEW",
+      "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
+      "candidate_id": "CAND_f8e6d38332b2ff8367f250fa",
+      "categories": [
+        "android.intent.category.DEFAULT",
+        "android.intent.category.BROWSABLE"
+      ],
+      "component": "com.insecureshop.WebView2Activity",
+      "data_uri": null,
+      "device_id": "9B071FFBA005TL",
+      "dispatch_id": "DSP_626c217cee0b4f7d9c93ffaeb2f6449e",
+      "input_hash": "bd75daefe772d33cbaac284bb4eb9ae17fccd5cea2f28d36c3dae292204a5b85",
+      "intent_type": "EXPLICIT_ACTIVITY",
+      "mime_type": null,
+      "package_name": "com.insecureshop",
+      "plan_id": "IVP_ead3f5c69edf57e5eef1fa48",
+      "process_id": 32237,
+      "resolver_required": false,
+      "target_id": "8d735336325f1c29f1736eb3d7eaa02dd4749ef05a40639b6fd8c5d7f41b0b91"
+    },
+    "limitations": [
+      "Submission alone does not prove receipt or handling"
+    ],
+    "observation_refs": [
+      "script://EXE_af1b23306e3d48019f4d08b1f4cb1ece/message/1",
+      "script://EXE_af1b23306e3d48019f4d08b1f4cb1ece/message/2",
+      "script://EXE_af1b23306e3d48019f4d08b1f4cb1ece/message/3"
+    ],
+    "operation_may_still_be_running": false,
+    "requested_actions": [
+      {
+        "action": "INTENT_DELIVERY_PROBE",
+        "payload": {}
+      }
+    ],
+    "runtime_task_id": "TASK_2d9134f5b6186e3f0869d521701560a5",
+    "script_artifact": {
+      "artifact_id": "ASA_5764059a315d86032dc53bd0cf103d71",
+      "candidate_id": "CAND_f8e6d38332b2ff8367f250fa",
+      "capabilities": [
+        "INTENT_DELIVERY_PROBE"
+      ],
+      "execution_id": "EXE_af1b23306e3d48019f4d08b1f4cb1ece",
+      "expected_observations": [
+        "hooks_installed",
+        "resolver_result",
+        "intent_sent",
+        "activity_received",
+        "webview_invocation"
+      ],
+      "metadata": {
+        "active_dispatch": true,
+        "active_validation_id": "VAL_496958653338404b9775b719f66423d2",
+        "analysis_task_id": "TASK_a4151b4b12854af188c05e9d8865bcfe",
+        "candidate_id": "CAND_f8e6d38332b2ff8367f250fa",
+        "validation_plan_id": "IVP_ead3f5c69edf57e5eef1fa48"
+      },
+      "purpose": "One governed installed-app Intent delivery with Activity/WebView observation",
+      "registered_at": "2026-12-15T12:02:32.129488Z",
+      "script_hash": "31371b246f03010a351dee5a1a32aefbc132a9a32490c282bca56ebe2cad020f",
+      "script_id": "SCR_9086bd6ee09d519cc147ff627b25a605",
+      "session_id": "SES_a3e6e4406af24fb597fe4eb5af5e9f78",
+      "source": "'use strict';\nconst binding = {\"action\":\"com.insecureshop.action.WEBVIEW\",\"apk_sha256\":\"a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd\",\"candidate_id\":\"CAND_f8e6d38332b2ff8367f250fa\",\"categories\":[\"android.intent.category.DEFAULT\",\"android.intent.category.BROWSABLE\"],\"component\":\"com.insecureshop.WebView2Activity\",\"data_uri\":null,\"device_id\":\"9B071FFBA005TL\",\"dispatch_id\":\"DSP_626c217cee0b4f7d9c93ffaeb2f6449e\",\"input_hash\":\"bd75daefe772d33cbaac284bb4eb9ae17fccd5cea2f28d36c3dae292204a5b85\",\"intent_type\":\"EXPLICIT_ACTIVITY\",\"mime_type\":null,\"package_name\":\"com.insecureshop\",\"plan_id\":\"IVP_ead3f5c69edf57e5eef1fa48\",\"process_id\":32237,\"resolver_required\":false,\"session_id\":\"SES_a3e6e4406af24fb597fe4eb5af5e9f78\",\"target_id\":\"8d735336325f1c29f1736eb3d7eaa02dd4749ef05a40639b6fd8c5d7f41b0b91\",\"task_id\":\"TASK_2d9134f5b6186e3f0869d521701560a5\",\"validation_id\":\"VAL_496958653338404b9775b719f66423d2\"};\nJava.performNow(function () {\n  const app = Java.use('android.app.ActivityThread').currentApplication();\n  if (!app || String(app.getPackageName()) !== binding.package_name || Process.id !== binding.process_id) {\n    throw Error('Installed-app Target or process identity changed');\n  }\n  const Activity = Java.use('android.app.Activity');\n  const ContextWrapper = Java.use('android.content.ContextWrapper');\n  const Intent = Java.use('android.content.Intent');\n  const Uri = Java.use('android.net.Uri');\n  const System = Java.use('java.lang.System');\n  const SystemClock = Java.use('android.os.SystemClock');\n  const installed = [];\n  const unavailable = [];\n  const targetActivities = {};\n  const webViewOwners = {};\n  const postureCollected = {};\n  let debuggingCollected = false;\n  let dispatchMonotonicMs = null;\n  let sent = false;\n  let finished = false;\n\n  function monotonicNow() {\n    return Number(SystemClock.elapsedRealtime());\n  }\n  function identity(value) {\n    return String(System.identityHashCode(value));\n  }\n  function emit(type, extra) {\n    const value = extra || {};\n    value.type = type;\n    value.binding = binding;\n    send(value);\n  }\n  function intentMatches(value) {\n    if (value === null) return false;\n    return String(value.getAction()) === String(binding.action)\n      && String(value.getDataString()) === String(binding.data_uri);\n  }\n  function trackActivity(receiver, lifecycle) {\n    const component = String(receiver.getClass().getName());\n    if (component !== binding.component) return null;\n    const id = identity(receiver);\n    targetActivities[id] = {component:component, lifecycle:lifecycle};\n    return id;\n  }\n  function receive(receiver, value, hook, lifecycle) {\n    const component = String(receiver.getClass().getName());\n    const instance = trackActivity(receiver, lifecycle);\n    if (component !== binding.component || instance === null || !intentMatches(value)) return;\n    if (dispatchMonotonicMs === null) return;\n    emit('activity_received', {\n      dispatch_id: binding.dispatch_id,\n      component: component,\n      activity_instance_id: instance,\n      activity_lifecycle_state: lifecycle,\n      event_monotonic_ms: monotonicNow(),\n      action: value.getAction(),\n      data_uri: value.getDataString(),\n      hook: hook,\n      pid: Process.id\n    });\n  }\n  function lifecycleHook(name, state) {\n    Activity[name].overload().implementation = function () {\n      try { trackActivity(this, state); } catch (_) {}\n      return this[name]();\n    };\n    installed.push('Activity.' + name);\n  }\n  function installActivityHooks() {\n    Activity.onCreate.overload('android.os.Bundle').implementation = function (bundle) {\n      try { receive(this, this.getIntent(), 'Activity.onCreate', 'CREATED'); } catch (error) {\n        emit('observation_error', {hook:'Activity.onCreate', detail:String(error)});\n      }\n      return this.onCreate(bundle);\n    };\n    installed.push('Activity.onCreate');\n    Activity.onNewIntent.overload('android.content.Intent').implementation = function (value) {\n      try { receive(this, value, 'Activity.onNewIntent', 'NEW_INTENT'); } catch (error) {\n        emit('observation_error', {hook:'Activity.onNewIntent', detail:String(error)});\n      }\n      return this.onNewIntent(value);\n    };\n    installed.push('Activity.onNewIntent');\n    lifecycleHook('onStart', 'STARTED');\n    lifecycleHook('onResume', 'RESUMED');\n    lifecycleHook('onPause', 'PAUSED');\n    lifecycleHook('onStop', 'STOPPED');\n    lifecycleHook('onDestroy', 'DESTROYED');\n  }\n  function activityDetails(view) {\n    let context = null;\n    let originalClass = null;\n    try {\n      context = view.getContext();\n      originalClass = context === null ? null : String(context.getClass().getName());\n    } catch (_) {}\n    let activity = null;\n    for (let depth = 0; context !== null && depth < 8; depth += 1) {\n      try {\n        activity = Java.cast(context, Activity);\n        break;\n      } catch (_) {}\n      try {\n        const wrapper = Java.cast(context, ContextWrapper);\n        const base = wrapper.getBaseContext();\n        if (base === null || identity(base) === identity(context)) break;\n        context = base;\n      } catch (_) { break; }\n    }\n    if (activity === null) {\n      return {context_class:originalClass, activity_class:null, activity_instance_id:null,\n              activity_lifecycle_state:null};\n    }\n    const activityClass = String(activity.getClass().getName());\n    const activityId = identity(activity);\n    const tracked = targetActivities[activityId];\n    return {\n      context_class: originalClass,\n      activity_class: activityClass,\n      activity_instance_id: activityId,\n      activity_lifecycle_state: tracked ? tracked.lifecycle : 'UNKNOWN'\n    };\n  }\n  const settingSpecs = [\n    {name:'javaScriptEnabled', method:'getJavaScriptEnabled', type:'boolean', min:1},\n    {name:'allowFileAccess', method:'getAllowFileAccess', type:'boolean', min:1},\n    {name:'allowContentAccess', method:'getAllowContentAccess', type:'boolean', min:1},\n    {name:'allowFileAccessFromFileURLs', method:'getAllowFileAccessFromFileURLs', type:'boolean', min:16},\n    {name:'allowUniversalAccessFromFileURLs', method:'getAllowUniversalAccessFromFileURLs', type:'boolean', min:16},\n    {name:'mixedContentMode', method:'getMixedContentMode', type:'integer', min:21},\n    {name:'safeBrowsingEnabled', method:'getSafeBrowsingEnabled', type:'boolean', min:26},\n    {name:'domStorageEnabled', method:'getDomStorageEnabled', type:'boolean', min:1}\n  ];\n  function readSetting(settings, spec, sdk) {\n    if (sdk < spec.min) return {property:spec.name, observed_value:null, collection_status:'UNSUPPORTED',\n      source_method:spec.method, error:'API level ' + sdk + ' is below ' + spec.min};\n    try {\n      if (settings === null || settings[spec.method] === undefined) {\n        return {property:spec.name, observed_value:null, collection_status:'UNSUPPORTED', source_method:spec.method, error:null};\n      }\n      const value = settings[spec.method]();\n      if (spec.type === 'boolean' && typeof value !== 'boolean'\n          || spec.type === 'integer' && typeof value !== 'number') {\n        return {property:spec.name, observed_value:null, collection_status:'ERROR', source_method:spec.method,\n          error:'Unexpected Getter return type'};\n      }\n      return {property:spec.name, observed_value:value, collection_status:'OBSERVED', source_method:spec.method, error:null};\n    } catch (error) {\n      return {property:spec.name, observed_value:null, collection_status:'ERROR', source_method:spec.method, error:String(error)};\n    }\n  }\n  function collectPosture(view, details, webviewId, ownerConflict) {\n    if (postureCollected[webviewId]) return;\n    postureCollected[webviewId] = true;\n    let settings = null;\n    let settingsError = null;\n    try { settings = view.getSettings(); } catch (error) { settingsError = String(error); }\n    const sdk = Number(Java.use('android.os.Build$VERSION').SDK_INT.value);\n    const properties = settingSpecs.map(function (spec) {\n      if (settingsError !== null) return {property:spec.name, observed_value:null, collection_status:'UNAVAILABLE',\n        source_method:spec.method, error:settingsError};\n      return readSetting(settings, spec, sdk);\n    });\n    const dispatchId = dispatchMonotonicMs === null ? null : binding.dispatch_id;\n    emit('webview_settings_observation', {\n      dispatch_id:dispatchId, webview_instance_id:webviewId,\n      activity_class:details.activity_class, activity_instance_id:details.activity_instance_id,\n      activity_lifecycle_state:details.activity_lifecycle_state,\n      attribution_hint:ownerConflict ? 'AMBIGUOUS_ATTRIBUTION' : 'UNSPECIFIED',\n      event_monotonic_ms:monotonicNow(), properties:properties\n    });\n    if (!debuggingCollected) {\n      debuggingCollected = true;\n      let debugging = {property:'webContentsDebuggingEnabled', observed_value:null,\n        collection_status:'UNSUPPORTED', source_method:'WebView.isWebContentsDebuggingEnabled',\n        error:'Android exposes no public read-only Web contents debugging Getter'};\n      emit('webview_debugging_observation', {\n        dispatch_id:dispatchId, scope:'PROCESS_GLOBAL', webview_instance_id:null, activity_instance_id:null,\n        event_monotonic_ms:monotonicNow(), property:debugging\n      });\n    }\n  }\n  function interfaceEvent(view, eventName, interfaceClass, interfaceName, hook, method) {\n    const details = activityDetails(view);\n    emit('javascript_interface_observation', {\n      dispatch_id:dispatchMonotonicMs === null ? null : binding.dispatch_id,\n      webview_instance_id:identity(view), activity_class:details.activity_class,\n      activity_instance_id:details.activity_instance_id,\n      activity_lifecycle_state:details.activity_lifecycle_state,\n      event:eventName, interface_class:interfaceClass, interface_name:interfaceName,\n      hook:hook, method:method, event_monotonic_ms:monotonicNow()\n    });\n  }\n  function webviewEvent(view, hook, method, url) {\n    if (view === null) return;\n    const details = activityDetails(view);\n    const webviewId = identity(view);\n    const owner = details.activity_instance_id;\n    const previous = webViewOwners[webviewId];\n    let ownerConflict = false;\n    if (owner !== null) {\n      ownerConflict = previous !== undefined && previous !== owner;\n      if (previous === undefined) webViewOwners[webviewId] = owner;\n    }\n    emit('webview_invocation', {\n      dispatch_id: dispatchMonotonicMs === null ? null : binding.dispatch_id,\n      webview_instance: webviewId,\n      webview_instance_id: webviewId,\n      context_class: details.context_class,\n      activity_class: details.activity_class,\n      activity_instance_id: details.activity_instance_id,\n      activity_lifecycle_state: details.activity_lifecycle_state,\n      attribution_hint: ownerConflict ? 'AMBIGUOUS_ATTRIBUTION' : 'UNSPECIFIED',\n      event_monotonic_ms: monotonicNow(),\n      hook: hook,\n      method: method,\n      observed_url: url === undefined || url === null ? null : String(url)\n    });\n    try { collectPosture(view, details, webviewId, ownerConflict); } catch (error) {\n      emit('observation_error', {hook:'WebSettings.getters', detail:String(error)});\n    }\n  }\n  function optionalHook(name, install) {\n    try { install(); installed.push(name); }\n    catch (error) { unavailable.push({hook:name, detail:String(error)}); }\n  }\n  function installWebViewHooks() {\n    optionalHook('WebView.$init', function () {\n      const WebView = Java.use('android.webkit.WebView');\n      WebView.$init.overloads.forEach(function (overload) {\n        overload.implementation = function () {\n          const result = overload.apply(this, arguments);\n          try { webviewEvent(this, 'WebView.$init', '$init', null); } catch (_) {}\n          return result;\n        };\n      });\n    });\n    optionalHook('WebView.loadUrl', function () {\n      const WebView = Java.use('android.webkit.WebView');\n      WebView.loadUrl.overloads.forEach(function (overload) {\n        overload.implementation = function () {\n          const args = arguments;\n          const result = overload.apply(this, args);\n          try { webviewEvent(this, 'WebView.loadUrl', 'loadUrl', args.length ? args[0] : null); } catch (_) {}\n          return result;\n        };\n      });\n    });\n    ['loadData', 'loadDataWithBaseURL'].forEach(function (method) {\n      optionalHook('WebView.' + method, function () {\n        const WebView = Java.use('android.webkit.WebView');\n        WebView[method].overloads.forEach(function (overload) {\n          overload.implementation = function () {\n            const args = arguments;\n            const result = overload.apply(this, args);\n            try {\n              const url = method === 'loadDataWithBaseURL' && args.length ? args[0] : null;\n              webviewEvent(this, 'WebView.' + method, method, url);\n            } catch (_) {}\n            return result;\n          };\n        });\n      });\n    });\n    optionalHook('WebView.setWebViewClient', function () {\n      const WebView = Java.use('android.webkit.WebView');\n      WebView.setWebViewClient.overloads.forEach(function (overload) {\n        overload.implementation = function () {\n          const result = overload.apply(this, arguments);\n          try { webviewEvent(this, 'WebView.setWebViewClient', 'setWebViewClient', null); } catch (_) {}\n          return result;\n        };\n      });\n    });\n    optionalHook('WebView.addJavascriptInterface', function () {\n      const WebView = Java.use('android.webkit.WebView');\n      const overload = WebView.addJavascriptInterface.overload('java.lang.Object', 'java.lang.String');\n      overload.implementation = function (object, name) {\n        const result = overload.apply(this, arguments);\n        try { interfaceEvent(this, 'REGISTERED', String(object.getClass().getName()), String(name),\n          'WebView.addJavascriptInterface', 'addJavascriptInterface'); } catch (_) {}\n        return result;\n      };\n    });\n    optionalHook('WebView.removeJavascriptInterface', function () {\n      const WebView = Java.use('android.webkit.WebView');\n      const overload = WebView.removeJavascriptInterface.overload('java.lang.String');\n      overload.implementation = function (name) {\n        const result = overload.apply(this, arguments);\n        try { interfaceEvent(this, 'REMOVED', null, String(name),\n          'WebView.removeJavascriptInterface', 'removeJavascriptInterface'); } catch (_) {}\n        return result;\n      };\n    });\n    optionalHook('WebViewClient.shouldOverrideUrlLoading', function () {\n      const Client = Java.use('android.webkit.WebViewClient');\n      Client.shouldOverrideUrlLoading.overloads.forEach(function (overload) {\n        overload.implementation = function () {\n          const args = arguments;\n          const result = overload.apply(this, args);\n          try {\n            let url = null;\n            if (args.length > 1 && args[1] !== null) {\n              try { url = args[1].getUrl().toString(); } catch (_) { url = String(args[1]); }\n            }\n            webviewEvent(args.length ? args[0] : null,\n                         'WebViewClient.shouldOverrideUrlLoading', 'shouldOverrideUrlLoading', url);\n          } catch (_) {}\n          return result;\n        };\n      });\n    });\n  }\n\n  installActivityHooks();\n  installWebViewHooks();\n  emit('hooks_installed', {installed:installed, unavailable:unavailable});\n\n  const value = Intent.$new();\n  if (binding.action !== null) value.setAction(binding.action);\n  binding.categories.forEach(function (category) { value.addCategory(category); });\n  if (binding.data_uri !== null) value.setData(Uri.parse(binding.data_uri));\n  value.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK.value);\n\n  let resolverMatched = false;\n  if (binding.intent_type === 'DEEP_LINK') {\n    // No Component and no Package are set on this implicit Intent.\n    const manager = app.getPackageManager();\n    const matches = manager.queryIntentActivities(value, 0);\n    const ResolveInfo = Java.use('android.content.pm.ResolveInfo');\n    const ActivityInfo = Java.use('android.content.pm.ActivityInfo');\n    const candidates = [];\n    for (let index = 0; index < matches.size(); index += 1) {\n      const resolveInfo = Java.cast(matches.get(index), ResolveInfo);\n      const info = Java.cast(resolveInfo.activityInfo.value, ActivityInfo);\n      candidates.push(String(info.packageName.value) + '/' + String(info.name.value));\n    }\n    let status = 'NO_MATCH';\n    let selected = null;\n    if (candidates.length === 1) {\n      status = 'RESOLVER_MATCHED';\n      selected = candidates[0];\n      resolverMatched = selected === binding.package_name + '/' + binding.component;\n    } else if (candidates.length > 1) {\n      status = 'AMBIGUOUS';\n    }\n    emit('resolver_result', {status:status, candidates:candidates, selected_component:selected});\n  } else {\n    value.setClassName(binding.package_name, binding.component);\n  }\n\n  if (binding.intent_type === 'EXPLICIT_ACTIVITY' || resolverMatched) {\n    dispatchMonotonicMs = monotonicNow();\n    emit('dispatch_started', {dispatch_id:binding.dispatch_id,\n                              dispatch_monotonic_ms:dispatchMonotonicMs});\n    try {\n      app.startActivity(value);\n      sent = true;\n      emit('intent_sent', {dispatch_id:binding.dispatch_id});\n    } catch (error) {\n      emit('dispatch_failed', {dispatch_id:binding.dispatch_id, detail:String(error)});\n    }\n  }\n\n  let count = 0;\n  const timer = setInterval(function () {\n    count += 1;\n    if (count >= 20 && !finished) {\n      finished = true;\n      clearInterval(timer);\n      emit('runtime_task_complete', {sent:sent});\n    }\n  }, 50);\n});",
+      "status": "REGISTERED",
+      "target": {
+        "device_serial": "9B071FFBA005TL",
+        "package_name": "com.insecureshop",
+        "pid": 32237,
+        "process_identity": "pi.v1.8760daf26c4524b0f22c6377bb044093",
+        "process_name": "com.insecureshop"
+      },
+      "validation_id": "VAL_496958653338404b9775b719f66423d2",
+      "validation_plan_id": "IVP_ead3f5c69edf57e5eef1fa48"
+    },
+    "session_id": "SES_a3e6e4406af24fb597fe4eb5af5e9f78",
+    "started_at": "2026-12-15T12:04:12.516844Z",
+    "status": "FAILED",
+    "target": {
+      "device_serial": "9B071FFBA005TL",
+      "package_name": "com.insecureshop",
+      "pid": 32237,
+      "process_identity": "pi.v1.8760daf26c4524b0f22c6377bb044093",
+      "process_name": "com.insecureshop"
+    },
+    "target_package": "com.insecureshop",
+    "target_process": "com.insecureshop",
+    "updated_at": "2026-12-15T12:04:17.603632Z",
+    "validation_id": "VAL_496958653338404b9775b719f66423d2",
+    "validation_plan_id": "IVP_ead3f5c69edf57e5eef1fa48",
+    "validation_type": "INTENT_DELIVERY_PROBE"
+  }
+}

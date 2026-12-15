@@ -1,0 +1,122 @@
+{
+  "schema_version": 1,
+  "capability": "WEBVIEW_BRIDGE_REGISTRATION_VALIDATION",
+  "candidate": {
+    "candidate_id": "WVC_ae8ec4fb61ae59fa1cb7c5ca",
+    "assessment_id": "WPA_d7b8a95362821dbe28b0534b09025217",
+    "execution_id": "EXE_bd54316a6ea54f5a873ba9e179241b43",
+    "device_id": "9B071FFBA005TL",
+    "package_name": "com.insecureshop",
+    "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
+    "activity_instance_id": "8502",
+    "webview_instance_id": "90600643",
+    "navigation_context": [],
+    "validation_category": "WEBVIEW_BRIDGE_REGISTRATION_VALIDATION",
+    "observed_evidence_refs": [
+      "script://EXE_bd54316a6ea54f5a873ba9e179241b43/message/6"
+    ],
+    "risk_level": "INFO",
+    "confidence": "HIGH",
+    "limitations": [
+      "webContentsDebuggingEnabled: UNSUPPORTED \u2014 Android exposes no public read-only Web contents debugging Getter"
+    ],
+    "runtime_candidate_id": "CAND_f8e6d38332b2ff8367f250fa",
+    "runtime_plan_id": "IVP_ead3f5c69edf57e5eef1fa48"
+  },
+  "validation_plan": {
+    "plan_id": "WVP_d8aa2c931b1f313b8ed0f31e",
+    "candidate_id": "WVC_ae8ec4fb61ae59fa1cb7c5ca",
+    "validation_capability": "WEBVIEW_BRIDGE_REGISTRATION_VALIDATION",
+    "target_binding": {
+      "device_id": "9B071FFBA005TL",
+      "package_name": "com.insecureshop",
+      "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
+      "session_id": "SES_a3e6e4406af24fb597fe4eb5af5e9f78",
+      "process_identity": "pi.v1.8760daf26c4524b0f22c6377bb044093",
+      "dispatch_id": "DSP_626c217cee0b4f7d9c93ffaeb2f6449e"
+    },
+    "required_authorization": {
+      "operator_approval": true,
+      "one_time_token": true,
+      "max_ttl_seconds": 600,
+      "worker_reauthorization": true
+    },
+    "registered_script_artifact": {
+      "artifact_id": "ASA_5764059a315d86032dc53bd0cf103d71",
+      "script_hash": "31371b246f03010a351dee5a1a32aefbc132a9a32490c282bca56ebe2cad020f",
+      "execution_id": null
+    },
+    "expected_observations": [
+      "hooks_installed",
+      "javascript_interface_observation",
+      "navigation_context"
+    ],
+    "timeout": 5.0,
+    "evidence_requirements": [
+      "RAW_FRIDA_MESSAGES",
+      "EXACT_INTERFACE_HOOK_METHOD",
+      "VALID_ACTIVITY_RECEIPT",
+      "WEBVIEW_ANCHOR",
+      "STRICT_MONOTONIC_ORDER",
+      "UNIQUE_EVIDENCE_REFERENCES"
+    ],
+    "success_criteria": [
+      "Registration/removal lifecycle independently verified; no exploitability claim"
+    ],
+    "failure_criteria": [
+      "Missing identity",
+      "Invalid Hook",
+      "Cross-instance Evidence",
+      "Invalid temporal order"
+    ],
+    "stop_conditions": [
+      "Approval refusal/expiry",
+      "Target or Artifact change",
+      "Cancellation",
+      "Timeout"
+    ],
+    "runtime_validation_id": "VAL_496958653338404b9775b719f66423d2",
+    "runtime_candidate_id": "CAND_f8e6d38332b2ff8367f250fa",
+    "runtime_plan_id": "IVP_ead3f5c69edf57e5eef1fa48",
+    "created_at": "2026-12-15T12:02:33.053475Z"
+  },
+  "result": {
+    "assessment_id": "WPA_d7b8a95362821dbe28b0534b09025217",
+    "candidate_id": "WVC_ae8ec4fb61ae59fa1cb7c5ca",
+    "plan_id": "WVP_d8aa2c931b1f313b8ed0f31e",
+    "validation_capability": "WEBVIEW_BRIDGE_REGISTRATION_VALIDATION",
+    "status": "BLOCKED",
+    "target": {
+      "device_id": "9B071FFBA005TL",
+      "package_name": "com.insecureshop",
+      "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
+      "session_id": "SES_a3e6e4406af24fb597fe4eb5af5e9f78",
+      "process_identity": "pi.v1.8760daf26c4524b0f22c6377bb044093",
+      "dispatch_id": "DSP_626c217cee0b4f7d9c93ffaeb2f6449e"
+    },
+    "script_artifact": {
+      "artifact_id": "ASA_5764059a315d86032dc53bd0cf103d71",
+      "script_hash": "31371b246f03010a351dee5a1a32aefbc132a9a32490c282bca56ebe2cad020f",
+      "execution_id": "EXE_af1b23306e3d48019f4d08b1f4cb1ece"
+    },
+    "observations": [],
+    "evidence_refs": [],
+    "verification_checks": {
+      "independent_identity_valid": true,
+      "raw_evidence_chain_complete": false,
+      "evidence_refs_unique": true,
+      "interface_hooks_installed": true,
+      "registration_removal_binding_valid": true,
+      "registration_removal_temporal_valid": true,
+      "no_cross_webview_activity_or_dispatch": true
+    },
+    "limitations": [
+      "Only Bridge registration boundary is assessed; no Bridge invocation, JavaScript execution or exploitability was tested"
+    ],
+    "source": "DEVICE_PREFLIGHT",
+    "security_outcome": "NOT_EVALUATED",
+    "vulnerability_verified": false,
+    "business_outcome_verified": false,
+    "created_at": "2026-12-15T12:04:17.610352Z"
+  }
+}

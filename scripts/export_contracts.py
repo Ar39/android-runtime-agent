@@ -40,6 +40,9 @@ from android_runtime.tasks.models import RuntimeTask
 from android_runtime.tasks.registry import get_task_registry
 from android_runtime.webview.models import WebViewFinding, WebViewTestInput, WebViewTestReport
 from android_runtime.webview_assessment.models import WebViewPostureAssessment
+from android_runtime.webview_validation.models import (
+    CapabilityDescriptor, WebViewValidationCandidate, WebViewValidationPlan, WebViewValidationResult,
+)
 
 
 def _runtime_task_schema() -> dict:
@@ -131,6 +134,10 @@ def main() -> None:
         "webview_finding.schema.json": WebViewFinding.model_json_schema(),
         "webview_test_report.schema.json": WebViewTestReport.model_json_schema(),
         "webview_security_posture_assessment.schema.json": WebViewPostureAssessment.model_json_schema(),
+        "webview_validation_candidate.schema.json": WebViewValidationCandidate.model_json_schema(),
+        "webview_validation_plan.schema.json": WebViewValidationPlan.model_json_schema(),
+        "webview_validation_result.schema.json": WebViewValidationResult.model_json_schema(),
+        "webview_validation_capability.schema.json": CapabilityDescriptor.model_json_schema(),
         "active_validation.schema.json": ActiveValidation.model_json_schema(),
         "active_validation_prepare.schema.json": ActiveValidationPrepareRequest.model_json_schema(),
         "active_validation_approval_request.schema.json": ActiveApprovalRequest.model_json_schema(),
