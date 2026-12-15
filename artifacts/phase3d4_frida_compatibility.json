@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "source": "DEVICE_PREFLIGHT",
+  "status": "COMPATIBLE",
+  "verification_timestamp": "2026-12-15T03:07:54.397878+00:00",
+  "device_identity": {
+    "serial": "9B071FFBA005TL",
+    "model": "Pixel 4 XL",
+    "android_version": "13",
+    "api_level": 33,
+    "abi": "arm64-v8a",
+    "architecture": "arm64-v8a",
+    "connection_state": "device",
+    "transport_mode": "USB",
+    "transport_evidence": "9B071FFBA005TL         device usb:20-2 product:coral model:Pixel_4_XL device:coral transport_id:2"
+  },
+  "client": {
+    "python_frida_package": "17.31.0",
+    "project_cli": "17.31.0",
+    "system_cli": "17.15.1",
+    "runtime_api_client_version": "17.31.0"
+  },
+  "server": {
+    "version": "17.15.1",
+    "api_reported_version": null,
+    "path": "/data/local/tmp/frida-server-17.15.1-android-arm64",
+    "sha256": "521c1c5cab31648856029e912f4a8464a07de2ab71185d33ced42d2daf080c9a",
+    "process_running": true,
+    "process": {
+      "pid": 16588,
+      "name": "frida-server-17.15.1-android-arm64",
+      "state": "S+",
+      "uid": 0
+    }
+  },
+  "abi_match": true,
+  "version_mismatch": true,
+  "diagnostic_findings": [
+    {
+      "code": "CLIENT_SERVER_VERSION_MISMATCH",
+      "detail": "Project Client 17.31.0; Server 17.15.1"
+    },
+    {
+      "code": "SERVER_VERSION_API_UNKNOWN",
+      "detail": "Frida API returned null; binary --version supplied the actual Server version"
+    },
+    {
+      "code": "REAL_ATTACH_VERIFIED",
+      "detail": "Both governed Runtime Sessions attached successfully",
+      "verified": true
+    },
+    {
+      "code": "REQUIRED_HOOKS_VERIFIED",
+      "detail": "Activity and WebView Hooks installed in registered Artifacts",
+      "verified": true
+    },
+    {
+      "code": "RESOLVER_FIELD_ACCESS_FIXED",
+      "detail": "ResolveInfo/ActivityInfo require explicit Java.cast and .value field access",
+      "failed_attempts": [
+        {
+          "validation_id": "VAL_9a43874898544c5f9b4bc0ed66a158b8",
+          "execution_id": "EXE_e6c7346cedb94c998b3f2b355ff73a9a",
+          "dispatch_status": "FAILED",
+          "failure_reason": "{'type': 'error', 'description': \"TypeError: cannot read property 'packageName' of undefined\", 'stack': \"TypeError: cannot read property 'packageName' of undefined\\n    at <anonymous> (/script1.js:255)\\n    at <anonymous> (/script1.js:9)\\n    at <anonymous> (/script1.js:2)\\n    at performNow (/script1.js:9)\\n    at <eval> (/script1.js:293)\", 'fileName': '/script1.js', 'lineNumber': 255, 'columnNumber': 1}",
+          "activity_received": false,
+          "diagnostic": "Resolver Java field access failed before Intent Dispatch"
+        },
+        {
+          "validation_id": "VAL_47c14813294a4b0093c183d68ecb1495",
+          "execution_id": "EXE_ed1327092dfa4fffbd42c4824071e6ec",
+          "dispatch_status": "FAILED",
+          "failure_reason": "{'type': 'error', 'description': \"TypeError: cannot read property 'value' of undefined\", 'stack': \"TypeError: cannot read property 'value' of undefined\\n    at <anonymous> (/script1.js:255)\\n    at <anonymous> (/script1.js:9)\\n    at <anonymous> (/script1.js:2)\\n    at performNow (/script1.js:9)\\n    at <eval> (/script1.js:294)\", 'fileName': '/script1.js', 'lineNumber': 255, 'columnNumber': 1}",
+          "activity_received": false,
+          "diagnostic": "Resolver Java field access failed before Intent Dispatch"
+        }
+      ]
+    }
+  ],
+  "remediation": {
+    "server_replacement_required": false,
+    "dependency_change_required": false,
+    "applied": "Retained Server and dependencies; fixed registered Resolver Java field access and used real attach/Hook verification",
+    "recovery": {
+      "retained_server_path": "/data/local/tmp/frida-server-17.15.1-android-arm64",
+      "retained_server_sha256": "521c1c5cab31648856029e912f4a8464a07de2ab71185d33ced42d2daf080c9a",
+      "matching_system_cli": "17.15.1"
+    }
+  },
+  "validation_ids": [
+    "VAL_5044654655f24384acb11bf1fda2e881",
+    "VAL_318bc4af9b184ff094696ce4527cf21f"
+  ]
+}

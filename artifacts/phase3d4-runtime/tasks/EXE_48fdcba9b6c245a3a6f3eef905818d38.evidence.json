@@ -1,0 +1,450 @@
+{
+  "script_id": "SCR_d9f3a0a99d835ea09fa90b45e9d9c895",
+  "script_version": 1,
+  "execution_id": "EXE_48fdcba9b6c245a3a6f3eef905818d38",
+  "task_id": "TASK_743c30f10219cda6259993fad6dfde86",
+  "session_id": "SES_40cd7351ec15464abccc071b56fea756",
+  "device_serial": "9B071FFBA005TL",
+  "package_name": "com.insecureshop",
+  "process_name": "com.insecureshop",
+  "pid": 32237,
+  "process_identity": "pi.v1.8760daf26c4524b0f22c6377bb044093",
+  "script_hash": "f6cbfc601967f3d7caccc5565c2289179f919f6304303d793e8bb9d37d4881f8",
+  "script_source_ref": "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/source",
+  "execution_source_hash": "e8189be2ae0ed572ea464a807bc10b23a296df58c7b9a5729c0b7ed370246906",
+  "execution_source_ref": "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/execution-source",
+  "runtime_bridge": {
+    "name": "frida-java-bridge",
+    "provider": "frida-tools",
+    "version": "14.13.2",
+    "sha256": "b3e38898cfb44f0ceab6d6b6e03ac94620bcff3c7dfef73b0953bbc95ac0e4ee"
+  },
+  "capabilities": [
+    "JAVA_HOOK"
+  ],
+  "validation_result": {
+    "accepted": true,
+    "syntax_method": "NODE_AND_FRIDA_COMPILE",
+    "checks": [
+      {
+        "name": "JAVASCRIPT_SYNTAX",
+        "status": "PASS",
+        "message": "Node.js syntax check passed; Frida compile is still required"
+      },
+      {
+        "name": "EXPLICIT_POLICY",
+        "status": "PASS",
+        "message": "No prohibited device/file/network/process-control pattern was detected; this is not a sandbox guarantee"
+      },
+      {
+        "name": "CAPABILITY_LABELS",
+        "status": "WARN",
+        "message": "Declared capabilities support authorization and audit only; they do not constrain actual Frida JavaScript privileges"
+      },
+      {
+        "name": "RESOURCE_ISOLATION",
+        "status": "WARN",
+        "message": "CPU and memory isolation cannot be guaranteed; timeout/output limits do not prove resource containment"
+      }
+    ],
+    "sandbox_guarantee": "NOT_GUARANTEED",
+    "resource_isolation": "NOT_GUARANTEED"
+  },
+  "execution_started_at": "2026-12-15T02:54:17.890638Z",
+  "execution_completed_at": "2026-12-15T02:54:18.941612Z",
+  "execution_status": "SCRIPT_COMPLETED",
+  "message_count": 9,
+  "dropped_message_count": 0,
+  "output_bytes": 10842,
+  "stop_requested_at": "2026-12-15T02:54:18.899411Z",
+  "frida_messages": [
+    {
+      "sequence": 1,
+      "timestamp": "2026-12-15T02:54:17.873358Z",
+      "message_type": "send",
+      "payload": {
+        "installed": [
+          "Activity.onCreate",
+          "Activity.onNewIntent",
+          "Activity.onStart",
+          "Activity.onResume",
+          "Activity.onPause",
+          "Activity.onStop",
+          "Activity.onDestroy",
+          "WebView.$init",
+          "WebView.loadUrl",
+          "WebView.loadData",
+          "WebView.loadDataWithBaseURL",
+          "WebView.setWebViewClient",
+          "WebView.addJavascriptInterface",
+          "WebViewClient.shouldOverrideUrlLoading"
+        ],
+        "unavailable": [],
+        "type": "hooks_installed",
+        "binding": {
+          "action": "com.insecureshop.action.WEBVIEW",
+          "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
+          "candidate_id": "CAND_bc65ca02caf4666ca1800cfa",
+          "categories": [
+            "android.intent.category.DEFAULT",
+            "android.intent.category.BROWSABLE"
+          ],
+          "component": "com.insecureshop.WebView2Activity",
+          "data_uri": null,
+          "device_id": "9B071FFBA005TL",
+          "dispatch_id": "DSP_e2f862d0ce5e45328353cb1495121dc1",
+          "input_hash": "39e44f968fc50471c87f368698a33375dda5dd9e60364973dd8aeedb9bedd378",
+          "intent_type": "EXPLICIT_ACTIVITY",
+          "mime_type": null,
+          "package_name": "com.insecureshop",
+          "plan_id": "IVP_9c42cc52d3da5a3611fad2ff",
+          "process_id": 32237,
+          "resolver_required": false,
+          "session_id": "SES_40cd7351ec15464abccc071b56fea756",
+          "target_id": "8d735336325f1c29f1736eb3d7eaa02dd4749ef05a40639b6fd8c5d7f41b0b91",
+          "task_id": "TASK_743c30f10219cda6259993fad6dfde86",
+          "validation_id": "VAL_5044654655f24384acb11bf1fda2e881"
+        }
+      },
+      "evidence_ref": "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/1"
+    },
+    {
+      "sequence": 2,
+      "timestamp": "2026-12-15T02:54:17.879389Z",
+      "message_type": "send",
+      "payload": {
+        "dispatch_id": "DSP_e2f862d0ce5e45328353cb1495121dc1",
+        "dispatch_monotonic_ms": 1189713105,
+        "type": "dispatch_started",
+        "binding": {
+          "action": "com.insecureshop.action.WEBVIEW",
+          "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
+          "candidate_id": "CAND_bc65ca02caf4666ca1800cfa",
+          "categories": [
+            "android.intent.category.DEFAULT",
+            "android.intent.category.BROWSABLE"
+          ],
+          "component": "com.insecureshop.WebView2Activity",
+          "data_uri": null,
+          "device_id": "9B071FFBA005TL",
+          "dispatch_id": "DSP_e2f862d0ce5e45328353cb1495121dc1",
+          "input_hash": "39e44f968fc50471c87f368698a33375dda5dd9e60364973dd8aeedb9bedd378",
+          "intent_type": "EXPLICIT_ACTIVITY",
+          "mime_type": null,
+          "package_name": "com.insecureshop",
+          "plan_id": "IVP_9c42cc52d3da5a3611fad2ff",
+          "process_id": 32237,
+          "resolver_required": false,
+          "session_id": "SES_40cd7351ec15464abccc071b56fea756",
+          "target_id": "8d735336325f1c29f1736eb3d7eaa02dd4749ef05a40639b6fd8c5d7f41b0b91",
+          "task_id": "TASK_743c30f10219cda6259993fad6dfde86",
+          "validation_id": "VAL_5044654655f24384acb11bf1fda2e881"
+        }
+      },
+      "evidence_ref": "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/2"
+    },
+    {
+      "sequence": 3,
+      "timestamp": "2026-12-15T02:54:17.886284Z",
+      "message_type": "send",
+      "payload": {
+        "dispatch_id": "DSP_e2f862d0ce5e45328353cb1495121dc1",
+        "type": "intent_sent",
+        "binding": {
+          "action": "com.insecureshop.action.WEBVIEW",
+          "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
+          "candidate_id": "CAND_bc65ca02caf4666ca1800cfa",
+          "categories": [
+            "android.intent.category.DEFAULT",
+            "android.intent.category.BROWSABLE"
+          ],
+          "component": "com.insecureshop.WebView2Activity",
+          "data_uri": null,
+          "device_id": "9B071FFBA005TL",
+          "dispatch_id": "DSP_e2f862d0ce5e45328353cb1495121dc1",
+          "input_hash": "39e44f968fc50471c87f368698a33375dda5dd9e60364973dd8aeedb9bedd378",
+          "intent_type": "EXPLICIT_ACTIVITY",
+          "mime_type": null,
+          "package_name": "com.insecureshop",
+          "plan_id": "IVP_9c42cc52d3da5a3611fad2ff",
+          "process_id": 32237,
+          "resolver_required": false,
+          "session_id": "SES_40cd7351ec15464abccc071b56fea756",
+          "target_id": "8d735336325f1c29f1736eb3d7eaa02dd4749ef05a40639b6fd8c5d7f41b0b91",
+          "task_id": "TASK_743c30f10219cda6259993fad6dfde86",
+          "validation_id": "VAL_5044654655f24384acb11bf1fda2e881"
+        }
+      },
+      "evidence_ref": "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/3"
+    },
+    {
+      "sequence": 4,
+      "timestamp": "2026-12-15T02:54:17.922489Z",
+      "message_type": "send",
+      "payload": {
+        "dispatch_id": "DSP_e2f862d0ce5e45328353cb1495121dc1",
+        "component": "com.insecureshop.WebView2Activity",
+        "activity_instance_id": "233084433",
+        "activity_lifecycle_state": "CREATED",
+        "event_monotonic_ms": 1189713150,
+        "action": "com.insecureshop.action.WEBVIEW",
+        "data_uri": null,
+        "hook": "Activity.onCreate",
+        "pid": 32237,
+        "type": "activity_received",
+        "binding": {
+          "action": "com.insecureshop.action.WEBVIEW",
+          "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
+          "candidate_id": "CAND_bc65ca02caf4666ca1800cfa",
+          "categories": [
+            "android.intent.category.DEFAULT",
+            "android.intent.category.BROWSABLE"
+          ],
+          "component": "com.insecureshop.WebView2Activity",
+          "data_uri": null,
+          "device_id": "9B071FFBA005TL",
+          "dispatch_id": "DSP_e2f862d0ce5e45328353cb1495121dc1",
+          "input_hash": "39e44f968fc50471c87f368698a33375dda5dd9e60364973dd8aeedb9bedd378",
+          "intent_type": "EXPLICIT_ACTIVITY",
+          "mime_type": null,
+          "package_name": "com.insecureshop",
+          "plan_id": "IVP_9c42cc52d3da5a3611fad2ff",
+          "process_id": 32237,
+          "resolver_required": false,
+          "session_id": "SES_40cd7351ec15464abccc071b56fea756",
+          "target_id": "8d735336325f1c29f1736eb3d7eaa02dd4749ef05a40639b6fd8c5d7f41b0b91",
+          "task_id": "TASK_743c30f10219cda6259993fad6dfde86",
+          "validation_id": "VAL_5044654655f24384acb11bf1fda2e881"
+        }
+      },
+      "evidence_ref": "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/4"
+    },
+    {
+      "sequence": 5,
+      "timestamp": "2026-12-15T02:54:18.208716Z",
+      "message_type": "send",
+      "payload": {
+        "dispatch_id": "DSP_e2f862d0ce5e45328353cb1495121dc1",
+        "webview_instance": "116951317",
+        "webview_instance_id": "116951317",
+        "context_class": "com.insecureshop.WebView2Activity",
+        "activity_class": "com.insecureshop.WebView2Activity",
+        "activity_instance_id": "233084433",
+        "activity_lifecycle_state": "CREATED",
+        "attribution_hint": "UNSPECIFIED",
+        "event_monotonic_ms": 1189713437,
+        "hook": "WebView.$init",
+        "method": "$init",
+        "observed_url": null,
+        "type": "webview_invocation",
+        "binding": {
+          "action": "com.insecureshop.action.WEBVIEW",
+          "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
+          "candidate_id": "CAND_bc65ca02caf4666ca1800cfa",
+          "categories": [
+            "android.intent.category.DEFAULT",
+            "android.intent.category.BROWSABLE"
+          ],
+          "component": "com.insecureshop.WebView2Activity",
+          "data_uri": null,
+          "device_id": "9B071FFBA005TL",
+          "dispatch_id": "DSP_e2f862d0ce5e45328353cb1495121dc1",
+          "input_hash": "39e44f968fc50471c87f368698a33375dda5dd9e60364973dd8aeedb9bedd378",
+          "intent_type": "EXPLICIT_ACTIVITY",
+          "mime_type": null,
+          "package_name": "com.insecureshop",
+          "plan_id": "IVP_9c42cc52d3da5a3611fad2ff",
+          "process_id": 32237,
+          "resolver_required": false,
+          "session_id": "SES_40cd7351ec15464abccc071b56fea756",
+          "target_id": "8d735336325f1c29f1736eb3d7eaa02dd4749ef05a40639b6fd8c5d7f41b0b91",
+          "task_id": "TASK_743c30f10219cda6259993fad6dfde86",
+          "validation_id": "VAL_5044654655f24384acb11bf1fda2e881"
+        }
+      },
+      "evidence_ref": "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/5"
+    },
+    {
+      "sequence": 6,
+      "timestamp": "2026-12-15T02:54:18.211033Z",
+      "message_type": "send",
+      "payload": {
+        "dispatch_id": "DSP_e2f862d0ce5e45328353cb1495121dc1",
+        "webview_instance": "116951317",
+        "webview_instance_id": "116951317",
+        "context_class": "com.insecureshop.WebView2Activity",
+        "activity_class": "com.insecureshop.WebView2Activity",
+        "activity_instance_id": "233084433",
+        "activity_lifecycle_state": "CREATED",
+        "attribution_hint": "UNSPECIFIED",
+        "event_monotonic_ms": 1189713438,
+        "hook": "WebView.$init",
+        "method": "$init",
+        "observed_url": null,
+        "type": "webview_invocation",
+        "binding": {
+          "action": "com.insecureshop.action.WEBVIEW",
+          "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
+          "candidate_id": "CAND_bc65ca02caf4666ca1800cfa",
+          "categories": [
+            "android.intent.category.DEFAULT",
+            "android.intent.category.BROWSABLE"
+          ],
+          "component": "com.insecureshop.WebView2Activity",
+          "data_uri": null,
+          "device_id": "9B071FFBA005TL",
+          "dispatch_id": "DSP_e2f862d0ce5e45328353cb1495121dc1",
+          "input_hash": "39e44f968fc50471c87f368698a33375dda5dd9e60364973dd8aeedb9bedd378",
+          "intent_type": "EXPLICIT_ACTIVITY",
+          "mime_type": null,
+          "package_name": "com.insecureshop",
+          "plan_id": "IVP_9c42cc52d3da5a3611fad2ff",
+          "process_id": 32237,
+          "resolver_required": false,
+          "session_id": "SES_40cd7351ec15464abccc071b56fea756",
+          "target_id": "8d735336325f1c29f1736eb3d7eaa02dd4749ef05a40639b6fd8c5d7f41b0b91",
+          "task_id": "TASK_743c30f10219cda6259993fad6dfde86",
+          "validation_id": "VAL_5044654655f24384acb11bf1fda2e881"
+        }
+      },
+      "evidence_ref": "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/6"
+    },
+    {
+      "sequence": 7,
+      "timestamp": "2026-12-15T02:54:18.211450Z",
+      "message_type": "send",
+      "payload": {
+        "dispatch_id": "DSP_e2f862d0ce5e45328353cb1495121dc1",
+        "webview_instance": "116951317",
+        "webview_instance_id": "116951317",
+        "context_class": "com.insecureshop.WebView2Activity",
+        "activity_class": "com.insecureshop.WebView2Activity",
+        "activity_instance_id": "233084433",
+        "activity_lifecycle_state": "CREATED",
+        "attribution_hint": "UNSPECIFIED",
+        "event_monotonic_ms": 1189713439,
+        "hook": "WebView.$init",
+        "method": "$init",
+        "observed_url": null,
+        "type": "webview_invocation",
+        "binding": {
+          "action": "com.insecureshop.action.WEBVIEW",
+          "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
+          "candidate_id": "CAND_bc65ca02caf4666ca1800cfa",
+          "categories": [
+            "android.intent.category.DEFAULT",
+            "android.intent.category.BROWSABLE"
+          ],
+          "component": "com.insecureshop.WebView2Activity",
+          "data_uri": null,
+          "device_id": "9B071FFBA005TL",
+          "dispatch_id": "DSP_e2f862d0ce5e45328353cb1495121dc1",
+          "input_hash": "39e44f968fc50471c87f368698a33375dda5dd9e60364973dd8aeedb9bedd378",
+          "intent_type": "EXPLICIT_ACTIVITY",
+          "mime_type": null,
+          "package_name": "com.insecureshop",
+          "plan_id": "IVP_9c42cc52d3da5a3611fad2ff",
+          "process_id": 32237,
+          "resolver_required": false,
+          "session_id": "SES_40cd7351ec15464abccc071b56fea756",
+          "target_id": "8d735336325f1c29f1736eb3d7eaa02dd4749ef05a40639b6fd8c5d7f41b0b91",
+          "task_id": "TASK_743c30f10219cda6259993fad6dfde86",
+          "validation_id": "VAL_5044654655f24384acb11bf1fda2e881"
+        }
+      },
+      "evidence_ref": "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/7"
+    },
+    {
+      "sequence": 8,
+      "timestamp": "2026-12-15T02:54:18.211816Z",
+      "message_type": "send",
+      "payload": {
+        "dispatch_id": "DSP_e2f862d0ce5e45328353cb1495121dc1",
+        "webview_instance": "116951317",
+        "webview_instance_id": "116951317",
+        "context_class": "com.insecureshop.WebView2Activity",
+        "activity_class": "com.insecureshop.WebView2Activity",
+        "activity_instance_id": "233084433",
+        "activity_lifecycle_state": "CREATED",
+        "attribution_hint": "UNSPECIFIED",
+        "event_monotonic_ms": 1189713440,
+        "hook": "WebView.$init",
+        "method": "$init",
+        "observed_url": null,
+        "type": "webview_invocation",
+        "binding": {
+          "action": "com.insecureshop.action.WEBVIEW",
+          "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
+          "candidate_id": "CAND_bc65ca02caf4666ca1800cfa",
+          "categories": [
+            "android.intent.category.DEFAULT",
+            "android.intent.category.BROWSABLE"
+          ],
+          "component": "com.insecureshop.WebView2Activity",
+          "data_uri": null,
+          "device_id": "9B071FFBA005TL",
+          "dispatch_id": "DSP_e2f862d0ce5e45328353cb1495121dc1",
+          "input_hash": "39e44f968fc50471c87f368698a33375dda5dd9e60364973dd8aeedb9bedd378",
+          "intent_type": "EXPLICIT_ACTIVITY",
+          "mime_type": null,
+          "package_name": "com.insecureshop",
+          "plan_id": "IVP_9c42cc52d3da5a3611fad2ff",
+          "process_id": 32237,
+          "resolver_required": false,
+          "session_id": "SES_40cd7351ec15464abccc071b56fea756",
+          "target_id": "8d735336325f1c29f1736eb3d7eaa02dd4749ef05a40639b6fd8c5d7f41b0b91",
+          "task_id": "TASK_743c30f10219cda6259993fad6dfde86",
+          "validation_id": "VAL_5044654655f24384acb11bf1fda2e881"
+        }
+      },
+      "evidence_ref": "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/8"
+    },
+    {
+      "sequence": 9,
+      "timestamp": "2026-12-15T02:54:18.898258Z",
+      "message_type": "send",
+      "payload": {
+        "sent": true,
+        "type": "runtime_task_complete",
+        "binding": {
+          "action": "com.insecureshop.action.WEBVIEW",
+          "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
+          "candidate_id": "CAND_bc65ca02caf4666ca1800cfa",
+          "categories": [
+            "android.intent.category.DEFAULT",
+            "android.intent.category.BROWSABLE"
+          ],
+          "component": "com.insecureshop.WebView2Activity",
+          "data_uri": null,
+          "device_id": "9B071FFBA005TL",
+          "dispatch_id": "DSP_e2f862d0ce5e45328353cb1495121dc1",
+          "input_hash": "39e44f968fc50471c87f368698a33375dda5dd9e60364973dd8aeedb9bedd378",
+          "intent_type": "EXPLICIT_ACTIVITY",
+          "mime_type": null,
+          "package_name": "com.insecureshop",
+          "plan_id": "IVP_9c42cc52d3da5a3611fad2ff",
+          "process_id": 32237,
+          "resolver_required": false,
+          "session_id": "SES_40cd7351ec15464abccc071b56fea756",
+          "target_id": "8d735336325f1c29f1736eb3d7eaa02dd4749ef05a40639b6fd8c5d7f41b0b91",
+          "task_id": "TASK_743c30f10219cda6259993fad6dfde86",
+          "validation_id": "VAL_5044654655f24384acb11bf1fda2e881"
+        }
+      },
+      "evidence_ref": "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/9"
+    }
+  ],
+  "console_output": [],
+  "error": null,
+  "observation_refs": [
+    "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/1",
+    "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/2",
+    "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/3",
+    "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/4",
+    "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/5",
+    "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/6",
+    "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/7",
+    "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/8",
+    "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/9"
+  ]
+}

@@ -34,6 +34,10 @@ def test_discovered_route_contract_and_implicit_source():
     script = source(value, "VAL_" + "a" * 32, "TASK_" + "b" * 32, "SES_" + "c" * 32)
     assert value.data_uri == URI and value.component == COMPONENT
     assert "queryIntentActivities" in script and "setPackage" not in script
+    assert "Java.cast(matches.get(index), ResolveInfo)" in script
+    assert "resolveInfo.activityInfo.value" in script
+    assert "Java.cast(resolveInfo.activityInfo.value, ActivityInfo)" in script
+    assert "info.packageName.value" in script and "info.name.value" in script
     assert "SelfTest" not in script
     assert "loadUrl" in script and "addJavascriptInterface" in script
     assert "page load succeeded" not in script

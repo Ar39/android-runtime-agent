@@ -1,0 +1,237 @@
+{
+  "schema_version": 1,
+  "source": "DEVICE_LIVE",
+  "verification_timestamp": "2026-12-15T03:07:54.399721+00:00",
+  "chain_semantics": "Task -> TaskResult -> Validation -> Device -> Package -> APK Hash -> Session -> Candidate -> Plan -> Dispatch -> Script Artifact -> Runtime Evidence",
+  "status": "COMPLETE",
+  "executions": [
+    {
+      "validation_id": "VAL_5044654655f24384acb11bf1fda2e881",
+      "task_id": "TASK_743c30f10219cda6259993fad6dfde86",
+      "execution_id": "EXE_48fdcba9b6c245a3a6f3eef905818d38",
+      "session_id": "SES_40cd7351ec15464abccc071b56fea756",
+      "device_serial": "9B071FFBA005TL",
+      "package_name": "com.insecureshop",
+      "process_identity": "pi.v1.8760daf26c4524b0f22c6377bb044093",
+      "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
+      "candidate_id": "CAND_bc65ca02caf4666ca1800cfa",
+      "plan_id": "IVP_9c42cc52d3da5a3611fad2ff",
+      "dispatch_id": "DSP_e2f862d0ce5e45328353cb1495121dc1",
+      "script_artifact_hash": "f6cbfc601967f3d7caccc5565c2289179f919f6304303d793e8bb9d37d4881f8",
+      "execution_source_hash": "e8189be2ae0ed572ea464a807bc10b23a296df58c7b9a5729c0b7ed370246906",
+      "approval": {
+        "authorization_id": "AUT_e926fccdf12c48b889d3973d2f41ca4e",
+        "provenance": "TRUSTED_OPERATOR_CONSOLE",
+        "context_hash": "d51335fdc532f8fff7a0113180be9f8242eecfebbbbf113cabdd95a37215bca8",
+        "created_at": "2026-12-15T02:54:12.222038Z",
+        "expires_at": "2026-12-15T02:57:50.095005Z",
+        "ttl_seconds": 217.872967
+      },
+      "checks": {
+        "validation_task_binding": true,
+        "task_result_succeeded": true,
+        "script_completed": true,
+        "artifact_hash_matches_source": true,
+        "archived_source_matches_artifact": true,
+        "execution_source_hash": true,
+        "execution_source_contains_registered_artifact": true,
+        "evidence_task_binding": true,
+        "evidence_session_binding": true,
+        "evidence_device_binding": true,
+        "evidence_package_binding": true,
+        "evidence_process_binding": true,
+        "candidate_plan_binding": true,
+        "apk_binding": true,
+        "dispatch_binding": true,
+        "trusted_operator_approval": true,
+        "approval_ttl_within_600_seconds": true,
+        "real_activity_received_message": true,
+        "reported_chain_complete": true,
+        "real_device_result": true
+      },
+      "chain_complete": true,
+      "evidence_refs": [
+        "task://TASK_8aed906cf33c42c6a1de32da65f34929/result",
+        "validation://VAL_5044654655f24384acb11bf1fda2e881/plan",
+        "validation://VAL_5044654655f24384acb11bf1fda2e881/script/f6cbfc601967f3d7caccc5565c2289179f919f6304303d793e8bb9d37d4881f8",
+        "validation://VAL_5044654655f24384acb11bf1fda2e881/authorization/AUT_e926fccdf12c48b889d3973d2f41ca4e",
+        "task://TASK_743c30f10219cda6259993fad6dfde86/result",
+        "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/evidence",
+        "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/1",
+        "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/2",
+        "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/3",
+        "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/4",
+        "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/5",
+        "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/6",
+        "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/7",
+        "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/8",
+        "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/9"
+      ],
+      "observation_refs": [
+        "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/1",
+        "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/2",
+        "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/3",
+        "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/4",
+        "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/5",
+        "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/6",
+        "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/7",
+        "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/8",
+        "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/9",
+        "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/5",
+        "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/6",
+        "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/7",
+        "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/8"
+      ],
+      "activity_instance_ids": [
+        "233084433"
+      ],
+      "webview_target_event_count": 4,
+      "files": {
+        "validation": {
+          "path": "artifacts/phase3d4-runtime/tasks/active-validations/VAL_5044654655f24384acb11bf1fda2e881.json",
+          "sha256": "b57fbcf2e1b4b57d802d8a47894656cbdc71cfe453bf13d043d0c1134d1439f8",
+          "size_bytes": 20576
+        },
+        "task_result": {
+          "path": "artifacts/phase3d4-runtime/tasks/TASK_743c30f10219cda6259993fad6dfde86.json",
+          "sha256": "71c47b74476e47f8a56107eac4ca3147b8a6ee9c610c7265186c32409aa7f2a7",
+          "size_bytes": 37989
+        },
+        "script_evidence": {
+          "path": "artifacts/phase3d4-runtime/tasks/EXE_48fdcba9b6c245a3a6f3eef905818d38.evidence.json",
+          "sha256": "88f530588402fdb10fe67a2d2519a4267250b48b148e5a5215e40f0b61f7f21c",
+          "size_bytes": 19238
+        },
+        "registered_source": {
+          "path": "artifacts/phase3d4-runtime/tasks/EXE_48fdcba9b6c245a3a6f3eef905818d38.js",
+          "sha256": "f6cbfc601967f3d7caccc5565c2289179f919f6304303d793e8bb9d37d4881f8",
+          "size_bytes": 11911
+        },
+        "execution_source": {
+          "path": "artifacts/phase3d4-runtime/tasks/EXE_48fdcba9b6c245a3a6f3eef905818d38.execution.js",
+          "sha256": "e8189be2ae0ed572ea464a807bc10b23a296df58c7b9a5729c0b7ed370246906",
+          "size_bytes": 249074
+        }
+      }
+    },
+    {
+      "validation_id": "VAL_318bc4af9b184ff094696ce4527cf21f",
+      "task_id": "TASK_402352c999f0ccbc76e9de6d0c094ce7",
+      "execution_id": "EXE_3439dad0af7d4d2c8fe3612051e5ac9a",
+      "session_id": "SES_df9037fdbcb34dcda665e1a04769944f",
+      "device_serial": "9B071FFBA005TL",
+      "package_name": "com.insecureshop",
+      "process_identity": "pi.v1.8760daf26c4524b0f22c6377bb044093",
+      "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
+      "candidate_id": "CAND_5f65a561bef4b0f6b0a1d24b",
+      "plan_id": "IVP_23bde1d1d9fc6747a1c2dec9",
+      "dispatch_id": "DSP_045b7d05871f4e288eb4b3f8c98d3cd3",
+      "script_artifact_hash": "312776e7f52a222e86e7d22b92e08ab3252978c6355dda28b621a35f8bc30d64",
+      "execution_source_hash": "dd9d594feeb391dddb6d2e57a52f88344bff6961322019d30980593f215e63c0",
+      "approval": {
+        "authorization_id": "AUT_3a64e2661d654bf3be0573ce40d771d1",
+        "provenance": "TRUSTED_OPERATOR_CONSOLE",
+        "context_hash": "6f7ce60d8fef5f99cbe71c34740d36b40ec2ace32c269febced32af3c319eada",
+        "created_at": "2026-12-15T03:02:34.021748Z",
+        "expires_at": "2026-12-15T03:05:26.188086Z",
+        "ttl_seconds": 172.166338
+      },
+      "checks": {
+        "validation_task_binding": true,
+        "task_result_succeeded": true,
+        "script_completed": true,
+        "artifact_hash_matches_source": true,
+        "archived_source_matches_artifact": true,
+        "execution_source_hash": true,
+        "execution_source_contains_registered_artifact": true,
+        "evidence_task_binding": true,
+        "evidence_session_binding": true,
+        "evidence_device_binding": true,
+        "evidence_package_binding": true,
+        "evidence_process_binding": true,
+        "candidate_plan_binding": true,
+        "apk_binding": true,
+        "dispatch_binding": true,
+        "trusted_operator_approval": true,
+        "approval_ttl_within_600_seconds": true,
+        "real_activity_received_message": true,
+        "reported_chain_complete": true,
+        "real_device_result": true
+      },
+      "chain_complete": true,
+      "evidence_refs": [
+        "task://TASK_b46756fc462149a7a5f487e30ed644e8/result",
+        "validation://VAL_318bc4af9b184ff094696ce4527cf21f/plan",
+        "validation://VAL_318bc4af9b184ff094696ce4527cf21f/script/312776e7f52a222e86e7d22b92e08ab3252978c6355dda28b621a35f8bc30d64",
+        "validation://VAL_318bc4af9b184ff094696ce4527cf21f/authorization/AUT_3a64e2661d654bf3be0573ce40d771d1",
+        "task://TASK_402352c999f0ccbc76e9de6d0c094ce7/result",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/evidence",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/1",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/2",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/3",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/4",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/5",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/6",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/7",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/8",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/9",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/10",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/11",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/12"
+      ],
+      "observation_refs": [
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/1",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/2",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/3",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/4",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/5",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/6",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/7",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/8",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/9",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/10",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/11",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/12",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/6",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/7",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/8",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/9",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/10",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/11"
+      ],
+      "activity_instance_ids": [
+        "152809182"
+      ],
+      "webview_target_event_count": 6,
+      "files": {
+        "validation": {
+          "path": "artifacts/phase3d4-runtime/tasks/active-validations/VAL_318bc4af9b184ff094696ce4527cf21f.json",
+          "sha256": "5465c767fcb8083386e4a1f1d2cb1e68a9b0b2724f58c902d68c159ce6aec6ff",
+          "size_bytes": 21395
+        },
+        "task_result": {
+          "path": "artifacts/phase3d4-runtime/tasks/TASK_402352c999f0ccbc76e9de6d0c094ce7.json",
+          "sha256": "33a6bac60f06ca2f9e3a71643fd54448ed62df93a5a87f2aea8747bb6e86bc0f",
+          "size_bytes": 46214
+        },
+        "script_evidence": {
+          "path": "artifacts/phase3d4-runtime/tasks/EXE_3439dad0af7d4d2c8fe3612051e5ac9a.evidence.json",
+          "sha256": "0c77f53842d572f796504c67caad43faf4842677ba4f28083f499d15a882077c",
+          "size_bytes": 25254
+        },
+        "registered_source": {
+          "path": "artifacts/phase3d4-runtime/tasks/EXE_3439dad0af7d4d2c8fe3612051e5ac9a.js",
+          "sha256": "312776e7f52a222e86e7d22b92e08ab3252978c6355dda28b621a35f8bc30d64",
+          "size_bytes": 12169
+        },
+        "execution_source": {
+          "path": "artifacts/phase3d4-runtime/tasks/EXE_3439dad0af7d4d2c8fe3612051e5ac9a.execution.js",
+          "sha256": "dd9d594feeb391dddb6d2e57a52f88344bff6961322019d30980593f215e63c0",
+          "size_bytes": 249332
+        }
+      }
+    }
+  ],
+  "security_outcome": "NOT_EVALUATED",
+  "business_outcome_verified": false
+}

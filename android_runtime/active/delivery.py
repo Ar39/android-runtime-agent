@@ -314,10 +314,13 @@ def source(intent: IntentBinding, validation_id: str, task_id: str, session_id: 
     // No Component and no Package are set on this implicit Intent.
     const manager = app.getPackageManager();
     const matches = manager.queryIntentActivities(value, 0);
+    const ResolveInfo = Java.use('android.content.pm.ResolveInfo');
+    const ActivityInfo = Java.use('android.content.pm.ActivityInfo');
     const candidates = [];
     for (let index = 0; index < matches.size(); index += 1) {
-      const info = matches.get(index).activityInfo;
-      candidates.push(String(info.packageName) + '/' + String(info.name));
+      const resolveInfo = Java.cast(matches.get(index), ResolveInfo);
+      const info = Java.cast(resolveInfo.activityInfo.value, ActivityInfo);
+      candidates.push(String(info.packageName.value) + '/' + String(info.name.value));
     }
     let status = 'NO_MATCH';
     let selected = null;

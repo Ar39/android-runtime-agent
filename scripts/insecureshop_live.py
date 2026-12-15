@@ -74,9 +74,11 @@ def frida_preflight(service: RuntimeService, serial: str) -> dict:
     return result
 
 
-def require_frida(result: dict) -> None:
-    if not result["client_available"] or not result["server_reachable"] or result["compatible"] is not True:
-        raise Blocked("Frida Client/Server is unavailable, disconnected, or version compatibility is UNKNOWN/false")
+def require_frida(result: dict, *, allow_unknown_for_attach: bool = False) -> None:
+    if not result["client_available"] or not result["server_reachable"] or result["compatible"] is False:
+        raise Blocked("Frida Client/Server is unavailable, disconnected, or explicitly incompatible")
+    if result["compatible"] is None and not allow_unknown_for_attach:
+        raise Blocked("Frida compatibility is UNKNOWN; a real attach/Hook diagnostic is required before DEVICE_LIVE")
 
 
 def main_process(target: InstalledAppTarget):
@@ -305,10 +307,17 @@ def run_live(service, report, serial, package, candidate_id, activity=None, inte
     target = discover(service, serial, package)
     report["target"] = target.model_dump(mode="json")
     report["frida"] = frida_preflight(service, target.device_serial)
-    require_frida(report["frida"])
+    # UNKNOWN is not success: permit only the real attach/Hook diagnostic path.
+    # The normal preflight command remains BLOCKED until compatibility is proven.
+    require_frida(report["frida"], allow_unknown_for_attach=True)
     if not target.launchable_activities:
         raise Blocked("No launchable Activity was found; application launchability is BLOCKED")
     session, task_target, surface, analysis = analysis_for(service, target.device_serial, target)
+    report["frida"].update(
+        attach_verified=True,
+        attach_session_id=session.session_id,
+        compatibility_diagnostic="Real attach passed; Hook compatibility is proven only by governed Artifact Evidence",
+    )
     eligible = eligible_candidates(analysis)
     report["surface_task_id"] = surface.task_id
     report["analysis_task_id"] = analysis.task_id

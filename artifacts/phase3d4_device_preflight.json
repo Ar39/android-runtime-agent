@@ -1,0 +1,677 @@
+{
+  "schema_version": 1,
+  "source": "DEVICE_PREFLIGHT",
+  "mock": false,
+  "status": "READY",
+  "verification_timestamp": "2026-12-15T03:07:54.398286+00:00",
+  "checks": {
+    "android_device_connected": true,
+    "device_identity_readable": true,
+    "insecureshop_installed": true,
+    "single_apk_identity": true,
+    "package_process_pid_consistent": true,
+    "frida_server_connectable": true,
+    "real_attach_verified": true,
+    "activity_hooks_installed": true,
+    "webview_hooks_installed": true,
+    "artifact_and_evidence_hashes_valid": true,
+    "target_binding_valid": true
+  },
+  "device": {
+    "serial": "9B071FFBA005TL",
+    "model": "Pixel 4 XL",
+    "android_version": "13",
+    "api_level": 33,
+    "abi": "arm64-v8a",
+    "architecture": "arm64-v8a",
+    "connection_state": "device",
+    "transport_mode": "USB",
+    "transport_evidence": "9B071FFBA005TL         device usb:20-2 product:coral model:Pixel_4_XL device:coral transport_id:2"
+  },
+  "target": {
+    "status": "READY",
+    "package_name": "com.insecureshop",
+    "device_serial": "9B071FFBA005TL",
+    "android_version": "13",
+    "android_sdk": 33,
+    "version_name": "1.0",
+    "version_code": 1,
+    "min_sdk": 16,
+    "target_sdk": 29,
+    "apk_path": "/data/app/~~6WR_APTehAnYY8xpNLITpw==/com.insecureshop-4lax28e-4HkX1y_PD8yokg==/base.apk",
+    "apk_paths": [
+      "/data/app/~~6WR_APTehAnYY8xpNLITpw==/com.insecureshop-4lax28e-4HkX1y_PD8yokg==/base.apk"
+    ],
+    "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
+    "launchable_activities": [
+      "com.insecureshop.ProductListActivity"
+    ],
+    "declared_activities": [
+      {
+        "component_id": "CMP_03056c6867e6c42c0a1b4943",
+        "package_name": "com.insecureshop",
+        "component_name": "android.app.AppDetailsActivity",
+        "component_type": "ACTIVITY",
+        "exported": null,
+        "required_permission": null,
+        "permission_protection_level": null,
+        "intent_filters": [],
+        "discovery_source": "PACKAGE_MANAGER",
+        "confidence": "MEDIUM",
+        "verification_status": "runtime_unverified"
+      },
+      {
+        "component_id": "CMP_8eb252ad1b21e1a0803e5bce",
+        "package_name": "com.insecureshop",
+        "component_name": "com.insecureshop.AboutUsActivity",
+        "component_type": "ACTIVITY",
+        "exported": null,
+        "required_permission": null,
+        "permission_protection_level": null,
+        "intent_filters": [],
+        "discovery_source": "PACKAGE_MANAGER",
+        "confidence": "MEDIUM",
+        "verification_status": "runtime_unverified"
+      },
+      {
+        "component_id": "CMP_5118dea7648b393400ec3c61",
+        "package_name": "com.insecureshop",
+        "component_name": "com.insecureshop.CartListActivity",
+        "component_type": "ACTIVITY",
+        "exported": null,
+        "required_permission": null,
+        "permission_protection_level": null,
+        "intent_filters": [],
+        "discovery_source": "PACKAGE_MANAGER",
+        "confidence": "MEDIUM",
+        "verification_status": "runtime_unverified"
+      },
+      {
+        "component_id": "CMP_cedf2dada585267a5048e82e",
+        "package_name": "com.insecureshop",
+        "component_name": "com.insecureshop.ChooserActivity",
+        "component_type": "ACTIVITY",
+        "exported": null,
+        "required_permission": null,
+        "permission_protection_level": null,
+        "intent_filters": [
+          {
+            "resolver_filter_id": "5f5d85b",
+            "required_permission": null,
+            "permission_protection_level": null,
+            "actions": [
+              "android.intent.action.SEND"
+            ],
+            "categories": [
+              "android.intent.category.DEFAULT"
+            ],
+            "mime_types": [
+              "application",
+              "audio",
+              "image",
+              "text",
+              "video"
+            ],
+            "schemes": [],
+            "hosts": [],
+            "ports": [],
+            "paths": [],
+            "path_prefixes": [],
+            "path_patterns": [],
+            "auto_verify": null
+          },
+          {
+            "resolver_filter_id": "7d48b6a",
+            "required_permission": null,
+            "permission_protection_level": null,
+            "actions": [
+              "android.intent.action.VIEW"
+            ],
+            "categories": [
+              "android.intent.category.DEFAULT"
+            ],
+            "mime_types": [],
+            "schemes": [],
+            "hosts": [],
+            "ports": [],
+            "paths": [],
+            "path_prefixes": [],
+            "path_patterns": [],
+            "auto_verify": null
+          }
+        ],
+        "discovery_source": "PACKAGE_MANAGER",
+        "confidence": "MEDIUM",
+        "verification_status": "runtime_unverified"
+      },
+      {
+        "component_id": "CMP_180e0e6af8686d0342a7b4c5",
+        "package_name": "com.insecureshop",
+        "component_name": "com.insecureshop.LoginActivity",
+        "component_type": "ACTIVITY",
+        "exported": null,
+        "required_permission": null,
+        "permission_protection_level": null,
+        "intent_filters": [],
+        "discovery_source": "PACKAGE_MANAGER",
+        "confidence": "MEDIUM",
+        "verification_status": "runtime_unverified"
+      },
+      {
+        "component_id": "CMP_c99e85c83a3d89d6a847a8ab",
+        "package_name": "com.insecureshop",
+        "component_name": "com.insecureshop.PrivateActivity",
+        "component_type": "ACTIVITY",
+        "exported": null,
+        "required_permission": null,
+        "permission_protection_level": null,
+        "intent_filters": [],
+        "discovery_source": "PACKAGE_MANAGER",
+        "confidence": "MEDIUM",
+        "verification_status": "runtime_unverified"
+      },
+      {
+        "component_id": "CMP_aed28d8e9c4f28df786c3028",
+        "package_name": "com.insecureshop",
+        "component_name": "com.insecureshop.ProductListActivity",
+        "component_type": "ACTIVITY",
+        "exported": null,
+        "required_permission": null,
+        "permission_protection_level": null,
+        "intent_filters": [
+          {
+            "resolver_filter_id": "96e91d1",
+            "required_permission": null,
+            "permission_protection_level": null,
+            "actions": [
+              "android.intent.action.MAIN"
+            ],
+            "categories": [
+              "android.intent.category.LAUNCHER"
+            ],
+            "mime_types": [],
+            "schemes": [],
+            "hosts": [],
+            "ports": [],
+            "paths": [],
+            "path_prefixes": [],
+            "path_patterns": [],
+            "auto_verify": null
+          }
+        ],
+        "discovery_source": "PACKAGE_MANAGER",
+        "confidence": "MEDIUM",
+        "verification_status": "runtime_unverified"
+      },
+      {
+        "component_id": "CMP_878cbb7a6ff42c19d880d902",
+        "package_name": "com.insecureshop",
+        "component_name": "com.insecureshop.ResultActivity",
+        "component_type": "ACTIVITY",
+        "exported": null,
+        "required_permission": null,
+        "permission_protection_level": null,
+        "intent_filters": [],
+        "discovery_source": "PACKAGE_MANAGER",
+        "confidence": "MEDIUM",
+        "verification_status": "runtime_unverified"
+      },
+      {
+        "component_id": "CMP_3935a1a24814892c0eb4c894",
+        "package_name": "com.insecureshop",
+        "component_name": "com.insecureshop.SendingDataViaActionActivity",
+        "component_type": "ACTIVITY",
+        "exported": null,
+        "required_permission": null,
+        "permission_protection_level": null,
+        "intent_filters": [],
+        "discovery_source": "PACKAGE_MANAGER",
+        "confidence": "MEDIUM",
+        "verification_status": "runtime_unverified"
+      },
+      {
+        "component_id": "CMP_6a305b27920766fdab95679d",
+        "package_name": "com.insecureshop",
+        "component_name": "com.insecureshop.WebView2Activity",
+        "component_type": "ACTIVITY",
+        "exported": null,
+        "required_permission": null,
+        "permission_protection_level": null,
+        "intent_filters": [
+          {
+            "resolver_filter_id": "9f97a0d",
+            "required_permission": null,
+            "permission_protection_level": null,
+            "actions": [
+              "com.insecureshop.action.WEBVIEW"
+            ],
+            "categories": [
+              "android.intent.category.DEFAULT",
+              "android.intent.category.BROWSABLE"
+            ],
+            "mime_types": [],
+            "schemes": [],
+            "hosts": [],
+            "ports": [],
+            "paths": [],
+            "path_prefixes": [],
+            "path_patterns": [],
+            "auto_verify": null
+          }
+        ],
+        "discovery_source": "PACKAGE_MANAGER",
+        "confidence": "MEDIUM",
+        "verification_status": "runtime_unverified"
+      },
+      {
+        "component_id": "CMP_9f78da61c8a8940af8978201",
+        "package_name": "com.insecureshop",
+        "component_name": "com.insecureshop.WebViewActivity",
+        "component_type": "ACTIVITY",
+        "exported": null,
+        "required_permission": null,
+        "permission_protection_level": null,
+        "intent_filters": [
+          {
+            "resolver_filter_id": "e2f9f37",
+            "required_permission": null,
+            "permission_protection_level": null,
+            "actions": [
+              "android.intent.action.VIEW"
+            ],
+            "categories": [
+              "android.intent.category.DEFAULT",
+              "android.intent.category.BROWSABLE"
+            ],
+            "mime_types": [],
+            "schemes": [
+              "insecureshop"
+            ],
+            "hosts": [
+              "com.insecureshop"
+            ],
+            "ports": [],
+            "paths": [],
+            "path_prefixes": [],
+            "path_patterns": [],
+            "auto_verify": null
+          }
+        ],
+        "discovery_source": "PACKAGE_MANAGER",
+        "confidence": "MEDIUM",
+        "verification_status": "runtime_unverified"
+      }
+    ],
+    "requested_permissions": [
+      "android.permission.INTERNET",
+      "android.permission.POST_NOTIFICATIONS",
+      "android.permission.READ_CONTACTS",
+      "android.permission.READ_EXTERNAL_STORAGE",
+      "android.permission.READ_MEDIA_AUDIO",
+      "android.permission.READ_MEDIA_IMAGES",
+      "android.permission.READ_MEDIA_VIDEO",
+      "android.permission.WAKE_LOCK",
+      "android.permission.WRITE_EXTERNAL_STORAGE"
+    ],
+    "declared_permissions": [
+      "com.insecureshop.permission.READ"
+    ],
+    "processes": [
+      {
+        "pid": 32237,
+        "name": "com.insecureshop",
+        "state": "S<",
+        "uid": 10292
+      }
+    ],
+    "discovery": {
+      "package_name": "com.insecureshop",
+      "components": [
+        {
+          "component_id": "CMP_03056c6867e6c42c0a1b4943",
+          "package_name": "com.insecureshop",
+          "component_name": "android.app.AppDetailsActivity",
+          "component_type": "ACTIVITY",
+          "exported": null,
+          "required_permission": null,
+          "permission_protection_level": null,
+          "intent_filters": [],
+          "discovery_source": "PACKAGE_MANAGER",
+          "confidence": "MEDIUM",
+          "verification_status": "runtime_unverified"
+        },
+        {
+          "component_id": "CMP_8eb252ad1b21e1a0803e5bce",
+          "package_name": "com.insecureshop",
+          "component_name": "com.insecureshop.AboutUsActivity",
+          "component_type": "ACTIVITY",
+          "exported": null,
+          "required_permission": null,
+          "permission_protection_level": null,
+          "intent_filters": [],
+          "discovery_source": "PACKAGE_MANAGER",
+          "confidence": "MEDIUM",
+          "verification_status": "runtime_unverified"
+        },
+        {
+          "component_id": "CMP_5118dea7648b393400ec3c61",
+          "package_name": "com.insecureshop",
+          "component_name": "com.insecureshop.CartListActivity",
+          "component_type": "ACTIVITY",
+          "exported": null,
+          "required_permission": null,
+          "permission_protection_level": null,
+          "intent_filters": [],
+          "discovery_source": "PACKAGE_MANAGER",
+          "confidence": "MEDIUM",
+          "verification_status": "runtime_unverified"
+        },
+        {
+          "component_id": "CMP_cedf2dada585267a5048e82e",
+          "package_name": "com.insecureshop",
+          "component_name": "com.insecureshop.ChooserActivity",
+          "component_type": "ACTIVITY",
+          "exported": null,
+          "required_permission": null,
+          "permission_protection_level": null,
+          "intent_filters": [
+            {
+              "resolver_filter_id": "5f5d85b",
+              "required_permission": null,
+              "permission_protection_level": null,
+              "actions": [
+                "android.intent.action.SEND"
+              ],
+              "categories": [
+                "android.intent.category.DEFAULT"
+              ],
+              "mime_types": [
+                "application",
+                "audio",
+                "image",
+                "text",
+                "video"
+              ],
+              "schemes": [],
+              "hosts": [],
+              "ports": [],
+              "paths": [],
+              "path_prefixes": [],
+              "path_patterns": [],
+              "auto_verify": null
+            },
+            {
+              "resolver_filter_id": "7d48b6a",
+              "required_permission": null,
+              "permission_protection_level": null,
+              "actions": [
+                "android.intent.action.VIEW"
+              ],
+              "categories": [
+                "android.intent.category.DEFAULT"
+              ],
+              "mime_types": [],
+              "schemes": [],
+              "hosts": [],
+              "ports": [],
+              "paths": [],
+              "path_prefixes": [],
+              "path_patterns": [],
+              "auto_verify": null
+            }
+          ],
+          "discovery_source": "PACKAGE_MANAGER",
+          "confidence": "MEDIUM",
+          "verification_status": "runtime_unverified"
+        },
+        {
+          "component_id": "CMP_180e0e6af8686d0342a7b4c5",
+          "package_name": "com.insecureshop",
+          "component_name": "com.insecureshop.LoginActivity",
+          "component_type": "ACTIVITY",
+          "exported": null,
+          "required_permission": null,
+          "permission_protection_level": null,
+          "intent_filters": [],
+          "discovery_source": "PACKAGE_MANAGER",
+          "confidence": "MEDIUM",
+          "verification_status": "runtime_unverified"
+        },
+        {
+          "component_id": "CMP_c99e85c83a3d89d6a847a8ab",
+          "package_name": "com.insecureshop",
+          "component_name": "com.insecureshop.PrivateActivity",
+          "component_type": "ACTIVITY",
+          "exported": null,
+          "required_permission": null,
+          "permission_protection_level": null,
+          "intent_filters": [],
+          "discovery_source": "PACKAGE_MANAGER",
+          "confidence": "MEDIUM",
+          "verification_status": "runtime_unverified"
+        },
+        {
+          "component_id": "CMP_aed28d8e9c4f28df786c3028",
+          "package_name": "com.insecureshop",
+          "component_name": "com.insecureshop.ProductListActivity",
+          "component_type": "ACTIVITY",
+          "exported": null,
+          "required_permission": null,
+          "permission_protection_level": null,
+          "intent_filters": [
+            {
+              "resolver_filter_id": "96e91d1",
+              "required_permission": null,
+              "permission_protection_level": null,
+              "actions": [
+                "android.intent.action.MAIN"
+              ],
+              "categories": [
+                "android.intent.category.LAUNCHER"
+              ],
+              "mime_types": [],
+              "schemes": [],
+              "hosts": [],
+              "ports": [],
+              "paths": [],
+              "path_prefixes": [],
+              "path_patterns": [],
+              "auto_verify": null
+            }
+          ],
+          "discovery_source": "PACKAGE_MANAGER",
+          "confidence": "MEDIUM",
+          "verification_status": "runtime_unverified"
+        },
+        {
+          "component_id": "CMP_878cbb7a6ff42c19d880d902",
+          "package_name": "com.insecureshop",
+          "component_name": "com.insecureshop.ResultActivity",
+          "component_type": "ACTIVITY",
+          "exported": null,
+          "required_permission": null,
+          "permission_protection_level": null,
+          "intent_filters": [],
+          "discovery_source": "PACKAGE_MANAGER",
+          "confidence": "MEDIUM",
+          "verification_status": "runtime_unverified"
+        },
+        {
+          "component_id": "CMP_3935a1a24814892c0eb4c894",
+          "package_name": "com.insecureshop",
+          "component_name": "com.insecureshop.SendingDataViaActionActivity",
+          "component_type": "ACTIVITY",
+          "exported": null,
+          "required_permission": null,
+          "permission_protection_level": null,
+          "intent_filters": [],
+          "discovery_source": "PACKAGE_MANAGER",
+          "confidence": "MEDIUM",
+          "verification_status": "runtime_unverified"
+        },
+        {
+          "component_id": "CMP_6a305b27920766fdab95679d",
+          "package_name": "com.insecureshop",
+          "component_name": "com.insecureshop.WebView2Activity",
+          "component_type": "ACTIVITY",
+          "exported": null,
+          "required_permission": null,
+          "permission_protection_level": null,
+          "intent_filters": [
+            {
+              "resolver_filter_id": "9f97a0d",
+              "required_permission": null,
+              "permission_protection_level": null,
+              "actions": [
+                "com.insecureshop.action.WEBVIEW"
+              ],
+              "categories": [
+                "android.intent.category.DEFAULT",
+                "android.intent.category.BROWSABLE"
+              ],
+              "mime_types": [],
+              "schemes": [],
+              "hosts": [],
+              "ports": [],
+              "paths": [],
+              "path_prefixes": [],
+              "path_patterns": [],
+              "auto_verify": null
+            }
+          ],
+          "discovery_source": "PACKAGE_MANAGER",
+          "confidence": "MEDIUM",
+          "verification_status": "runtime_unverified"
+        },
+        {
+          "component_id": "CMP_9f78da61c8a8940af8978201",
+          "package_name": "com.insecureshop",
+          "component_name": "com.insecureshop.WebViewActivity",
+          "component_type": "ACTIVITY",
+          "exported": null,
+          "required_permission": null,
+          "permission_protection_level": null,
+          "intent_filters": [
+            {
+              "resolver_filter_id": "e2f9f37",
+              "required_permission": null,
+              "permission_protection_level": null,
+              "actions": [
+                "android.intent.action.VIEW"
+              ],
+              "categories": [
+                "android.intent.category.DEFAULT",
+                "android.intent.category.BROWSABLE"
+              ],
+              "mime_types": [],
+              "schemes": [
+                "insecureshop"
+              ],
+              "hosts": [
+                "com.insecureshop"
+              ],
+              "ports": [],
+              "paths": [],
+              "path_prefixes": [],
+              "path_patterns": [],
+              "auto_verify": null
+            }
+          ],
+          "discovery_source": "PACKAGE_MANAGER",
+          "confidence": "MEDIUM",
+          "verification_status": "runtime_unverified"
+        },
+        {
+          "component_id": "CMP_731d4e0682b92a723a338ecd",
+          "package_name": "com.insecureshop",
+          "component_name": "net.gotev.uploadservice.UploadService",
+          "component_type": "SERVICE",
+          "exported": null,
+          "required_permission": null,
+          "permission_protection_level": null,
+          "intent_filters": [],
+          "discovery_source": "PACKAGE_MANAGER",
+          "confidence": "MEDIUM",
+          "verification_status": "runtime_unverified"
+        }
+      ],
+      "deep_links": [
+        {
+          "route_id": "DLR_c771c19aaded81f04ba0f1d0",
+          "component_id": "CMP_9f78da61c8a8940af8978201",
+          "package_name": "com.insecureshop",
+          "component_name": "com.insecureshop.WebViewActivity",
+          "scheme": "insecureshop",
+          "host": "com.insecureshop",
+          "port": null,
+          "path": null,
+          "path_prefix": null,
+          "path_pattern": null,
+          "parameter_names": [],
+          "intent_action": "android.intent.action.VIEW",
+          "categories": [
+            "android.intent.category.DEFAULT",
+            "android.intent.category.BROWSABLE"
+          ],
+          "mime_types": [],
+          "auto_verify": null,
+          "discovery_source": "PACKAGE_MANAGER",
+          "confidence": "MEDIUM",
+          "verification_status": "runtime_unverified"
+        }
+      ],
+      "discovered_component_count": 12,
+      "discovered_route_count": 1,
+      "components_truncated": 0,
+      "routes_truncated": 0,
+      "limitations": [
+        "Package Manager rows are declaration evidence; exported state, runtime delivery and caller identity are not inferred",
+        "Package Manager omitted Receiver Resolver Table: empty resolver tables are not treated as proof of absent components",
+        "Package Manager omitted Service Resolver Table: empty resolver tables are not treated as proof of absent components",
+        "Null exported or permission values are unknown, not proof that no protection exists",
+        "Deep Link routes remain runtime_unverified until a matching runtime Intent is observed"
+      ],
+      "source_dump_sha256": "3458a2a05b9a0355d81733ab3a4356bd82567306d0f2c83b03c19a1a9ad34264",
+      "runtime_verified": false
+    },
+    "target_binding": {
+      "device_serial": "9B071FFBA005TL",
+      "package_name": "com.insecureshop",
+      "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd"
+    },
+    "discovery_timestamp": "2026-12-15T03:07:52.207390Z",
+    "manifest_evidence_ref": "pm://9B071FFBA005TL/com.insecureshop/manifest/3458a2a05b9a0355d81733ab3a4356bd82567306d0f2c83b03c19a1a9ad34264",
+    "target_evidence_ref": "installed-app://9B071FFBA005TL/com.insecureshop/a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
+    "package_manager_dump_sha256": "3458a2a05b9a0355d81733ab3a4356bd82567306d0f2c83b03c19a1a9ad34264",
+    "limitations": [
+      "Package Manager rows are declaration evidence; exported state, runtime delivery and caller identity are not inferred",
+      "Package Manager omitted Receiver Resolver Table: empty resolver tables are not treated as proof of absent components",
+      "Package Manager omitted Service Resolver Table: empty resolver tables are not treated as proof of absent components",
+      "Null exported or permission values are unknown, not proof that no protection exists",
+      "Deep Link routes remain runtime_unverified until a matching runtime Intent is observed"
+    ],
+    "blocked_reasons": [],
+    "source": "DEVICE_PREFLIGHT"
+  },
+  "frida_compatibility": "COMPATIBLE",
+  "artifact_hashes": [
+    "f6cbfc601967f3d7caccc5565c2289179f919f6304303d793e8bb9d37d4881f8",
+    "312776e7f52a222e86e7d22b92e08ab3252978c6355dda28b621a35f8bc30d64"
+  ],
+  "hook_evidence_refs": [
+    "script://EXE_48fdcba9b6c245a3a6f3eef905818d38/message/1",
+    "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/1"
+  ],
+  "hook_verification_source": "Registered governed Artifact hooks_installed before dispatch_started",
+  "intent_dispatch_during_report_generation": false,
+  "execution_evidence": [
+    {
+      "validation_id": "VAL_5044654655f24384acb11bf1fda2e881",
+      "chain_complete": true
+    },
+    {
+      "validation_id": "VAL_318bc4af9b184ff094696ce4527cf21f",
+      "chain_complete": true
+    }
+  ]
+}

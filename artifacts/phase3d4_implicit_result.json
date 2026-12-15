@@ -1,0 +1,2622 @@
+{
+  "schema_version": 2,
+  "mode": "run",
+  "timestamp": "2026-12-15T03:00:20.800015+00:00",
+  "runtime_version": "0.3.0",
+  "source": "DEVICE_LIVE",
+  "status": "DEVICE_LIVE",
+  "overall_status": "DEVICE_LIVE",
+  "intent_delivery_live": {
+    "status": "PASS",
+    "reason": "Governed Intent Dispatch and target Activity RECEIVED Evidence are complete",
+    "dispatch_id": "DSP_045b7d05871f4e288eb4b3f8c98d3cd3",
+    "activity_received": true
+  },
+  "webview_runtime_observation_live": {
+    "status": "PASS",
+    "reason": "At least one post-Dispatch WebView invocation is bound to the receiving Activity instance",
+    "dispatch_id": "DSP_045b7d05871f4e288eb4b3f8c98d3cd3",
+    "observed_event_count": 6,
+    "target_activity_event_count": 6,
+    "process_level_event_count": 0,
+    "ambiguous_event_count": 0,
+    "unattributed_event_count": 0,
+    "excluded_pre_dispatch_event_count": 0,
+    "hook_installed": true
+  },
+  "limitations": [],
+  "blocked_reasons": [],
+  "package_name": "com.insecureshop",
+  "target": {
+    "status": "READY",
+    "package_name": "com.insecureshop",
+    "device_serial": "9B071FFBA005TL",
+    "android_version": "13",
+    "android_sdk": 33,
+    "version_name": "1.0",
+    "version_code": 1,
+    "min_sdk": 16,
+    "target_sdk": 29,
+    "apk_path": "/data/app/~~6WR_APTehAnYY8xpNLITpw==/com.insecureshop-4lax28e-4HkX1y_PD8yokg==/base.apk",
+    "apk_paths": [
+      "/data/app/~~6WR_APTehAnYY8xpNLITpw==/com.insecureshop-4lax28e-4HkX1y_PD8yokg==/base.apk"
+    ],
+    "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
+    "launchable_activities": [
+      "com.insecureshop.ProductListActivity"
+    ],
+    "declared_activities": [
+      {
+        "component_id": "CMP_03056c6867e6c42c0a1b4943",
+        "package_name": "com.insecureshop",
+        "component_name": "android.app.AppDetailsActivity",
+        "component_type": "ACTIVITY",
+        "exported": null,
+        "required_permission": null,
+        "permission_protection_level": null,
+        "intent_filters": [],
+        "discovery_source": "PACKAGE_MANAGER",
+        "confidence": "MEDIUM",
+        "verification_status": "runtime_unverified"
+      },
+      {
+        "component_id": "CMP_8eb252ad1b21e1a0803e5bce",
+        "package_name": "com.insecureshop",
+        "component_name": "com.insecureshop.AboutUsActivity",
+        "component_type": "ACTIVITY",
+        "exported": null,
+        "required_permission": null,
+        "permission_protection_level": null,
+        "intent_filters": [],
+        "discovery_source": "PACKAGE_MANAGER",
+        "confidence": "MEDIUM",
+        "verification_status": "runtime_unverified"
+      },
+      {
+        "component_id": "CMP_5118dea7648b393400ec3c61",
+        "package_name": "com.insecureshop",
+        "component_name": "com.insecureshop.CartListActivity",
+        "component_type": "ACTIVITY",
+        "exported": null,
+        "required_permission": null,
+        "permission_protection_level": null,
+        "intent_filters": [],
+        "discovery_source": "PACKAGE_MANAGER",
+        "confidence": "MEDIUM",
+        "verification_status": "runtime_unverified"
+      },
+      {
+        "component_id": "CMP_cedf2dada585267a5048e82e",
+        "package_name": "com.insecureshop",
+        "component_name": "com.insecureshop.ChooserActivity",
+        "component_type": "ACTIVITY",
+        "exported": null,
+        "required_permission": null,
+        "permission_protection_level": null,
+        "intent_filters": [
+          {
+            "resolver_filter_id": "5f5d85b",
+            "required_permission": null,
+            "permission_protection_level": null,
+            "actions": [
+              "android.intent.action.SEND"
+            ],
+            "categories": [
+              "android.intent.category.DEFAULT"
+            ],
+            "mime_types": [
+              "application",
+              "audio",
+              "image",
+              "text",
+              "video"
+            ],
+            "schemes": [],
+            "hosts": [],
+            "ports": [],
+            "paths": [],
+            "path_prefixes": [],
+            "path_patterns": [],
+            "auto_verify": null
+          },
+          {
+            "resolver_filter_id": "7d48b6a",
+            "required_permission": null,
+            "permission_protection_level": null,
+            "actions": [
+              "android.intent.action.VIEW"
+            ],
+            "categories": [
+              "android.intent.category.DEFAULT"
+            ],
+            "mime_types": [],
+            "schemes": [],
+            "hosts": [],
+            "ports": [],
+            "paths": [],
+            "path_prefixes": [],
+            "path_patterns": [],
+            "auto_verify": null
+          }
+        ],
+        "discovery_source": "PACKAGE_MANAGER",
+        "confidence": "MEDIUM",
+        "verification_status": "runtime_unverified"
+      },
+      {
+        "component_id": "CMP_180e0e6af8686d0342a7b4c5",
+        "package_name": "com.insecureshop",
+        "component_name": "com.insecureshop.LoginActivity",
+        "component_type": "ACTIVITY",
+        "exported": null,
+        "required_permission": null,
+        "permission_protection_level": null,
+        "intent_filters": [],
+        "discovery_source": "PACKAGE_MANAGER",
+        "confidence": "MEDIUM",
+        "verification_status": "runtime_unverified"
+      },
+      {
+        "component_id": "CMP_c99e85c83a3d89d6a847a8ab",
+        "package_name": "com.insecureshop",
+        "component_name": "com.insecureshop.PrivateActivity",
+        "component_type": "ACTIVITY",
+        "exported": null,
+        "required_permission": null,
+        "permission_protection_level": null,
+        "intent_filters": [],
+        "discovery_source": "PACKAGE_MANAGER",
+        "confidence": "MEDIUM",
+        "verification_status": "runtime_unverified"
+      },
+      {
+        "component_id": "CMP_aed28d8e9c4f28df786c3028",
+        "package_name": "com.insecureshop",
+        "component_name": "com.insecureshop.ProductListActivity",
+        "component_type": "ACTIVITY",
+        "exported": null,
+        "required_permission": null,
+        "permission_protection_level": null,
+        "intent_filters": [
+          {
+            "resolver_filter_id": "96e91d1",
+            "required_permission": null,
+            "permission_protection_level": null,
+            "actions": [
+              "android.intent.action.MAIN"
+            ],
+            "categories": [
+              "android.intent.category.LAUNCHER"
+            ],
+            "mime_types": [],
+            "schemes": [],
+            "hosts": [],
+            "ports": [],
+            "paths": [],
+            "path_prefixes": [],
+            "path_patterns": [],
+            "auto_verify": null
+          }
+        ],
+        "discovery_source": "PACKAGE_MANAGER",
+        "confidence": "MEDIUM",
+        "verification_status": "runtime_unverified"
+      },
+      {
+        "component_id": "CMP_878cbb7a6ff42c19d880d902",
+        "package_name": "com.insecureshop",
+        "component_name": "com.insecureshop.ResultActivity",
+        "component_type": "ACTIVITY",
+        "exported": null,
+        "required_permission": null,
+        "permission_protection_level": null,
+        "intent_filters": [],
+        "discovery_source": "PACKAGE_MANAGER",
+        "confidence": "MEDIUM",
+        "verification_status": "runtime_unverified"
+      },
+      {
+        "component_id": "CMP_3935a1a24814892c0eb4c894",
+        "package_name": "com.insecureshop",
+        "component_name": "com.insecureshop.SendingDataViaActionActivity",
+        "component_type": "ACTIVITY",
+        "exported": null,
+        "required_permission": null,
+        "permission_protection_level": null,
+        "intent_filters": [],
+        "discovery_source": "PACKAGE_MANAGER",
+        "confidence": "MEDIUM",
+        "verification_status": "runtime_unverified"
+      },
+      {
+        "component_id": "CMP_6a305b27920766fdab95679d",
+        "package_name": "com.insecureshop",
+        "component_name": "com.insecureshop.WebView2Activity",
+        "component_type": "ACTIVITY",
+        "exported": null,
+        "required_permission": null,
+        "permission_protection_level": null,
+        "intent_filters": [
+          {
+            "resolver_filter_id": "9f97a0d",
+            "required_permission": null,
+            "permission_protection_level": null,
+            "actions": [
+              "com.insecureshop.action.WEBVIEW"
+            ],
+            "categories": [
+              "android.intent.category.DEFAULT",
+              "android.intent.category.BROWSABLE"
+            ],
+            "mime_types": [],
+            "schemes": [],
+            "hosts": [],
+            "ports": [],
+            "paths": [],
+            "path_prefixes": [],
+            "path_patterns": [],
+            "auto_verify": null
+          }
+        ],
+        "discovery_source": "PACKAGE_MANAGER",
+        "confidence": "MEDIUM",
+        "verification_status": "runtime_unverified"
+      },
+      {
+        "component_id": "CMP_9f78da61c8a8940af8978201",
+        "package_name": "com.insecureshop",
+        "component_name": "com.insecureshop.WebViewActivity",
+        "component_type": "ACTIVITY",
+        "exported": null,
+        "required_permission": null,
+        "permission_protection_level": null,
+        "intent_filters": [
+          {
+            "resolver_filter_id": "e2f9f37",
+            "required_permission": null,
+            "permission_protection_level": null,
+            "actions": [
+              "android.intent.action.VIEW"
+            ],
+            "categories": [
+              "android.intent.category.DEFAULT",
+              "android.intent.category.BROWSABLE"
+            ],
+            "mime_types": [],
+            "schemes": [
+              "insecureshop"
+            ],
+            "hosts": [
+              "com.insecureshop"
+            ],
+            "ports": [],
+            "paths": [],
+            "path_prefixes": [],
+            "path_patterns": [],
+            "auto_verify": null
+          }
+        ],
+        "discovery_source": "PACKAGE_MANAGER",
+        "confidence": "MEDIUM",
+        "verification_status": "runtime_unverified"
+      }
+    ],
+    "requested_permissions": [
+      "android.permission.INTERNET",
+      "android.permission.POST_NOTIFICATIONS",
+      "android.permission.READ_CONTACTS",
+      "android.permission.READ_EXTERNAL_STORAGE",
+      "android.permission.READ_MEDIA_AUDIO",
+      "android.permission.READ_MEDIA_IMAGES",
+      "android.permission.READ_MEDIA_VIDEO",
+      "android.permission.WAKE_LOCK",
+      "android.permission.WRITE_EXTERNAL_STORAGE"
+    ],
+    "declared_permissions": [
+      "com.insecureshop.permission.READ"
+    ],
+    "processes": [
+      {
+        "pid": 32237,
+        "name": "com.insecureshop",
+        "state": "S<",
+        "uid": 10292
+      }
+    ],
+    "discovery": {
+      "package_name": "com.insecureshop",
+      "components": [
+        {
+          "component_id": "CMP_03056c6867e6c42c0a1b4943",
+          "package_name": "com.insecureshop",
+          "component_name": "android.app.AppDetailsActivity",
+          "component_type": "ACTIVITY",
+          "exported": null,
+          "required_permission": null,
+          "permission_protection_level": null,
+          "intent_filters": [],
+          "discovery_source": "PACKAGE_MANAGER",
+          "confidence": "MEDIUM",
+          "verification_status": "runtime_unverified"
+        },
+        {
+          "component_id": "CMP_8eb252ad1b21e1a0803e5bce",
+          "package_name": "com.insecureshop",
+          "component_name": "com.insecureshop.AboutUsActivity",
+          "component_type": "ACTIVITY",
+          "exported": null,
+          "required_permission": null,
+          "permission_protection_level": null,
+          "intent_filters": [],
+          "discovery_source": "PACKAGE_MANAGER",
+          "confidence": "MEDIUM",
+          "verification_status": "runtime_unverified"
+        },
+        {
+          "component_id": "CMP_5118dea7648b393400ec3c61",
+          "package_name": "com.insecureshop",
+          "component_name": "com.insecureshop.CartListActivity",
+          "component_type": "ACTIVITY",
+          "exported": null,
+          "required_permission": null,
+          "permission_protection_level": null,
+          "intent_filters": [],
+          "discovery_source": "PACKAGE_MANAGER",
+          "confidence": "MEDIUM",
+          "verification_status": "runtime_unverified"
+        },
+        {
+          "component_id": "CMP_cedf2dada585267a5048e82e",
+          "package_name": "com.insecureshop",
+          "component_name": "com.insecureshop.ChooserActivity",
+          "component_type": "ACTIVITY",
+          "exported": null,
+          "required_permission": null,
+          "permission_protection_level": null,
+          "intent_filters": [
+            {
+              "resolver_filter_id": "5f5d85b",
+              "required_permission": null,
+              "permission_protection_level": null,
+              "actions": [
+                "android.intent.action.SEND"
+              ],
+              "categories": [
+                "android.intent.category.DEFAULT"
+              ],
+              "mime_types": [
+                "application",
+                "audio",
+                "image",
+                "text",
+                "video"
+              ],
+              "schemes": [],
+              "hosts": [],
+              "ports": [],
+              "paths": [],
+              "path_prefixes": [],
+              "path_patterns": [],
+              "auto_verify": null
+            },
+            {
+              "resolver_filter_id": "7d48b6a",
+              "required_permission": null,
+              "permission_protection_level": null,
+              "actions": [
+                "android.intent.action.VIEW"
+              ],
+              "categories": [
+                "android.intent.category.DEFAULT"
+              ],
+              "mime_types": [],
+              "schemes": [],
+              "hosts": [],
+              "ports": [],
+              "paths": [],
+              "path_prefixes": [],
+              "path_patterns": [],
+              "auto_verify": null
+            }
+          ],
+          "discovery_source": "PACKAGE_MANAGER",
+          "confidence": "MEDIUM",
+          "verification_status": "runtime_unverified"
+        },
+        {
+          "component_id": "CMP_180e0e6af8686d0342a7b4c5",
+          "package_name": "com.insecureshop",
+          "component_name": "com.insecureshop.LoginActivity",
+          "component_type": "ACTIVITY",
+          "exported": null,
+          "required_permission": null,
+          "permission_protection_level": null,
+          "intent_filters": [],
+          "discovery_source": "PACKAGE_MANAGER",
+          "confidence": "MEDIUM",
+          "verification_status": "runtime_unverified"
+        },
+        {
+          "component_id": "CMP_c99e85c83a3d89d6a847a8ab",
+          "package_name": "com.insecureshop",
+          "component_name": "com.insecureshop.PrivateActivity",
+          "component_type": "ACTIVITY",
+          "exported": null,
+          "required_permission": null,
+          "permission_protection_level": null,
+          "intent_filters": [],
+          "discovery_source": "PACKAGE_MANAGER",
+          "confidence": "MEDIUM",
+          "verification_status": "runtime_unverified"
+        },
+        {
+          "component_id": "CMP_aed28d8e9c4f28df786c3028",
+          "package_name": "com.insecureshop",
+          "component_name": "com.insecureshop.ProductListActivity",
+          "component_type": "ACTIVITY",
+          "exported": null,
+          "required_permission": null,
+          "permission_protection_level": null,
+          "intent_filters": [
+            {
+              "resolver_filter_id": "96e91d1",
+              "required_permission": null,
+              "permission_protection_level": null,
+              "actions": [
+                "android.intent.action.MAIN"
+              ],
+              "categories": [
+                "android.intent.category.LAUNCHER"
+              ],
+              "mime_types": [],
+              "schemes": [],
+              "hosts": [],
+              "ports": [],
+              "paths": [],
+              "path_prefixes": [],
+              "path_patterns": [],
+              "auto_verify": null
+            }
+          ],
+          "discovery_source": "PACKAGE_MANAGER",
+          "confidence": "MEDIUM",
+          "verification_status": "runtime_unverified"
+        },
+        {
+          "component_id": "CMP_878cbb7a6ff42c19d880d902",
+          "package_name": "com.insecureshop",
+          "component_name": "com.insecureshop.ResultActivity",
+          "component_type": "ACTIVITY",
+          "exported": null,
+          "required_permission": null,
+          "permission_protection_level": null,
+          "intent_filters": [],
+          "discovery_source": "PACKAGE_MANAGER",
+          "confidence": "MEDIUM",
+          "verification_status": "runtime_unverified"
+        },
+        {
+          "component_id": "CMP_3935a1a24814892c0eb4c894",
+          "package_name": "com.insecureshop",
+          "component_name": "com.insecureshop.SendingDataViaActionActivity",
+          "component_type": "ACTIVITY",
+          "exported": null,
+          "required_permission": null,
+          "permission_protection_level": null,
+          "intent_filters": [],
+          "discovery_source": "PACKAGE_MANAGER",
+          "confidence": "MEDIUM",
+          "verification_status": "runtime_unverified"
+        },
+        {
+          "component_id": "CMP_6a305b27920766fdab95679d",
+          "package_name": "com.insecureshop",
+          "component_name": "com.insecureshop.WebView2Activity",
+          "component_type": "ACTIVITY",
+          "exported": null,
+          "required_permission": null,
+          "permission_protection_level": null,
+          "intent_filters": [
+            {
+              "resolver_filter_id": "9f97a0d",
+              "required_permission": null,
+              "permission_protection_level": null,
+              "actions": [
+                "com.insecureshop.action.WEBVIEW"
+              ],
+              "categories": [
+                "android.intent.category.DEFAULT",
+                "android.intent.category.BROWSABLE"
+              ],
+              "mime_types": [],
+              "schemes": [],
+              "hosts": [],
+              "ports": [],
+              "paths": [],
+              "path_prefixes": [],
+              "path_patterns": [],
+              "auto_verify": null
+            }
+          ],
+          "discovery_source": "PACKAGE_MANAGER",
+          "confidence": "MEDIUM",
+          "verification_status": "runtime_unverified"
+        },
+        {
+          "component_id": "CMP_9f78da61c8a8940af8978201",
+          "package_name": "com.insecureshop",
+          "component_name": "com.insecureshop.WebViewActivity",
+          "component_type": "ACTIVITY",
+          "exported": null,
+          "required_permission": null,
+          "permission_protection_level": null,
+          "intent_filters": [
+            {
+              "resolver_filter_id": "e2f9f37",
+              "required_permission": null,
+              "permission_protection_level": null,
+              "actions": [
+                "android.intent.action.VIEW"
+              ],
+              "categories": [
+                "android.intent.category.DEFAULT",
+                "android.intent.category.BROWSABLE"
+              ],
+              "mime_types": [],
+              "schemes": [
+                "insecureshop"
+              ],
+              "hosts": [
+                "com.insecureshop"
+              ],
+              "ports": [],
+              "paths": [],
+              "path_prefixes": [],
+              "path_patterns": [],
+              "auto_verify": null
+            }
+          ],
+          "discovery_source": "PACKAGE_MANAGER",
+          "confidence": "MEDIUM",
+          "verification_status": "runtime_unverified"
+        },
+        {
+          "component_id": "CMP_731d4e0682b92a723a338ecd",
+          "package_name": "com.insecureshop",
+          "component_name": "net.gotev.uploadservice.UploadService",
+          "component_type": "SERVICE",
+          "exported": null,
+          "required_permission": null,
+          "permission_protection_level": null,
+          "intent_filters": [],
+          "discovery_source": "PACKAGE_MANAGER",
+          "confidence": "MEDIUM",
+          "verification_status": "runtime_unverified"
+        }
+      ],
+      "deep_links": [
+        {
+          "route_id": "DLR_c771c19aaded81f04ba0f1d0",
+          "component_id": "CMP_9f78da61c8a8940af8978201",
+          "package_name": "com.insecureshop",
+          "component_name": "com.insecureshop.WebViewActivity",
+          "scheme": "insecureshop",
+          "host": "com.insecureshop",
+          "port": null,
+          "path": null,
+          "path_prefix": null,
+          "path_pattern": null,
+          "parameter_names": [],
+          "intent_action": "android.intent.action.VIEW",
+          "categories": [
+            "android.intent.category.DEFAULT",
+            "android.intent.category.BROWSABLE"
+          ],
+          "mime_types": [],
+          "auto_verify": null,
+          "discovery_source": "PACKAGE_MANAGER",
+          "confidence": "MEDIUM",
+          "verification_status": "runtime_unverified"
+        }
+      ],
+      "discovered_component_count": 12,
+      "discovered_route_count": 1,
+      "components_truncated": 0,
+      "routes_truncated": 0,
+      "limitations": [
+        "Package Manager rows are declaration evidence; exported state, runtime delivery and caller identity are not inferred",
+        "Package Manager omitted Receiver Resolver Table: empty resolver tables are not treated as proof of absent components",
+        "Package Manager omitted Service Resolver Table: empty resolver tables are not treated as proof of absent components",
+        "Null exported or permission values are unknown, not proof that no protection exists",
+        "Deep Link routes remain runtime_unverified until a matching runtime Intent is observed"
+      ],
+      "source_dump_sha256": "39b5aa7c578bddcf85d6a5b677b79254363f7437f53cc0efddb484ecde7fee28",
+      "runtime_verified": false
+    },
+    "target_binding": {
+      "device_serial": "9B071FFBA005TL",
+      "package_name": "com.insecureshop",
+      "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd"
+    },
+    "discovery_timestamp": "2026-12-15T03:00:20.860989Z",
+    "manifest_evidence_ref": "pm://9B071FFBA005TL/com.insecureshop/manifest/39b5aa7c578bddcf85d6a5b677b79254363f7437f53cc0efddb484ecde7fee28",
+    "target_evidence_ref": "installed-app://9B071FFBA005TL/com.insecureshop/a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
+    "package_manager_dump_sha256": "39b5aa7c578bddcf85d6a5b677b79254363f7437f53cc0efddb484ecde7fee28",
+    "limitations": [
+      "Package Manager rows are declaration evidence; exported state, runtime delivery and caller identity are not inferred",
+      "Package Manager omitted Receiver Resolver Table: empty resolver tables are not treated as proof of absent components",
+      "Package Manager omitted Service Resolver Table: empty resolver tables are not treated as proof of absent components",
+      "Null exported or permission values are unknown, not proof that no protection exists",
+      "Deep Link routes remain runtime_unverified until a matching runtime Intent is observed"
+    ],
+    "blocked_reasons": [],
+    "source": "DEVICE_PREFLIGHT"
+  },
+  "frida": {
+    "client_version": "17.31.0",
+    "server_version": null,
+    "client_available": true,
+    "server_reachable": true,
+    "compatible": null,
+    "attach_verified": true,
+    "attach_session_id": "SES_df9037fdbcb34dcda665e1a04769944f",
+    "compatibility_diagnostic": "Real attach passed; Hook compatibility is proven only by governed Artifact Evidence"
+  },
+  "tests": [
+    {
+      "status": "DEVICE_LIVE",
+      "overall_status": "DEVICE_LIVE",
+      "intent_delivery_live": {
+        "status": "PASS",
+        "reason": "Governed Intent Dispatch and target Activity RECEIVED Evidence are complete",
+        "dispatch_id": "DSP_045b7d05871f4e288eb4b3f8c98d3cd3",
+        "activity_received": true
+      },
+      "webview_runtime_observation_live": {
+        "status": "PASS",
+        "reason": "At least one post-Dispatch WebView invocation is bound to the receiving Activity instance",
+        "dispatch_id": "DSP_045b7d05871f4e288eb4b3f8c98d3cd3",
+        "observed_event_count": 6,
+        "target_activity_event_count": 6,
+        "process_level_event_count": 0,
+        "ambiguous_event_count": 0,
+        "unattributed_event_count": 0,
+        "excluded_pre_dispatch_event_count": 0,
+        "hook_installed": true
+      },
+      "limitations": [],
+      "blocked_reasons": [],
+      "validation_id": "VAL_318bc4af9b184ff094696ce4527cf21f",
+      "task_id": "TASK_402352c999f0ccbc76e9de6d0c094ce7",
+      "execution_id": "EXE_3439dad0af7d4d2c8fe3612051e5ac9a",
+      "candidate_id": "CAND_5f65a561bef4b0f6b0a1d24b",
+      "plan_id": "IVP_23bde1d1d9fc6747a1c2dec9",
+      "activity": "com.insecureshop.WebViewActivity",
+      "intent_type": "DEEP_LINK",
+      "action": "android.intent.action.VIEW",
+      "categories": [
+        "android.intent.category.DEFAULT",
+        "android.intent.category.BROWSABLE"
+      ],
+      "uri": "insecureshop://com.insecureshop",
+      "dispatch_id": "DSP_045b7d05871f4e288eb4b3f8c98d3cd3",
+      "dispatch_started_at": "2026-12-15T03:02:39.612671+00:00",
+      "dispatch_monotonic_ms": 1190214854,
+      "dispatch_status": "SENT",
+      "resolver_status": "RESOLVER_MATCHED",
+      "resolver_candidates": [
+        "com.insecureshop/com.insecureshop.WebViewActivity"
+      ],
+      "resolved_activity": "com.insecureshop.WebViewActivity",
+      "activity_received": true,
+      "received_at": "2026-12-15T03:02:39.646007+00:00",
+      "observation_status": "RECEIVED",
+      "hook_statuses": {
+        "Activity.onCreate": "INSTALLED",
+        "Activity.onNewIntent": "INSTALLED",
+        "Activity.onStart": "INSTALLED",
+        "Activity.onResume": "INSTALLED",
+        "Activity.onPause": "INSTALLED",
+        "Activity.onStop": "INSTALLED",
+        "Activity.onDestroy": "INSTALLED",
+        "WebView.$init": "INSTALLED",
+        "WebView.loadUrl": "INSTALLED",
+        "WebView.loadData": "INSTALLED",
+        "WebView.loadDataWithBaseURL": "INSTALLED",
+        "WebView.setWebViewClient": "INSTALLED",
+        "WebView.addJavascriptInterface": "INSTALLED",
+        "WebViewClient.shouldOverrideUrlLoading": "INSTALLED"
+      },
+      "webview_observations": [
+        {
+          "process_identity": "pi.v1.8760daf26c4524b0f22c6377bb044093",
+          "dispatch_id": "DSP_045b7d05871f4e288eb4b3f8c98d3cd3",
+          "activity": "com.insecureshop.WebViewActivity",
+          "activity_class": "com.insecureshop.WebViewActivity",
+          "activity_instance_id": "152809182",
+          "activity_lifecycle_state": "CREATED",
+          "context_class": "com.insecureshop.WebViewActivity",
+          "webview_instance": "56029316",
+          "webview_instance_id": "56029316",
+          "hook_name": "WebView.$init",
+          "hook_status": "INVOKED",
+          "method_invocation": "$init",
+          "observed_url": null,
+          "timestamp": "2026-12-15T03:02:39.667894Z",
+          "event_timestamp": "2026-12-15T03:02:39.667894Z",
+          "event_monotonic_ms": 1190214910,
+          "received_wall_time": "2026-12-15T03:02:39.646007Z",
+          "received_monotonic_time": 1190214888,
+          "attribution": "TARGET_ACTIVITY_OBSERVED",
+          "attribution_reason": "WebView event is strictly later than the exact Activity instance RECEIVED boundary for this Dispatch",
+          "source": "FRIDA_RUNTIME",
+          "artifact_hash": "312776e7f52a222e86e7d22b92e08ab3252978c6355dda28b621a35f8bc30d64",
+          "evidence_ref": "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/6",
+          "detail": null
+        },
+        {
+          "process_identity": "pi.v1.8760daf26c4524b0f22c6377bb044093",
+          "dispatch_id": "DSP_045b7d05871f4e288eb4b3f8c98d3cd3",
+          "activity": "com.insecureshop.WebViewActivity",
+          "activity_class": "com.insecureshop.WebViewActivity",
+          "activity_instance_id": "152809182",
+          "activity_lifecycle_state": "CREATED",
+          "context_class": "com.insecureshop.WebViewActivity",
+          "webview_instance": "56029316",
+          "webview_instance_id": "56029316",
+          "hook_name": "WebView.$init",
+          "hook_status": "INVOKED",
+          "method_invocation": "$init",
+          "observed_url": null,
+          "timestamp": "2026-12-15T03:02:39.668457Z",
+          "event_timestamp": "2026-12-15T03:02:39.668457Z",
+          "event_monotonic_ms": 1190214911,
+          "received_wall_time": "2026-12-15T03:02:39.646007Z",
+          "received_monotonic_time": 1190214888,
+          "attribution": "TARGET_ACTIVITY_OBSERVED",
+          "attribution_reason": "WebView event is strictly later than the exact Activity instance RECEIVED boundary for this Dispatch",
+          "source": "FRIDA_RUNTIME",
+          "artifact_hash": "312776e7f52a222e86e7d22b92e08ab3252978c6355dda28b621a35f8bc30d64",
+          "evidence_ref": "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/7",
+          "detail": null
+        },
+        {
+          "process_identity": "pi.v1.8760daf26c4524b0f22c6377bb044093",
+          "dispatch_id": "DSP_045b7d05871f4e288eb4b3f8c98d3cd3",
+          "activity": "com.insecureshop.WebViewActivity",
+          "activity_class": "com.insecureshop.WebViewActivity",
+          "activity_instance_id": "152809182",
+          "activity_lifecycle_state": "CREATED",
+          "context_class": "com.insecureshop.WebViewActivity",
+          "webview_instance": "56029316",
+          "webview_instance_id": "56029316",
+          "hook_name": "WebView.$init",
+          "hook_status": "INVOKED",
+          "method_invocation": "$init",
+          "observed_url": null,
+          "timestamp": "2026-12-15T03:02:39.669328Z",
+          "event_timestamp": "2026-12-15T03:02:39.669328Z",
+          "event_monotonic_ms": 1190214912,
+          "received_wall_time": "2026-12-15T03:02:39.646007Z",
+          "received_monotonic_time": 1190214888,
+          "attribution": "TARGET_ACTIVITY_OBSERVED",
+          "attribution_reason": "WebView event is strictly later than the exact Activity instance RECEIVED boundary for this Dispatch",
+          "source": "FRIDA_RUNTIME",
+          "artifact_hash": "312776e7f52a222e86e7d22b92e08ab3252978c6355dda28b621a35f8bc30d64",
+          "evidence_ref": "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/8",
+          "detail": null
+        },
+        {
+          "process_identity": "pi.v1.8760daf26c4524b0f22c6377bb044093",
+          "dispatch_id": "DSP_045b7d05871f4e288eb4b3f8c98d3cd3",
+          "activity": "com.insecureshop.WebViewActivity",
+          "activity_class": "com.insecureshop.WebViewActivity",
+          "activity_instance_id": "152809182",
+          "activity_lifecycle_state": "CREATED",
+          "context_class": "com.insecureshop.WebViewActivity",
+          "webview_instance": "56029316",
+          "webview_instance_id": "56029316",
+          "hook_name": "WebView.$init",
+          "hook_status": "INVOKED",
+          "method_invocation": "$init",
+          "observed_url": null,
+          "timestamp": "2026-12-15T03:02:39.670631Z",
+          "event_timestamp": "2026-12-15T03:02:39.670631Z",
+          "event_monotonic_ms": 1190214913,
+          "received_wall_time": "2026-12-15T03:02:39.646007Z",
+          "received_monotonic_time": 1190214888,
+          "attribution": "TARGET_ACTIVITY_OBSERVED",
+          "attribution_reason": "WebView event is strictly later than the exact Activity instance RECEIVED boundary for this Dispatch",
+          "source": "FRIDA_RUNTIME",
+          "artifact_hash": "312776e7f52a222e86e7d22b92e08ab3252978c6355dda28b621a35f8bc30d64",
+          "evidence_ref": "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/9",
+          "detail": null
+        },
+        {
+          "process_identity": "pi.v1.8760daf26c4524b0f22c6377bb044093",
+          "dispatch_id": "DSP_045b7d05871f4e288eb4b3f8c98d3cd3",
+          "activity": "com.insecureshop.WebViewActivity",
+          "activity_class": "com.insecureshop.WebViewActivity",
+          "activity_instance_id": "152809182",
+          "activity_lifecycle_state": "CREATED",
+          "context_class": "com.insecureshop.WebViewActivity",
+          "webview_instance": "56029316",
+          "webview_instance_id": "56029316",
+          "hook_name": "WebView.setWebViewClient",
+          "hook_status": "INVOKED",
+          "method_invocation": "setWebViewClient",
+          "observed_url": null,
+          "timestamp": "2026-12-15T03:02:39.680129Z",
+          "event_timestamp": "2026-12-15T03:02:39.680129Z",
+          "event_monotonic_ms": 1190214922,
+          "received_wall_time": "2026-12-15T03:02:39.646007Z",
+          "received_monotonic_time": 1190214888,
+          "attribution": "TARGET_ACTIVITY_OBSERVED",
+          "attribution_reason": "WebView event is strictly later than the exact Activity instance RECEIVED boundary for this Dispatch",
+          "source": "FRIDA_RUNTIME",
+          "artifact_hash": "312776e7f52a222e86e7d22b92e08ab3252978c6355dda28b621a35f8bc30d64",
+          "evidence_ref": "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/10",
+          "detail": null
+        },
+        {
+          "process_identity": "pi.v1.8760daf26c4524b0f22c6377bb044093",
+          "dispatch_id": "DSP_045b7d05871f4e288eb4b3f8c98d3cd3",
+          "activity": "com.insecureshop.WebViewActivity",
+          "activity_class": "com.insecureshop.WebViewActivity",
+          "activity_instance_id": "152809182",
+          "activity_lifecycle_state": "CREATED",
+          "context_class": "com.insecureshop.WebViewActivity",
+          "webview_instance": "56029316",
+          "webview_instance_id": "56029316",
+          "hook_name": "WebView.loadUrl",
+          "hook_status": "INVOKED",
+          "method_invocation": "loadUrl",
+          "observed_url": null,
+          "timestamp": "2026-12-15T03:02:39.691615Z",
+          "event_timestamp": "2026-12-15T03:02:39.691615Z",
+          "event_monotonic_ms": 1190214934,
+          "received_wall_time": "2026-12-15T03:02:39.646007Z",
+          "received_monotonic_time": 1190214888,
+          "attribution": "TARGET_ACTIVITY_OBSERVED",
+          "attribution_reason": "WebView event is strictly later than the exact Activity instance RECEIVED boundary for this Dispatch",
+          "source": "FRIDA_RUNTIME",
+          "artifact_hash": "312776e7f52a222e86e7d22b92e08ab3252978c6355dda28b621a35f8bc30d64",
+          "evidence_ref": "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/11",
+          "detail": null
+        }
+      ],
+      "runtime_events": [
+        {
+          "process_identity": "pi.v1.8760daf26c4524b0f22c6377bb044093",
+          "dispatch_id": "DSP_045b7d05871f4e288eb4b3f8c98d3cd3",
+          "activity": "com.insecureshop.WebViewActivity",
+          "activity_class": "com.insecureshop.WebViewActivity",
+          "activity_instance_id": "152809182",
+          "activity_lifecycle_state": "CREATED",
+          "context_class": null,
+          "webview_instance": null,
+          "webview_instance_id": null,
+          "hook_name": "Activity.onCreate",
+          "hook_status": "INVOKED",
+          "method_invocation": "Activity.onCreate",
+          "observed_url": "insecureshop://com.insecureshop",
+          "timestamp": "2026-12-15T03:02:39.646007Z",
+          "event_timestamp": "2026-12-15T03:02:39.646007Z",
+          "event_monotonic_ms": 1190214888,
+          "received_wall_time": "2026-12-15T03:02:39.646007Z",
+          "received_monotonic_time": 1190214888,
+          "attribution": "TARGET_ACTIVITY_OBSERVED",
+          "attribution_reason": "The hooked receiver is the Activity that received this Dispatch",
+          "source": "FRIDA_RUNTIME",
+          "artifact_hash": "312776e7f52a222e86e7d22b92e08ab3252978c6355dda28b621a35f8bc30d64",
+          "evidence_ref": "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/5",
+          "detail": null
+        },
+        {
+          "process_identity": "pi.v1.8760daf26c4524b0f22c6377bb044093",
+          "dispatch_id": "DSP_045b7d05871f4e288eb4b3f8c98d3cd3",
+          "activity": "com.insecureshop.WebViewActivity",
+          "activity_class": "com.insecureshop.WebViewActivity",
+          "activity_instance_id": "152809182",
+          "activity_lifecycle_state": "CREATED",
+          "context_class": "com.insecureshop.WebViewActivity",
+          "webview_instance": "56029316",
+          "webview_instance_id": "56029316",
+          "hook_name": "WebView.$init",
+          "hook_status": "INVOKED",
+          "method_invocation": "$init",
+          "observed_url": null,
+          "timestamp": "2026-12-15T03:02:39.667894Z",
+          "event_timestamp": "2026-12-15T03:02:39.667894Z",
+          "event_monotonic_ms": 1190214910,
+          "received_wall_time": "2026-12-15T03:02:39.646007Z",
+          "received_monotonic_time": 1190214888,
+          "attribution": "TARGET_ACTIVITY_OBSERVED",
+          "attribution_reason": "WebView event is strictly later than the exact Activity instance RECEIVED boundary for this Dispatch",
+          "source": "FRIDA_RUNTIME",
+          "artifact_hash": "312776e7f52a222e86e7d22b92e08ab3252978c6355dda28b621a35f8bc30d64",
+          "evidence_ref": "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/6",
+          "detail": null
+        },
+        {
+          "process_identity": "pi.v1.8760daf26c4524b0f22c6377bb044093",
+          "dispatch_id": "DSP_045b7d05871f4e288eb4b3f8c98d3cd3",
+          "activity": "com.insecureshop.WebViewActivity",
+          "activity_class": "com.insecureshop.WebViewActivity",
+          "activity_instance_id": "152809182",
+          "activity_lifecycle_state": "CREATED",
+          "context_class": "com.insecureshop.WebViewActivity",
+          "webview_instance": "56029316",
+          "webview_instance_id": "56029316",
+          "hook_name": "WebView.$init",
+          "hook_status": "INVOKED",
+          "method_invocation": "$init",
+          "observed_url": null,
+          "timestamp": "2026-12-15T03:02:39.668457Z",
+          "event_timestamp": "2026-12-15T03:02:39.668457Z",
+          "event_monotonic_ms": 1190214911,
+          "received_wall_time": "2026-12-15T03:02:39.646007Z",
+          "received_monotonic_time": 1190214888,
+          "attribution": "TARGET_ACTIVITY_OBSERVED",
+          "attribution_reason": "WebView event is strictly later than the exact Activity instance RECEIVED boundary for this Dispatch",
+          "source": "FRIDA_RUNTIME",
+          "artifact_hash": "312776e7f52a222e86e7d22b92e08ab3252978c6355dda28b621a35f8bc30d64",
+          "evidence_ref": "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/7",
+          "detail": null
+        },
+        {
+          "process_identity": "pi.v1.8760daf26c4524b0f22c6377bb044093",
+          "dispatch_id": "DSP_045b7d05871f4e288eb4b3f8c98d3cd3",
+          "activity": "com.insecureshop.WebViewActivity",
+          "activity_class": "com.insecureshop.WebViewActivity",
+          "activity_instance_id": "152809182",
+          "activity_lifecycle_state": "CREATED",
+          "context_class": "com.insecureshop.WebViewActivity",
+          "webview_instance": "56029316",
+          "webview_instance_id": "56029316",
+          "hook_name": "WebView.$init",
+          "hook_status": "INVOKED",
+          "method_invocation": "$init",
+          "observed_url": null,
+          "timestamp": "2026-12-15T03:02:39.669328Z",
+          "event_timestamp": "2026-12-15T03:02:39.669328Z",
+          "event_monotonic_ms": 1190214912,
+          "received_wall_time": "2026-12-15T03:02:39.646007Z",
+          "received_monotonic_time": 1190214888,
+          "attribution": "TARGET_ACTIVITY_OBSERVED",
+          "attribution_reason": "WebView event is strictly later than the exact Activity instance RECEIVED boundary for this Dispatch",
+          "source": "FRIDA_RUNTIME",
+          "artifact_hash": "312776e7f52a222e86e7d22b92e08ab3252978c6355dda28b621a35f8bc30d64",
+          "evidence_ref": "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/8",
+          "detail": null
+        },
+        {
+          "process_identity": "pi.v1.8760daf26c4524b0f22c6377bb044093",
+          "dispatch_id": "DSP_045b7d05871f4e288eb4b3f8c98d3cd3",
+          "activity": "com.insecureshop.WebViewActivity",
+          "activity_class": "com.insecureshop.WebViewActivity",
+          "activity_instance_id": "152809182",
+          "activity_lifecycle_state": "CREATED",
+          "context_class": "com.insecureshop.WebViewActivity",
+          "webview_instance": "56029316",
+          "webview_instance_id": "56029316",
+          "hook_name": "WebView.$init",
+          "hook_status": "INVOKED",
+          "method_invocation": "$init",
+          "observed_url": null,
+          "timestamp": "2026-12-15T03:02:39.670631Z",
+          "event_timestamp": "2026-12-15T03:02:39.670631Z",
+          "event_monotonic_ms": 1190214913,
+          "received_wall_time": "2026-12-15T03:02:39.646007Z",
+          "received_monotonic_time": 1190214888,
+          "attribution": "TARGET_ACTIVITY_OBSERVED",
+          "attribution_reason": "WebView event is strictly later than the exact Activity instance RECEIVED boundary for this Dispatch",
+          "source": "FRIDA_RUNTIME",
+          "artifact_hash": "312776e7f52a222e86e7d22b92e08ab3252978c6355dda28b621a35f8bc30d64",
+          "evidence_ref": "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/9",
+          "detail": null
+        },
+        {
+          "process_identity": "pi.v1.8760daf26c4524b0f22c6377bb044093",
+          "dispatch_id": "DSP_045b7d05871f4e288eb4b3f8c98d3cd3",
+          "activity": "com.insecureshop.WebViewActivity",
+          "activity_class": "com.insecureshop.WebViewActivity",
+          "activity_instance_id": "152809182",
+          "activity_lifecycle_state": "CREATED",
+          "context_class": "com.insecureshop.WebViewActivity",
+          "webview_instance": "56029316",
+          "webview_instance_id": "56029316",
+          "hook_name": "WebView.setWebViewClient",
+          "hook_status": "INVOKED",
+          "method_invocation": "setWebViewClient",
+          "observed_url": null,
+          "timestamp": "2026-12-15T03:02:39.680129Z",
+          "event_timestamp": "2026-12-15T03:02:39.680129Z",
+          "event_monotonic_ms": 1190214922,
+          "received_wall_time": "2026-12-15T03:02:39.646007Z",
+          "received_monotonic_time": 1190214888,
+          "attribution": "TARGET_ACTIVITY_OBSERVED",
+          "attribution_reason": "WebView event is strictly later than the exact Activity instance RECEIVED boundary for this Dispatch",
+          "source": "FRIDA_RUNTIME",
+          "artifact_hash": "312776e7f52a222e86e7d22b92e08ab3252978c6355dda28b621a35f8bc30d64",
+          "evidence_ref": "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/10",
+          "detail": null
+        },
+        {
+          "process_identity": "pi.v1.8760daf26c4524b0f22c6377bb044093",
+          "dispatch_id": "DSP_045b7d05871f4e288eb4b3f8c98d3cd3",
+          "activity": "com.insecureshop.WebViewActivity",
+          "activity_class": "com.insecureshop.WebViewActivity",
+          "activity_instance_id": "152809182",
+          "activity_lifecycle_state": "CREATED",
+          "context_class": "com.insecureshop.WebViewActivity",
+          "webview_instance": "56029316",
+          "webview_instance_id": "56029316",
+          "hook_name": "WebView.loadUrl",
+          "hook_status": "INVOKED",
+          "method_invocation": "loadUrl",
+          "observed_url": null,
+          "timestamp": "2026-12-15T03:02:39.691615Z",
+          "event_timestamp": "2026-12-15T03:02:39.691615Z",
+          "event_monotonic_ms": 1190214934,
+          "received_wall_time": "2026-12-15T03:02:39.646007Z",
+          "received_monotonic_time": 1190214888,
+          "attribution": "TARGET_ACTIVITY_OBSERVED",
+          "attribution_reason": "WebView event is strictly later than the exact Activity instance RECEIVED boundary for this Dispatch",
+          "source": "FRIDA_RUNTIME",
+          "artifact_hash": "312776e7f52a222e86e7d22b92e08ab3252978c6355dda28b621a35f8bc30d64",
+          "evidence_ref": "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/11",
+          "detail": null
+        }
+      ],
+      "evidence_chain_status": "COMPLETE",
+      "evidence_refs": [
+        "task://TASK_b46756fc462149a7a5f487e30ed644e8/result",
+        "validation://VAL_318bc4af9b184ff094696ce4527cf21f/plan",
+        "validation://VAL_318bc4af9b184ff094696ce4527cf21f/script/312776e7f52a222e86e7d22b92e08ab3252978c6355dda28b621a35f8bc30d64",
+        "validation://VAL_318bc4af9b184ff094696ce4527cf21f/authorization/AUT_3a64e2661d654bf3be0573ce40d771d1",
+        "task://TASK_402352c999f0ccbc76e9de6d0c094ce7/result",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/evidence",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/1",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/2",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/3",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/4",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/5",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/6",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/7",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/8",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/9",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/10",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/11",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/12"
+      ],
+      "observation_refs": [
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/1",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/2",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/3",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/4",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/5",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/6",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/7",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/8",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/9",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/10",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/11",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/12",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/6",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/7",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/8",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/9",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/10",
+        "script://EXE_3439dad0af7d4d2c8fe3612051e5ac9a/message/11"
+      ],
+      "failure_reason": null,
+      "security_outcome": "NOT_EVALUATED",
+      "business_outcome_verified": false
+    }
+  ],
+  "not_run": [],
+  "security_outcome": "NOT_EVALUATED",
+  "surface_task_id": "TASK_cb78fbf5f4314d8d82ea6907e9cca164",
+  "analysis_task_id": "TASK_b46756fc462149a7a5f487e30ed644e8",
+  "discovered_candidates": [
+    {
+      "risk_level": "LOW",
+      "risk_reasons": [
+        {
+          "code": "EXPORTED_UNKNOWN",
+          "message": "The exported state is unknown and was not inferred from resolver rows or component names",
+          "supporting_evidence_refs": [
+            "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+          ],
+          "supporting_evidence_refs_truncated": 0,
+          "missing_evidence": [
+            "Exported declaration is unavailable"
+          ]
+        },
+        {
+          "code": "RUNTIME_EVIDENCE_MISSING",
+          "message": "No linked runtime Observation is available; absence is not a safety verdict",
+          "supporting_evidence_refs": [
+            "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+          ],
+          "supporting_evidence_refs_truncated": 0,
+          "missing_evidence": [
+            "Runtime observation evidence is unavailable"
+          ]
+        }
+      ],
+      "confidence": "LOW",
+      "evidence_refs": [
+        "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+      ],
+      "missing_evidence": [
+        "Runtime observation is not supplied",
+        "Exported declaration is unavailable",
+        "Runtime observation evidence is unavailable"
+      ],
+      "candidate_id": "CAND_132a7cb7ba75c03552ee290b",
+      "package_name": "com.insecureshop",
+      "component_name": "com.insecureshop.ResultActivity",
+      "component_type": "ACTIVITY",
+      "intent_surface_id": "TASK_cb78fbf5f4314d8d82ea6907e9cca164",
+      "surface_task_ids": [
+        "TASK_cb78fbf5f4314d8d82ea6907e9cca164"
+      ],
+      "observation_task_ids": [],
+      "observation_ids": [],
+      "observation_ids_truncated": 0,
+      "component_id": "CMP_878cbb7a6ff42c19d880d902",
+      "route_ids": [],
+      "route_ids_truncated": 0,
+      "schemes": [],
+      "schemes_truncated": 0,
+      "hosts": [],
+      "hosts_truncated": 0,
+      "paths": [],
+      "paths_truncated": 0,
+      "actions": [],
+      "actions_truncated": 0,
+      "categories": [],
+      "categories_truncated": 0,
+      "exported_status": null,
+      "permission_requirement": null,
+      "permission_protection_level": null,
+      "observed_source": null,
+      "observed_destination": null,
+      "surface_evidence_refs": [
+        "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+      ],
+      "surface_evidence_refs_truncated": 0,
+      "observation_evidence_refs": [],
+      "observation_evidence_refs_truncated": 0,
+      "evidence_refs_truncated": 0,
+      "correlation_status": "partial_match",
+      "match_reasons": [
+        "Declared Surface component is available for offline analysis"
+      ],
+      "match_reasons_truncated": 0,
+      "mismatch_reasons": [],
+      "mismatch_reasons_truncated": 0,
+      "analysis_status": "NEEDS_REVIEW",
+      "missing_evidence_truncated": 0,
+      "delivery_verified": false,
+      "business_outcome_verified": false
+    },
+    {
+      "risk_level": "LOW",
+      "risk_reasons": [
+        {
+          "code": "EXPORTED_UNKNOWN",
+          "message": "The exported state is unknown and was not inferred from resolver rows or component names",
+          "supporting_evidence_refs": [
+            "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+          ],
+          "supporting_evidence_refs_truncated": 0,
+          "missing_evidence": [
+            "Exported declaration is unavailable"
+          ]
+        },
+        {
+          "code": "BROWSABLE_DEEP_LINK",
+          "message": "A BROWSABLE category increases the need for input and caller validation",
+          "supporting_evidence_refs": [
+            "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+          ],
+          "supporting_evidence_refs_truncated": 0,
+          "missing_evidence": []
+        },
+        {
+          "code": "RUNTIME_EVIDENCE_MISSING",
+          "message": "No linked runtime Observation is available; absence is not a safety verdict",
+          "supporting_evidence_refs": [
+            "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+          ],
+          "supporting_evidence_refs_truncated": 0,
+          "missing_evidence": [
+            "Runtime observation evidence is unavailable"
+          ]
+        }
+      ],
+      "confidence": "LOW",
+      "evidence_refs": [
+        "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+      ],
+      "missing_evidence": [
+        "Runtime observation is not supplied",
+        "Exported declaration is unavailable",
+        "Runtime observation evidence is unavailable"
+      ],
+      "candidate_id": "CAND_386052d22798c15e65052b99",
+      "package_name": "com.insecureshop",
+      "component_name": "com.insecureshop.WebView2Activity",
+      "component_type": "ACTIVITY",
+      "intent_surface_id": "TASK_cb78fbf5f4314d8d82ea6907e9cca164",
+      "surface_task_ids": [
+        "TASK_cb78fbf5f4314d8d82ea6907e9cca164"
+      ],
+      "observation_task_ids": [],
+      "observation_ids": [],
+      "observation_ids_truncated": 0,
+      "component_id": "CMP_6a305b27920766fdab95679d",
+      "route_ids": [],
+      "route_ids_truncated": 0,
+      "schemes": [],
+      "schemes_truncated": 0,
+      "hosts": [],
+      "hosts_truncated": 0,
+      "paths": [],
+      "paths_truncated": 0,
+      "actions": [
+        "com.insecureshop.action.WEBVIEW"
+      ],
+      "actions_truncated": 0,
+      "categories": [
+        "android.intent.category.DEFAULT",
+        "android.intent.category.BROWSABLE"
+      ],
+      "categories_truncated": 0,
+      "exported_status": null,
+      "permission_requirement": null,
+      "permission_protection_level": null,
+      "observed_source": null,
+      "observed_destination": null,
+      "surface_evidence_refs": [
+        "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+      ],
+      "surface_evidence_refs_truncated": 0,
+      "observation_evidence_refs": [],
+      "observation_evidence_refs_truncated": 0,
+      "evidence_refs_truncated": 0,
+      "correlation_status": "partial_match",
+      "match_reasons": [
+        "Declared Surface component is available for offline analysis"
+      ],
+      "match_reasons_truncated": 0,
+      "mismatch_reasons": [],
+      "mismatch_reasons_truncated": 0,
+      "analysis_status": "NEEDS_REVIEW",
+      "missing_evidence_truncated": 0,
+      "delivery_verified": false,
+      "business_outcome_verified": false
+    },
+    {
+      "risk_level": "LOW",
+      "risk_reasons": [
+        {
+          "code": "EXPORTED_UNKNOWN",
+          "message": "The exported state is unknown and was not inferred from resolver rows or component names",
+          "supporting_evidence_refs": [
+            "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+          ],
+          "supporting_evidence_refs_truncated": 0,
+          "missing_evidence": [
+            "Exported declaration is unavailable"
+          ]
+        },
+        {
+          "code": "RUNTIME_EVIDENCE_MISSING",
+          "message": "No linked runtime Observation is available; absence is not a safety verdict",
+          "supporting_evidence_refs": [
+            "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+          ],
+          "supporting_evidence_refs_truncated": 0,
+          "missing_evidence": [
+            "Runtime observation evidence is unavailable"
+          ]
+        }
+      ],
+      "confidence": "LOW",
+      "evidence_refs": [
+        "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+      ],
+      "missing_evidence": [
+        "Runtime observation is not supplied",
+        "Exported declaration is unavailable",
+        "Runtime observation evidence is unavailable"
+      ],
+      "candidate_id": "CAND_3ccbfc50c5b1d8764cb84385",
+      "package_name": "com.insecureshop",
+      "component_name": "com.insecureshop.ProductListActivity",
+      "component_type": "ACTIVITY",
+      "intent_surface_id": "TASK_cb78fbf5f4314d8d82ea6907e9cca164",
+      "surface_task_ids": [
+        "TASK_cb78fbf5f4314d8d82ea6907e9cca164"
+      ],
+      "observation_task_ids": [],
+      "observation_ids": [],
+      "observation_ids_truncated": 0,
+      "component_id": "CMP_aed28d8e9c4f28df786c3028",
+      "route_ids": [],
+      "route_ids_truncated": 0,
+      "schemes": [],
+      "schemes_truncated": 0,
+      "hosts": [],
+      "hosts_truncated": 0,
+      "paths": [],
+      "paths_truncated": 0,
+      "actions": [
+        "android.intent.action.MAIN"
+      ],
+      "actions_truncated": 0,
+      "categories": [
+        "android.intent.category.LAUNCHER"
+      ],
+      "categories_truncated": 0,
+      "exported_status": null,
+      "permission_requirement": null,
+      "permission_protection_level": null,
+      "observed_source": null,
+      "observed_destination": null,
+      "surface_evidence_refs": [
+        "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+      ],
+      "surface_evidence_refs_truncated": 0,
+      "observation_evidence_refs": [],
+      "observation_evidence_refs_truncated": 0,
+      "evidence_refs_truncated": 0,
+      "correlation_status": "partial_match",
+      "match_reasons": [
+        "Declared Surface component is available for offline analysis"
+      ],
+      "match_reasons_truncated": 0,
+      "mismatch_reasons": [],
+      "mismatch_reasons_truncated": 0,
+      "analysis_status": "NEEDS_REVIEW",
+      "missing_evidence_truncated": 0,
+      "delivery_verified": false,
+      "business_outcome_verified": false
+    },
+    {
+      "risk_level": "LOW",
+      "risk_reasons": [
+        {
+          "code": "EXPORTED_UNKNOWN",
+          "message": "The exported state is unknown and was not inferred from resolver rows or component names",
+          "supporting_evidence_refs": [
+            "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+          ],
+          "supporting_evidence_refs_truncated": 0,
+          "missing_evidence": [
+            "Exported declaration is unavailable"
+          ]
+        },
+        {
+          "code": "RUNTIME_EVIDENCE_MISSING",
+          "message": "No linked runtime Observation is available; absence is not a safety verdict",
+          "supporting_evidence_refs": [
+            "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+          ],
+          "supporting_evidence_refs_truncated": 0,
+          "missing_evidence": [
+            "Runtime observation evidence is unavailable"
+          ]
+        }
+      ],
+      "confidence": "LOW",
+      "evidence_refs": [
+        "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+      ],
+      "missing_evidence": [
+        "Runtime observation is not supplied",
+        "Exported declaration is unavailable",
+        "Runtime observation evidence is unavailable"
+      ],
+      "candidate_id": "CAND_5951ed7958094d6206b0118f",
+      "package_name": "com.insecureshop",
+      "component_name": "com.insecureshop.AboutUsActivity",
+      "component_type": "ACTIVITY",
+      "intent_surface_id": "TASK_cb78fbf5f4314d8d82ea6907e9cca164",
+      "surface_task_ids": [
+        "TASK_cb78fbf5f4314d8d82ea6907e9cca164"
+      ],
+      "observation_task_ids": [],
+      "observation_ids": [],
+      "observation_ids_truncated": 0,
+      "component_id": "CMP_8eb252ad1b21e1a0803e5bce",
+      "route_ids": [],
+      "route_ids_truncated": 0,
+      "schemes": [],
+      "schemes_truncated": 0,
+      "hosts": [],
+      "hosts_truncated": 0,
+      "paths": [],
+      "paths_truncated": 0,
+      "actions": [],
+      "actions_truncated": 0,
+      "categories": [],
+      "categories_truncated": 0,
+      "exported_status": null,
+      "permission_requirement": null,
+      "permission_protection_level": null,
+      "observed_source": null,
+      "observed_destination": null,
+      "surface_evidence_refs": [
+        "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+      ],
+      "surface_evidence_refs_truncated": 0,
+      "observation_evidence_refs": [],
+      "observation_evidence_refs_truncated": 0,
+      "evidence_refs_truncated": 0,
+      "correlation_status": "partial_match",
+      "match_reasons": [
+        "Declared Surface component is available for offline analysis"
+      ],
+      "match_reasons_truncated": 0,
+      "mismatch_reasons": [],
+      "mismatch_reasons_truncated": 0,
+      "analysis_status": "NEEDS_REVIEW",
+      "missing_evidence_truncated": 0,
+      "delivery_verified": false,
+      "business_outcome_verified": false
+    },
+    {
+      "risk_level": "LOW",
+      "risk_reasons": [
+        {
+          "code": "EXPORTED_UNKNOWN",
+          "message": "The exported state is unknown and was not inferred from resolver rows or component names",
+          "supporting_evidence_refs": [
+            "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+          ],
+          "supporting_evidence_refs_truncated": 0,
+          "missing_evidence": [
+            "Exported declaration is unavailable"
+          ]
+        },
+        {
+          "code": "DEEP_LINK_SURFACE",
+          "message": "One or more declared Deep Link Routes are present",
+          "supporting_evidence_refs": [
+            "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+          ],
+          "supporting_evidence_refs_truncated": 0,
+          "missing_evidence": []
+        },
+        {
+          "code": "BROWSABLE_DEEP_LINK",
+          "message": "A BROWSABLE category increases the need for input and caller validation",
+          "supporting_evidence_refs": [
+            "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+          ],
+          "supporting_evidence_refs_truncated": 0,
+          "missing_evidence": []
+        },
+        {
+          "code": "CUSTOM_SCHEME",
+          "message": "A custom URI scheme is declared; this alone is not a vulnerability",
+          "supporting_evidence_refs": [
+            "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+          ],
+          "supporting_evidence_refs_truncated": 0,
+          "missing_evidence": []
+        },
+        {
+          "code": "RUNTIME_EVIDENCE_MISSING",
+          "message": "No linked runtime Observation is available; absence is not a safety verdict",
+          "supporting_evidence_refs": [
+            "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+          ],
+          "supporting_evidence_refs_truncated": 0,
+          "missing_evidence": [
+            "Runtime observation evidence is unavailable"
+          ]
+        }
+      ],
+      "confidence": "LOW",
+      "evidence_refs": [
+        "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+      ],
+      "missing_evidence": [
+        "Runtime observation is not supplied",
+        "Exported declaration is unavailable",
+        "Runtime observation evidence is unavailable"
+      ],
+      "candidate_id": "CAND_5f65a561bef4b0f6b0a1d24b",
+      "package_name": "com.insecureshop",
+      "component_name": "com.insecureshop.WebViewActivity",
+      "component_type": "ACTIVITY",
+      "intent_surface_id": "TASK_cb78fbf5f4314d8d82ea6907e9cca164",
+      "surface_task_ids": [
+        "TASK_cb78fbf5f4314d8d82ea6907e9cca164"
+      ],
+      "observation_task_ids": [],
+      "observation_ids": [],
+      "observation_ids_truncated": 0,
+      "component_id": "CMP_9f78da61c8a8940af8978201",
+      "route_ids": [
+        "DLR_c771c19aaded81f04ba0f1d0"
+      ],
+      "route_ids_truncated": 0,
+      "schemes": [
+        "insecureshop"
+      ],
+      "schemes_truncated": 0,
+      "hosts": [
+        "com.insecureshop"
+      ],
+      "hosts_truncated": 0,
+      "paths": [],
+      "paths_truncated": 0,
+      "actions": [
+        "android.intent.action.VIEW"
+      ],
+      "actions_truncated": 0,
+      "categories": [
+        "android.intent.category.DEFAULT",
+        "android.intent.category.BROWSABLE"
+      ],
+      "categories_truncated": 0,
+      "exported_status": null,
+      "permission_requirement": null,
+      "permission_protection_level": null,
+      "observed_source": null,
+      "observed_destination": null,
+      "surface_evidence_refs": [
+        "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+      ],
+      "surface_evidence_refs_truncated": 0,
+      "observation_evidence_refs": [],
+      "observation_evidence_refs_truncated": 0,
+      "evidence_refs_truncated": 0,
+      "correlation_status": "partial_match",
+      "match_reasons": [
+        "Declared Surface component is available for offline analysis"
+      ],
+      "match_reasons_truncated": 0,
+      "mismatch_reasons": [],
+      "mismatch_reasons_truncated": 0,
+      "analysis_status": "NEEDS_REVIEW",
+      "missing_evidence_truncated": 0,
+      "delivery_verified": false,
+      "business_outcome_verified": false
+    },
+    {
+      "risk_level": "LOW",
+      "risk_reasons": [
+        {
+          "code": "EXPORTED_UNKNOWN",
+          "message": "The exported state is unknown and was not inferred from resolver rows or component names",
+          "supporting_evidence_refs": [
+            "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+          ],
+          "supporting_evidence_refs_truncated": 0,
+          "missing_evidence": [
+            "Exported declaration is unavailable"
+          ]
+        },
+        {
+          "code": "RUNTIME_EVIDENCE_MISSING",
+          "message": "No linked runtime Observation is available; absence is not a safety verdict",
+          "supporting_evidence_refs": [
+            "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+          ],
+          "supporting_evidence_refs_truncated": 0,
+          "missing_evidence": [
+            "Runtime observation evidence is unavailable"
+          ]
+        }
+      ],
+      "confidence": "LOW",
+      "evidence_refs": [
+        "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+      ],
+      "missing_evidence": [
+        "Runtime observation is not supplied",
+        "Exported declaration is unavailable",
+        "Runtime observation evidence is unavailable"
+      ],
+      "candidate_id": "CAND_6a93ca4767f7d6bb190fa95b",
+      "package_name": "com.insecureshop",
+      "component_name": "com.insecureshop.SendingDataViaActionActivity",
+      "component_type": "ACTIVITY",
+      "intent_surface_id": "TASK_cb78fbf5f4314d8d82ea6907e9cca164",
+      "surface_task_ids": [
+        "TASK_cb78fbf5f4314d8d82ea6907e9cca164"
+      ],
+      "observation_task_ids": [],
+      "observation_ids": [],
+      "observation_ids_truncated": 0,
+      "component_id": "CMP_3935a1a24814892c0eb4c894",
+      "route_ids": [],
+      "route_ids_truncated": 0,
+      "schemes": [],
+      "schemes_truncated": 0,
+      "hosts": [],
+      "hosts_truncated": 0,
+      "paths": [],
+      "paths_truncated": 0,
+      "actions": [],
+      "actions_truncated": 0,
+      "categories": [],
+      "categories_truncated": 0,
+      "exported_status": null,
+      "permission_requirement": null,
+      "permission_protection_level": null,
+      "observed_source": null,
+      "observed_destination": null,
+      "surface_evidence_refs": [
+        "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+      ],
+      "surface_evidence_refs_truncated": 0,
+      "observation_evidence_refs": [],
+      "observation_evidence_refs_truncated": 0,
+      "evidence_refs_truncated": 0,
+      "correlation_status": "partial_match",
+      "match_reasons": [
+        "Declared Surface component is available for offline analysis"
+      ],
+      "match_reasons_truncated": 0,
+      "mismatch_reasons": [],
+      "mismatch_reasons_truncated": 0,
+      "analysis_status": "NEEDS_REVIEW",
+      "missing_evidence_truncated": 0,
+      "delivery_verified": false,
+      "business_outcome_verified": false
+    },
+    {
+      "risk_level": "LOW",
+      "risk_reasons": [
+        {
+          "code": "EXPORTED_UNKNOWN",
+          "message": "The exported state is unknown and was not inferred from resolver rows or component names",
+          "supporting_evidence_refs": [
+            "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+          ],
+          "supporting_evidence_refs_truncated": 0,
+          "missing_evidence": [
+            "Exported declaration is unavailable"
+          ]
+        },
+        {
+          "code": "RUNTIME_EVIDENCE_MISSING",
+          "message": "No linked runtime Observation is available; absence is not a safety verdict",
+          "supporting_evidence_refs": [
+            "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+          ],
+          "supporting_evidence_refs_truncated": 0,
+          "missing_evidence": [
+            "Runtime observation evidence is unavailable"
+          ]
+        }
+      ],
+      "confidence": "LOW",
+      "evidence_refs": [
+        "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+      ],
+      "missing_evidence": [
+        "Runtime observation is not supplied",
+        "Exported declaration is unavailable",
+        "Runtime observation evidence is unavailable"
+      ],
+      "candidate_id": "CAND_782aec9ac2acc5eb87a47732",
+      "package_name": "com.insecureshop",
+      "component_name": "com.insecureshop.ChooserActivity",
+      "component_type": "ACTIVITY",
+      "intent_surface_id": "TASK_cb78fbf5f4314d8d82ea6907e9cca164",
+      "surface_task_ids": [
+        "TASK_cb78fbf5f4314d8d82ea6907e9cca164"
+      ],
+      "observation_task_ids": [],
+      "observation_ids": [],
+      "observation_ids_truncated": 0,
+      "component_id": "CMP_cedf2dada585267a5048e82e",
+      "route_ids": [],
+      "route_ids_truncated": 0,
+      "schemes": [],
+      "schemes_truncated": 0,
+      "hosts": [],
+      "hosts_truncated": 0,
+      "paths": [],
+      "paths_truncated": 0,
+      "actions": [
+        "android.intent.action.SEND",
+        "android.intent.action.VIEW"
+      ],
+      "actions_truncated": 0,
+      "categories": [
+        "android.intent.category.DEFAULT"
+      ],
+      "categories_truncated": 0,
+      "exported_status": null,
+      "permission_requirement": null,
+      "permission_protection_level": null,
+      "observed_source": null,
+      "observed_destination": null,
+      "surface_evidence_refs": [
+        "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+      ],
+      "surface_evidence_refs_truncated": 0,
+      "observation_evidence_refs": [],
+      "observation_evidence_refs_truncated": 0,
+      "evidence_refs_truncated": 0,
+      "correlation_status": "partial_match",
+      "match_reasons": [
+        "Declared Surface component is available for offline analysis"
+      ],
+      "match_reasons_truncated": 0,
+      "mismatch_reasons": [],
+      "mismatch_reasons_truncated": 0,
+      "analysis_status": "NEEDS_REVIEW",
+      "missing_evidence_truncated": 0,
+      "delivery_verified": false,
+      "business_outcome_verified": false
+    },
+    {
+      "risk_level": "LOW",
+      "risk_reasons": [
+        {
+          "code": "EXPORTED_UNKNOWN",
+          "message": "The exported state is unknown and was not inferred from resolver rows or component names",
+          "supporting_evidence_refs": [
+            "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+          ],
+          "supporting_evidence_refs_truncated": 0,
+          "missing_evidence": [
+            "Exported declaration is unavailable"
+          ]
+        },
+        {
+          "code": "RUNTIME_EVIDENCE_MISSING",
+          "message": "No linked runtime Observation is available; absence is not a safety verdict",
+          "supporting_evidence_refs": [
+            "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+          ],
+          "supporting_evidence_refs_truncated": 0,
+          "missing_evidence": [
+            "Runtime observation evidence is unavailable"
+          ]
+        }
+      ],
+      "confidence": "LOW",
+      "evidence_refs": [
+        "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+      ],
+      "missing_evidence": [
+        "Runtime observation is not supplied",
+        "Exported declaration is unavailable",
+        "Runtime observation evidence is unavailable"
+      ],
+      "candidate_id": "CAND_7ebb820292283a881f2b7703",
+      "package_name": "com.insecureshop",
+      "component_name": "com.insecureshop.CartListActivity",
+      "component_type": "ACTIVITY",
+      "intent_surface_id": "TASK_cb78fbf5f4314d8d82ea6907e9cca164",
+      "surface_task_ids": [
+        "TASK_cb78fbf5f4314d8d82ea6907e9cca164"
+      ],
+      "observation_task_ids": [],
+      "observation_ids": [],
+      "observation_ids_truncated": 0,
+      "component_id": "CMP_5118dea7648b393400ec3c61",
+      "route_ids": [],
+      "route_ids_truncated": 0,
+      "schemes": [],
+      "schemes_truncated": 0,
+      "hosts": [],
+      "hosts_truncated": 0,
+      "paths": [],
+      "paths_truncated": 0,
+      "actions": [],
+      "actions_truncated": 0,
+      "categories": [],
+      "categories_truncated": 0,
+      "exported_status": null,
+      "permission_requirement": null,
+      "permission_protection_level": null,
+      "observed_source": null,
+      "observed_destination": null,
+      "surface_evidence_refs": [
+        "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+      ],
+      "surface_evidence_refs_truncated": 0,
+      "observation_evidence_refs": [],
+      "observation_evidence_refs_truncated": 0,
+      "evidence_refs_truncated": 0,
+      "correlation_status": "partial_match",
+      "match_reasons": [
+        "Declared Surface component is available for offline analysis"
+      ],
+      "match_reasons_truncated": 0,
+      "mismatch_reasons": [],
+      "mismatch_reasons_truncated": 0,
+      "analysis_status": "NEEDS_REVIEW",
+      "missing_evidence_truncated": 0,
+      "delivery_verified": false,
+      "business_outcome_verified": false
+    },
+    {
+      "risk_level": "LOW",
+      "risk_reasons": [
+        {
+          "code": "EXPORTED_UNKNOWN",
+          "message": "The exported state is unknown and was not inferred from resolver rows or component names",
+          "supporting_evidence_refs": [
+            "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+          ],
+          "supporting_evidence_refs_truncated": 0,
+          "missing_evidence": [
+            "Exported declaration is unavailable"
+          ]
+        },
+        {
+          "code": "RUNTIME_EVIDENCE_MISSING",
+          "message": "No linked runtime Observation is available; absence is not a safety verdict",
+          "supporting_evidence_refs": [
+            "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+          ],
+          "supporting_evidence_refs_truncated": 0,
+          "missing_evidence": [
+            "Runtime observation evidence is unavailable"
+          ]
+        }
+      ],
+      "confidence": "LOW",
+      "evidence_refs": [
+        "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+      ],
+      "missing_evidence": [
+        "Runtime observation is not supplied",
+        "Exported declaration is unavailable",
+        "Runtime observation evidence is unavailable"
+      ],
+      "candidate_id": "CAND_bad91eafb22d13eb4ad9be92",
+      "package_name": "com.insecureshop",
+      "component_name": "com.insecureshop.PrivateActivity",
+      "component_type": "ACTIVITY",
+      "intent_surface_id": "TASK_cb78fbf5f4314d8d82ea6907e9cca164",
+      "surface_task_ids": [
+        "TASK_cb78fbf5f4314d8d82ea6907e9cca164"
+      ],
+      "observation_task_ids": [],
+      "observation_ids": [],
+      "observation_ids_truncated": 0,
+      "component_id": "CMP_c99e85c83a3d89d6a847a8ab",
+      "route_ids": [],
+      "route_ids_truncated": 0,
+      "schemes": [],
+      "schemes_truncated": 0,
+      "hosts": [],
+      "hosts_truncated": 0,
+      "paths": [],
+      "paths_truncated": 0,
+      "actions": [],
+      "actions_truncated": 0,
+      "categories": [],
+      "categories_truncated": 0,
+      "exported_status": null,
+      "permission_requirement": null,
+      "permission_protection_level": null,
+      "observed_source": null,
+      "observed_destination": null,
+      "surface_evidence_refs": [
+        "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+      ],
+      "surface_evidence_refs_truncated": 0,
+      "observation_evidence_refs": [],
+      "observation_evidence_refs_truncated": 0,
+      "evidence_refs_truncated": 0,
+      "correlation_status": "partial_match",
+      "match_reasons": [
+        "Declared Surface component is available for offline analysis"
+      ],
+      "match_reasons_truncated": 0,
+      "mismatch_reasons": [],
+      "mismatch_reasons_truncated": 0,
+      "analysis_status": "NEEDS_REVIEW",
+      "missing_evidence_truncated": 0,
+      "delivery_verified": false,
+      "business_outcome_verified": false
+    },
+    {
+      "risk_level": "LOW",
+      "risk_reasons": [
+        {
+          "code": "EXPORTED_UNKNOWN",
+          "message": "The exported state is unknown and was not inferred from resolver rows or component names",
+          "supporting_evidence_refs": [
+            "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+          ],
+          "supporting_evidence_refs_truncated": 0,
+          "missing_evidence": [
+            "Exported declaration is unavailable"
+          ]
+        },
+        {
+          "code": "RUNTIME_EVIDENCE_MISSING",
+          "message": "No linked runtime Observation is available; absence is not a safety verdict",
+          "supporting_evidence_refs": [
+            "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+          ],
+          "supporting_evidence_refs_truncated": 0,
+          "missing_evidence": [
+            "Runtime observation evidence is unavailable"
+          ]
+        }
+      ],
+      "confidence": "LOW",
+      "evidence_refs": [
+        "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+      ],
+      "missing_evidence": [
+        "Runtime observation is not supplied",
+        "Exported declaration is unavailable",
+        "Runtime observation evidence is unavailable"
+      ],
+      "candidate_id": "CAND_c9630859815a2a0510572812",
+      "package_name": "com.insecureshop",
+      "component_name": "com.insecureshop.LoginActivity",
+      "component_type": "ACTIVITY",
+      "intent_surface_id": "TASK_cb78fbf5f4314d8d82ea6907e9cca164",
+      "surface_task_ids": [
+        "TASK_cb78fbf5f4314d8d82ea6907e9cca164"
+      ],
+      "observation_task_ids": [],
+      "observation_ids": [],
+      "observation_ids_truncated": 0,
+      "component_id": "CMP_180e0e6af8686d0342a7b4c5",
+      "route_ids": [],
+      "route_ids_truncated": 0,
+      "schemes": [],
+      "schemes_truncated": 0,
+      "hosts": [],
+      "hosts_truncated": 0,
+      "paths": [],
+      "paths_truncated": 0,
+      "actions": [],
+      "actions_truncated": 0,
+      "categories": [],
+      "categories_truncated": 0,
+      "exported_status": null,
+      "permission_requirement": null,
+      "permission_protection_level": null,
+      "observed_source": null,
+      "observed_destination": null,
+      "surface_evidence_refs": [
+        "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+      ],
+      "surface_evidence_refs_truncated": 0,
+      "observation_evidence_refs": [],
+      "observation_evidence_refs_truncated": 0,
+      "evidence_refs_truncated": 0,
+      "correlation_status": "partial_match",
+      "match_reasons": [
+        "Declared Surface component is available for offline analysis"
+      ],
+      "match_reasons_truncated": 0,
+      "mismatch_reasons": [],
+      "mismatch_reasons_truncated": 0,
+      "analysis_status": "NEEDS_REVIEW",
+      "missing_evidence_truncated": 0,
+      "delivery_verified": false,
+      "business_outcome_verified": false
+    },
+    {
+      "risk_level": "LOW",
+      "risk_reasons": [
+        {
+          "code": "EXPORTED_UNKNOWN",
+          "message": "The exported state is unknown and was not inferred from resolver rows or component names",
+          "supporting_evidence_refs": [
+            "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+          ],
+          "supporting_evidence_refs_truncated": 0,
+          "missing_evidence": [
+            "Exported declaration is unavailable"
+          ]
+        },
+        {
+          "code": "RUNTIME_EVIDENCE_MISSING",
+          "message": "No linked runtime Observation is available; absence is not a safety verdict",
+          "supporting_evidence_refs": [
+            "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+          ],
+          "supporting_evidence_refs_truncated": 0,
+          "missing_evidence": [
+            "Runtime observation evidence is unavailable"
+          ]
+        }
+      ],
+      "confidence": "LOW",
+      "evidence_refs": [
+        "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+      ],
+      "missing_evidence": [
+        "Runtime observation is not supplied",
+        "Exported declaration is unavailable",
+        "Runtime observation evidence is unavailable"
+      ],
+      "candidate_id": "CAND_de25fec6777b1870f8fec706",
+      "package_name": "com.insecureshop",
+      "component_name": "android.app.AppDetailsActivity",
+      "component_type": "ACTIVITY",
+      "intent_surface_id": "TASK_cb78fbf5f4314d8d82ea6907e9cca164",
+      "surface_task_ids": [
+        "TASK_cb78fbf5f4314d8d82ea6907e9cca164"
+      ],
+      "observation_task_ids": [],
+      "observation_ids": [],
+      "observation_ids_truncated": 0,
+      "component_id": "CMP_03056c6867e6c42c0a1b4943",
+      "route_ids": [],
+      "route_ids_truncated": 0,
+      "schemes": [],
+      "schemes_truncated": 0,
+      "hosts": [],
+      "hosts_truncated": 0,
+      "paths": [],
+      "paths_truncated": 0,
+      "actions": [],
+      "actions_truncated": 0,
+      "categories": [],
+      "categories_truncated": 0,
+      "exported_status": null,
+      "permission_requirement": null,
+      "permission_protection_level": null,
+      "observed_source": null,
+      "observed_destination": null,
+      "surface_evidence_refs": [
+        "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result"
+      ],
+      "surface_evidence_refs_truncated": 0,
+      "observation_evidence_refs": [],
+      "observation_evidence_refs_truncated": 0,
+      "evidence_refs_truncated": 0,
+      "correlation_status": "partial_match",
+      "match_reasons": [
+        "Declared Surface component is available for offline analysis"
+      ],
+      "match_reasons_truncated": 0,
+      "mismatch_reasons": [],
+      "mismatch_reasons_truncated": 0,
+      "analysis_status": "NEEDS_REVIEW",
+      "missing_evidence_truncated": 0,
+      "delivery_verified": false,
+      "business_outcome_verified": false
+    }
+  ],
+  "validation_plans": [
+    {
+      "plan_id": "IVP_15d29ba1d344b80e26e5ee3d",
+      "candidate_id": "CAND_132a7cb7ba75c03552ee290b",
+      "objective": "Review access control for com.insecureshop.ResultActivity",
+      "preconditions": [
+        "Use persisted Session SES_df9037fdbcb34dcda665e1a04769944f and the exact TaskTarget; this offline plan does not require a live attach.",
+        "A separate human authorization decision is required before any future active validation.",
+        "This plan itself authorizes no Intent dispatch or component launch."
+      ],
+      "test_inputs": [],
+      "test_inputs_truncated": 0,
+      "test_inputs_unavailable_reasons": [],
+      "validation_steps": [
+        "Review the persisted Surface and Observation Evidence against the exact package, component and process identity.",
+        "Collect independent caller, destination-package, permission and delivery evidence before drawing an access-control conclusion.",
+        "Keep CREATED, SENT, CURRENT_STATE and RECEIVED/PROCESSING separate; do not infer business success from an Observation."
+      ],
+      "expected_secure_behavior": "Unauthorized access is rejected, unsafe inputs have no sensitive effect, and observations are not treated as business outcomes.",
+      "potential_security_impact": "Potential unauthorized access or unsafe input handling remains unconfirmed until independent impact evidence is collected.",
+      "required_permissions": [],
+      "evidence_to_collect": [
+        "Independent caller identity and permission-enforcement evidence",
+        "Destination package/component and actual RECEIVED/PROCESSING evidence where available",
+        "Input-validation behavior and separately authorized security-impact evidence"
+      ],
+      "safety_constraints": [
+        "PLAN_ONLY_NO_EXECUTION",
+        "INSTALLED_APP_OBSERVATION_ONLY",
+        "REQUIRES_SEPARATE_OPERATOR_APPROVAL",
+        "NO_DESTRUCTIVE_BUSINESS_ACTION",
+        "NO_SENSITIVE_FILE_ACCESS",
+        "NO_UNKNOWN_FIELD_INFERENCE"
+      ],
+      "priority": "LOW",
+      "confidence": "LOW",
+      "blocked_reasons": [],
+      "status": "READY",
+      "evidence_refs": [
+        "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result",
+        "task://TASK_b46756fc462149a7a5f487e30ed644e8/result"
+      ],
+      "evidence_refs_truncated": 0,
+      "llm_suggestions": [],
+      "created_at": "2026-12-15T03:00:24.908228Z"
+    },
+    {
+      "plan_id": "IVP_1e589511852f8705d339617a",
+      "candidate_id": "CAND_bad91eafb22d13eb4ad9be92",
+      "objective": "Review access control for com.insecureshop.PrivateActivity",
+      "preconditions": [
+        "Use persisted Session SES_df9037fdbcb34dcda665e1a04769944f and the exact TaskTarget; this offline plan does not require a live attach.",
+        "A separate human authorization decision is required before any future active validation.",
+        "This plan itself authorizes no Intent dispatch or component launch."
+      ],
+      "test_inputs": [],
+      "test_inputs_truncated": 0,
+      "test_inputs_unavailable_reasons": [],
+      "validation_steps": [
+        "Review the persisted Surface and Observation Evidence against the exact package, component and process identity.",
+        "Collect independent caller, destination-package, permission and delivery evidence before drawing an access-control conclusion.",
+        "Keep CREATED, SENT, CURRENT_STATE and RECEIVED/PROCESSING separate; do not infer business success from an Observation."
+      ],
+      "expected_secure_behavior": "Unauthorized access is rejected, unsafe inputs have no sensitive effect, and observations are not treated as business outcomes.",
+      "potential_security_impact": "Potential unauthorized access or unsafe input handling remains unconfirmed until independent impact evidence is collected.",
+      "required_permissions": [],
+      "evidence_to_collect": [
+        "Independent caller identity and permission-enforcement evidence",
+        "Destination package/component and actual RECEIVED/PROCESSING evidence where available",
+        "Input-validation behavior and separately authorized security-impact evidence"
+      ],
+      "safety_constraints": [
+        "PLAN_ONLY_NO_EXECUTION",
+        "INSTALLED_APP_OBSERVATION_ONLY",
+        "REQUIRES_SEPARATE_OPERATOR_APPROVAL",
+        "NO_DESTRUCTIVE_BUSINESS_ACTION",
+        "NO_SENSITIVE_FILE_ACCESS",
+        "NO_UNKNOWN_FIELD_INFERENCE"
+      ],
+      "priority": "LOW",
+      "confidence": "LOW",
+      "blocked_reasons": [],
+      "status": "READY",
+      "evidence_refs": [
+        "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result",
+        "task://TASK_b46756fc462149a7a5f487e30ed644e8/result"
+      ],
+      "evidence_refs_truncated": 0,
+      "llm_suggestions": [],
+      "created_at": "2026-12-15T03:00:24.907974Z"
+    },
+    {
+      "plan_id": "IVP_2111aae14db9e180cfa4ebcd",
+      "candidate_id": "CAND_3ccbfc50c5b1d8764cb84385",
+      "objective": "Review access control for com.insecureshop.ProductListActivity",
+      "preconditions": [
+        "Use persisted Session SES_df9037fdbcb34dcda665e1a04769944f and the exact TaskTarget; this offline plan does not require a live attach.",
+        "A separate human authorization decision is required before any future active validation.",
+        "This plan itself authorizes no Intent dispatch or component launch."
+      ],
+      "test_inputs": [],
+      "test_inputs_truncated": 0,
+      "test_inputs_unavailable_reasons": [],
+      "validation_steps": [
+        "Review the persisted Surface and Observation Evidence against the exact package, component and process identity.",
+        "Collect independent caller, destination-package, permission and delivery evidence before drawing an access-control conclusion.",
+        "Keep CREATED, SENT, CURRENT_STATE and RECEIVED/PROCESSING separate; do not infer business success from an Observation."
+      ],
+      "expected_secure_behavior": "Unauthorized access is rejected, unsafe inputs have no sensitive effect, and observations are not treated as business outcomes.",
+      "potential_security_impact": "Potential unauthorized access or unsafe input handling remains unconfirmed until independent impact evidence is collected.",
+      "required_permissions": [],
+      "evidence_to_collect": [
+        "Independent caller identity and permission-enforcement evidence",
+        "Destination package/component and actual RECEIVED/PROCESSING evidence where available",
+        "Input-validation behavior and separately authorized security-impact evidence"
+      ],
+      "safety_constraints": [
+        "PLAN_ONLY_NO_EXECUTION",
+        "INSTALLED_APP_OBSERVATION_ONLY",
+        "REQUIRES_SEPARATE_OPERATOR_APPROVAL",
+        "NO_DESTRUCTIVE_BUSINESS_ACTION",
+        "NO_SENSITIVE_FILE_ACCESS",
+        "NO_UNKNOWN_FIELD_INFERENCE"
+      ],
+      "priority": "LOW",
+      "confidence": "LOW",
+      "blocked_reasons": [],
+      "status": "READY",
+      "evidence_refs": [
+        "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result",
+        "task://TASK_b46756fc462149a7a5f487e30ed644e8/result"
+      ],
+      "evidence_refs_truncated": 0,
+      "llm_suggestions": [],
+      "created_at": "2026-12-15T03:00:24.908079Z"
+    },
+    {
+      "plan_id": "IVP_23bde1d1d9fc6747a1c2dec9",
+      "candidate_id": "CAND_5f65a561bef4b0f6b0a1d24b",
+      "objective": "Review Deep Link input validation for com.insecureshop.WebViewActivity",
+      "preconditions": [
+        "Use persisted Session SES_df9037fdbcb34dcda665e1a04769944f and the exact TaskTarget; this offline plan does not require a live attach.",
+        "A separate human authorization decision is required before any future active validation.",
+        "This plan itself authorizes no Intent dispatch or component launch."
+      ],
+      "test_inputs": [
+        {
+          "source": "SURFACE",
+          "route_id": "DLR_c771c19aaded81f04ba0f1d0",
+          "observation_id": null,
+          "action": "android.intent.action.VIEW",
+          "categories": [
+            "android.intent.category.DEFAULT",
+            "android.intent.category.BROWSABLE"
+          ],
+          "data_uri": {
+            "uri": null,
+            "scheme": "insecureshop",
+            "host": "com.insecureshop",
+            "port": null,
+            "path": null,
+            "redacted": false,
+            "truncated": false,
+            "reason": "Declared URI fields only; query and fragment are not inferred"
+          },
+          "path_prefix": null,
+          "path_pattern": null,
+          "parameter_names": [],
+          "parameter_names_status": "NOT_DECLARED",
+          "extras": null
+        }
+      ],
+      "test_inputs_truncated": 0,
+      "test_inputs_unavailable_reasons": [],
+      "validation_steps": [
+        "Review the persisted Surface and Observation Evidence against the exact package, component and process identity.",
+        "Review declared scheme, host, path variants and parameter evidence using only separately authorized, non-destructive validation.",
+        "Collect independent caller, destination-package, permission and delivery evidence before drawing an access-control conclusion.",
+        "Keep CREATED, SENT, CURRENT_STATE and RECEIVED/PROCESSING separate; do not infer business success from an Observation."
+      ],
+      "expected_secure_behavior": "Unauthorized access is rejected, unsafe inputs have no sensitive effect, and observations are not treated as business outcomes.",
+      "potential_security_impact": "Potential unauthorized access or unsafe input handling remains unconfirmed until independent impact evidence is collected.",
+      "required_permissions": [],
+      "evidence_to_collect": [
+        "Independent caller identity and permission-enforcement evidence",
+        "Destination package/component and actual RECEIVED/PROCESSING evidence where available",
+        "Input-validation behavior and separately authorized security-impact evidence"
+      ],
+      "safety_constraints": [
+        "PLAN_ONLY_NO_EXECUTION",
+        "INSTALLED_APP_OBSERVATION_ONLY",
+        "REQUIRES_SEPARATE_OPERATOR_APPROVAL",
+        "NO_DESTRUCTIVE_BUSINESS_ACTION",
+        "NO_SENSITIVE_FILE_ACCESS",
+        "NO_UNKNOWN_FIELD_INFERENCE"
+      ],
+      "priority": "LOW",
+      "confidence": "LOW",
+      "blocked_reasons": [],
+      "status": "READY",
+      "evidence_refs": [
+        "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result",
+        "task://TASK_b46756fc462149a7a5f487e30ed644e8/result"
+      ],
+      "evidence_refs_truncated": 0,
+      "llm_suggestions": [],
+      "created_at": "2026-12-15T03:00:24.908901Z"
+    },
+    {
+      "plan_id": "IVP_3778e044714266333c769488",
+      "candidate_id": "CAND_c9630859815a2a0510572812",
+      "objective": "Review access control for com.insecureshop.LoginActivity",
+      "preconditions": [
+        "Use persisted Session SES_df9037fdbcb34dcda665e1a04769944f and the exact TaskTarget; this offline plan does not require a live attach.",
+        "A separate human authorization decision is required before any future active validation.",
+        "This plan itself authorizes no Intent dispatch or component launch."
+      ],
+      "test_inputs": [],
+      "test_inputs_truncated": 0,
+      "test_inputs_unavailable_reasons": [],
+      "validation_steps": [
+        "Review the persisted Surface and Observation Evidence against the exact package, component and process identity.",
+        "Collect independent caller, destination-package, permission and delivery evidence before drawing an access-control conclusion.",
+        "Keep CREATED, SENT, CURRENT_STATE and RECEIVED/PROCESSING separate; do not infer business success from an Observation."
+      ],
+      "expected_secure_behavior": "Unauthorized access is rejected, unsafe inputs have no sensitive effect, and observations are not treated as business outcomes.",
+      "potential_security_impact": "Potential unauthorized access or unsafe input handling remains unconfirmed until independent impact evidence is collected.",
+      "required_permissions": [],
+      "evidence_to_collect": [
+        "Independent caller identity and permission-enforcement evidence",
+        "Destination package/component and actual RECEIVED/PROCESSING evidence where available",
+        "Input-validation behavior and separately authorized security-impact evidence"
+      ],
+      "safety_constraints": [
+        "PLAN_ONLY_NO_EXECUTION",
+        "INSTALLED_APP_OBSERVATION_ONLY",
+        "REQUIRES_SEPARATE_OPERATOR_APPROVAL",
+        "NO_DESTRUCTIVE_BUSINESS_ACTION",
+        "NO_SENSITIVE_FILE_ACCESS",
+        "NO_UNKNOWN_FIELD_INFERENCE"
+      ],
+      "priority": "LOW",
+      "confidence": "LOW",
+      "blocked_reasons": [],
+      "status": "READY",
+      "evidence_refs": [
+        "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result",
+        "task://TASK_b46756fc462149a7a5f487e30ed644e8/result"
+      ],
+      "evidence_refs_truncated": 0,
+      "llm_suggestions": [],
+      "created_at": "2026-12-15T03:00:24.907876Z"
+    },
+    {
+      "plan_id": "IVP_6ad3ee89a5803d0db4e2d5c9",
+      "candidate_id": "CAND_6a93ca4767f7d6bb190fa95b",
+      "objective": "Review access control for com.insecureshop.SendingDataViaActionActivity",
+      "preconditions": [
+        "Use persisted Session SES_df9037fdbcb34dcda665e1a04769944f and the exact TaskTarget; this offline plan does not require a live attach.",
+        "A separate human authorization decision is required before any future active validation.",
+        "This plan itself authorizes no Intent dispatch or component launch."
+      ],
+      "test_inputs": [],
+      "test_inputs_truncated": 0,
+      "test_inputs_unavailable_reasons": [],
+      "validation_steps": [
+        "Review the persisted Surface and Observation Evidence against the exact package, component and process identity.",
+        "Collect independent caller, destination-package, permission and delivery evidence before drawing an access-control conclusion.",
+        "Keep CREATED, SENT, CURRENT_STATE and RECEIVED/PROCESSING separate; do not infer business success from an Observation."
+      ],
+      "expected_secure_behavior": "Unauthorized access is rejected, unsafe inputs have no sensitive effect, and observations are not treated as business outcomes.",
+      "potential_security_impact": "Potential unauthorized access or unsafe input handling remains unconfirmed until independent impact evidence is collected.",
+      "required_permissions": [],
+      "evidence_to_collect": [
+        "Independent caller identity and permission-enforcement evidence",
+        "Destination package/component and actual RECEIVED/PROCESSING evidence where available",
+        "Input-validation behavior and separately authorized security-impact evidence"
+      ],
+      "safety_constraints": [
+        "PLAN_ONLY_NO_EXECUTION",
+        "INSTALLED_APP_OBSERVATION_ONLY",
+        "REQUIRES_SEPARATE_OPERATOR_APPROVAL",
+        "NO_DESTRUCTIVE_BUSINESS_ACTION",
+        "NO_SENSITIVE_FILE_ACCESS",
+        "NO_UNKNOWN_FIELD_INFERENCE"
+      ],
+      "priority": "LOW",
+      "confidence": "LOW",
+      "blocked_reasons": [],
+      "status": "READY",
+      "evidence_refs": [
+        "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result",
+        "task://TASK_b46756fc462149a7a5f487e30ed644e8/result"
+      ],
+      "evidence_refs_truncated": 0,
+      "llm_suggestions": [],
+      "created_at": "2026-12-15T03:00:24.908327Z"
+    },
+    {
+      "plan_id": "IVP_953076651b542f8a8e3d1a28",
+      "candidate_id": "CAND_7ebb820292283a881f2b7703",
+      "objective": "Review access control for com.insecureshop.CartListActivity",
+      "preconditions": [
+        "Use persisted Session SES_df9037fdbcb34dcda665e1a04769944f and the exact TaskTarget; this offline plan does not require a live attach.",
+        "A separate human authorization decision is required before any future active validation.",
+        "This plan itself authorizes no Intent dispatch or component launch."
+      ],
+      "test_inputs": [],
+      "test_inputs_truncated": 0,
+      "test_inputs_unavailable_reasons": [],
+      "validation_steps": [
+        "Review the persisted Surface and Observation Evidence against the exact package, component and process identity.",
+        "Collect independent caller, destination-package, permission and delivery evidence before drawing an access-control conclusion.",
+        "Keep CREATED, SENT, CURRENT_STATE and RECEIVED/PROCESSING separate; do not infer business success from an Observation."
+      ],
+      "expected_secure_behavior": "Unauthorized access is rejected, unsafe inputs have no sensitive effect, and observations are not treated as business outcomes.",
+      "potential_security_impact": "Potential unauthorized access or unsafe input handling remains unconfirmed until independent impact evidence is collected.",
+      "required_permissions": [],
+      "evidence_to_collect": [
+        "Independent caller identity and permission-enforcement evidence",
+        "Destination package/component and actual RECEIVED/PROCESSING evidence where available",
+        "Input-validation behavior and separately authorized security-impact evidence"
+      ],
+      "safety_constraints": [
+        "PLAN_ONLY_NO_EXECUTION",
+        "INSTALLED_APP_OBSERVATION_ONLY",
+        "REQUIRES_SEPARATE_OPERATOR_APPROVAL",
+        "NO_DESTRUCTIVE_BUSINESS_ACTION",
+        "NO_SENSITIVE_FILE_ACCESS",
+        "NO_UNKNOWN_FIELD_INFERENCE"
+      ],
+      "priority": "LOW",
+      "confidence": "LOW",
+      "blocked_reasons": [],
+      "status": "READY",
+      "evidence_refs": [
+        "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result",
+        "task://TASK_b46756fc462149a7a5f487e30ed644e8/result"
+      ],
+      "evidence_refs_truncated": 0,
+      "llm_suggestions": [],
+      "created_at": "2026-12-15T03:00:24.907674Z"
+    },
+    {
+      "plan_id": "IVP_b54ac9d0b49c67dc572c7e64",
+      "candidate_id": "CAND_782aec9ac2acc5eb87a47732",
+      "objective": "Review access control for com.insecureshop.ChooserActivity",
+      "preconditions": [
+        "Use persisted Session SES_df9037fdbcb34dcda665e1a04769944f and the exact TaskTarget; this offline plan does not require a live attach.",
+        "A separate human authorization decision is required before any future active validation.",
+        "This plan itself authorizes no Intent dispatch or component launch."
+      ],
+      "test_inputs": [],
+      "test_inputs_truncated": 0,
+      "test_inputs_unavailable_reasons": [],
+      "validation_steps": [
+        "Review the persisted Surface and Observation Evidence against the exact package, component and process identity.",
+        "Collect independent caller, destination-package, permission and delivery evidence before drawing an access-control conclusion.",
+        "Keep CREATED, SENT, CURRENT_STATE and RECEIVED/PROCESSING separate; do not infer business success from an Observation."
+      ],
+      "expected_secure_behavior": "Unauthorized access is rejected, unsafe inputs have no sensitive effect, and observations are not treated as business outcomes.",
+      "potential_security_impact": "Potential unauthorized access or unsafe input handling remains unconfirmed until independent impact evidence is collected.",
+      "required_permissions": [],
+      "evidence_to_collect": [
+        "Independent caller identity and permission-enforcement evidence",
+        "Destination package/component and actual RECEIVED/PROCESSING evidence where available",
+        "Input-validation behavior and separately authorized security-impact evidence"
+      ],
+      "safety_constraints": [
+        "PLAN_ONLY_NO_EXECUTION",
+        "INSTALLED_APP_OBSERVATION_ONLY",
+        "REQUIRES_SEPARATE_OPERATOR_APPROVAL",
+        "NO_DESTRUCTIVE_BUSINESS_ACTION",
+        "NO_SENSITIVE_FILE_ACCESS",
+        "NO_UNKNOWN_FIELD_INFERENCE"
+      ],
+      "priority": "LOW",
+      "confidence": "LOW",
+      "blocked_reasons": [],
+      "status": "READY",
+      "evidence_refs": [
+        "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result",
+        "task://TASK_b46756fc462149a7a5f487e30ed644e8/result"
+      ],
+      "evidence_refs_truncated": 0,
+      "llm_suggestions": [],
+      "created_at": "2026-12-15T03:00:24.907778Z"
+    },
+    {
+      "plan_id": "IVP_d3b72b4d7c44fa37f5a59068",
+      "candidate_id": "CAND_de25fec6777b1870f8fec706",
+      "objective": "Review access control for android.app.AppDetailsActivity",
+      "preconditions": [
+        "Use persisted Session SES_df9037fdbcb34dcda665e1a04769944f and the exact TaskTarget; this offline plan does not require a live attach.",
+        "A separate human authorization decision is required before any future active validation.",
+        "This plan itself authorizes no Intent dispatch or component launch."
+      ],
+      "test_inputs": [],
+      "test_inputs_truncated": 0,
+      "test_inputs_unavailable_reasons": [],
+      "validation_steps": [
+        "Review the persisted Surface and Observation Evidence against the exact package, component and process identity.",
+        "Collect independent caller, destination-package, permission and delivery evidence before drawing an access-control conclusion.",
+        "Keep CREATED, SENT, CURRENT_STATE and RECEIVED/PROCESSING separate; do not infer business success from an Observation."
+      ],
+      "expected_secure_behavior": "Unauthorized access is rejected, unsafe inputs have no sensitive effect, and observations are not treated as business outcomes.",
+      "potential_security_impact": "Potential unauthorized access or unsafe input handling remains unconfirmed until independent impact evidence is collected.",
+      "required_permissions": [],
+      "evidence_to_collect": [
+        "Independent caller identity and permission-enforcement evidence",
+        "Destination package/component and actual RECEIVED/PROCESSING evidence where available",
+        "Input-validation behavior and separately authorized security-impact evidence"
+      ],
+      "safety_constraints": [
+        "PLAN_ONLY_NO_EXECUTION",
+        "INSTALLED_APP_OBSERVATION_ONLY",
+        "REQUIRES_SEPARATE_OPERATOR_APPROVAL",
+        "NO_DESTRUCTIVE_BUSINESS_ACTION",
+        "NO_SENSITIVE_FILE_ACCESS",
+        "NO_UNKNOWN_FIELD_INFERENCE"
+      ],
+      "priority": "LOW",
+      "confidence": "LOW",
+      "blocked_reasons": [],
+      "status": "READY",
+      "evidence_refs": [
+        "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result",
+        "task://TASK_b46756fc462149a7a5f487e30ed644e8/result"
+      ],
+      "evidence_refs_truncated": 0,
+      "llm_suggestions": [],
+      "created_at": "2026-12-15T03:00:24.907440Z"
+    },
+    {
+      "plan_id": "IVP_f02ea0ebc42156dc1625fbab",
+      "candidate_id": "CAND_386052d22798c15e65052b99",
+      "objective": "Review access control for com.insecureshop.WebView2Activity",
+      "preconditions": [
+        "Use persisted Session SES_df9037fdbcb34dcda665e1a04769944f and the exact TaskTarget; this offline plan does not require a live attach.",
+        "A separate human authorization decision is required before any future active validation.",
+        "This plan itself authorizes no Intent dispatch or component launch."
+      ],
+      "test_inputs": [],
+      "test_inputs_truncated": 0,
+      "test_inputs_unavailable_reasons": [],
+      "validation_steps": [
+        "Review the persisted Surface and Observation Evidence against the exact package, component and process identity.",
+        "Collect independent caller, destination-package, permission and delivery evidence before drawing an access-control conclusion.",
+        "Keep CREATED, SENT, CURRENT_STATE and RECEIVED/PROCESSING separate; do not infer business success from an Observation."
+      ],
+      "expected_secure_behavior": "Unauthorized access is rejected, unsafe inputs have no sensitive effect, and observations are not treated as business outcomes.",
+      "potential_security_impact": "Potential unauthorized access or unsafe input handling remains unconfirmed until independent impact evidence is collected.",
+      "required_permissions": [],
+      "evidence_to_collect": [
+        "Independent caller identity and permission-enforcement evidence",
+        "Destination package/component and actual RECEIVED/PROCESSING evidence where available",
+        "Input-validation behavior and separately authorized security-impact evidence"
+      ],
+      "safety_constraints": [
+        "PLAN_ONLY_NO_EXECUTION",
+        "INSTALLED_APP_OBSERVATION_ONLY",
+        "REQUIRES_SEPARATE_OPERATOR_APPROVAL",
+        "NO_DESTRUCTIVE_BUSINESS_ACTION",
+        "NO_SENSITIVE_FILE_ACCESS",
+        "NO_UNKNOWN_FIELD_INFERENCE"
+      ],
+      "priority": "LOW",
+      "confidence": "LOW",
+      "blocked_reasons": [],
+      "status": "READY",
+      "evidence_refs": [
+        "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result",
+        "task://TASK_b46756fc462149a7a5f487e30ed644e8/result"
+      ],
+      "evidence_refs_truncated": 0,
+      "llm_suggestions": [],
+      "created_at": "2026-12-15T03:00:24.908445Z"
+    },
+    {
+      "plan_id": "IVP_f4df00a6d33c256da75b514b",
+      "candidate_id": "CAND_5951ed7958094d6206b0118f",
+      "objective": "Review access control for com.insecureshop.AboutUsActivity",
+      "preconditions": [
+        "Use persisted Session SES_df9037fdbcb34dcda665e1a04769944f and the exact TaskTarget; this offline plan does not require a live attach.",
+        "A separate human authorization decision is required before any future active validation.",
+        "This plan itself authorizes no Intent dispatch or component launch."
+      ],
+      "test_inputs": [],
+      "test_inputs_truncated": 0,
+      "test_inputs_unavailable_reasons": [],
+      "validation_steps": [
+        "Review the persisted Surface and Observation Evidence against the exact package, component and process identity.",
+        "Collect independent caller, destination-package, permission and delivery evidence before drawing an access-control conclusion.",
+        "Keep CREATED, SENT, CURRENT_STATE and RECEIVED/PROCESSING separate; do not infer business success from an Observation."
+      ],
+      "expected_secure_behavior": "Unauthorized access is rejected, unsafe inputs have no sensitive effect, and observations are not treated as business outcomes.",
+      "potential_security_impact": "Potential unauthorized access or unsafe input handling remains unconfirmed until independent impact evidence is collected.",
+      "required_permissions": [],
+      "evidence_to_collect": [
+        "Independent caller identity and permission-enforcement evidence",
+        "Destination package/component and actual RECEIVED/PROCESSING evidence where available",
+        "Input-validation behavior and separately authorized security-impact evidence"
+      ],
+      "safety_constraints": [
+        "PLAN_ONLY_NO_EXECUTION",
+        "INSTALLED_APP_OBSERVATION_ONLY",
+        "REQUIRES_SEPARATE_OPERATOR_APPROVAL",
+        "NO_DESTRUCTIVE_BUSINESS_ACTION",
+        "NO_SENSITIVE_FILE_ACCESS",
+        "NO_UNKNOWN_FIELD_INFERENCE"
+      ],
+      "priority": "LOW",
+      "confidence": "LOW",
+      "blocked_reasons": [],
+      "status": "READY",
+      "evidence_refs": [
+        "task://TASK_cb78fbf5f4314d8d82ea6907e9cca164/result",
+        "task://TASK_b46756fc462149a7a5f487e30ed644e8/result"
+      ],
+      "evidence_refs_truncated": 0,
+      "llm_suggestions": [],
+      "created_at": "2026-12-15T03:00:24.907566Z"
+    }
+  ]
+}

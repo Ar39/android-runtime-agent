@@ -158,3 +158,17 @@ def test_live_result_v2_json_schema_validates_reports():
     jsonschema.validate(tracked, schema)
     assert tracked["schema_version"] == 2
     assert tracked["overall_status"] != "DEVICE_LIVE"
+
+
+def test_unknown_frida_is_not_success_but_can_enter_real_attach_diagnostic():
+    status = {
+        "client_available": True, "server_reachable": True,
+        "client_version": "17.31.0", "server_version": None, "compatible": None,
+    }
+    with pytest.raises(live.Blocked, match="UNKNOWN"):
+        live.require_frida(status)
+    live.require_frida(status, allow_unknown_for_attach=True)
+    assert status["compatible"] is None
+    status["compatible"] = False
+    with pytest.raises(live.Blocked, match="incompatible"):
+        live.require_frida(status, allow_unknown_for_attach=True)
