@@ -18,54 +18,6 @@
         "error_code": "TASK_RUNTIME_RESTARTED",
         "error_message": "Runtime restarted while this Task was active; no stale execution is claimed as running successfully",
         "retryable": false
-      },
-      {
-        "context": {
-          "task_id": "TASK_2d9134f5b6186e3f0869d521701560a5"
-        },
-        "error_code": "TASK_RUNTIME_RESTARTED",
-        "error_message": "Runtime restarted while this Task was active; no stale execution is claimed as running successfully",
-        "retryable": false
-      },
-      {
-        "context": {
-          "task_id": "TASK_2d9134f5b6186e3f0869d521701560a5"
-        },
-        "error_code": "TASK_RUNTIME_RESTARTED",
-        "error_message": "Runtime restarted while this Task was active; no stale execution is claimed as running successfully",
-        "retryable": false
-      },
-      {
-        "context": {
-          "task_id": "TASK_2d9134f5b6186e3f0869d521701560a5"
-        },
-        "error_code": "TASK_RUNTIME_RESTARTED",
-        "error_message": "Runtime restarted while this Task was active; no stale execution is claimed as running successfully",
-        "retryable": false
-      },
-      {
-        "context": {
-          "task_id": "TASK_2d9134f5b6186e3f0869d521701560a5"
-        },
-        "error_code": "TASK_RUNTIME_RESTARTED",
-        "error_message": "Runtime restarted while this Task was active; no stale execution is claimed as running successfully",
-        "retryable": false
-      },
-      {
-        "context": {
-          "task_id": "TASK_2d9134f5b6186e3f0869d521701560a5"
-        },
-        "error_code": "TASK_RUNTIME_RESTARTED",
-        "error_message": "Runtime restarted while this Task was active; no stale execution is claimed as running successfully",
-        "retryable": false
-      },
-      {
-        "context": {
-          "task_id": "TASK_2d9134f5b6186e3f0869d521701560a5"
-        },
-        "error_code": "TASK_RUNTIME_RESTARTED",
-        "error_message": "Runtime restarted while this Task was active; no stale execution is claimed as running successfully",
-        "retryable": false
       }
     ],
     "evidence_refs": [
