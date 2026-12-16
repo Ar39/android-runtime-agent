@@ -103,6 +103,19 @@ Source Assessment 支持显式 `source_webview_instance_id` 与对应 Activity�
 
 本轮新增设备执行因当前环境 `/dev/tty` 不可用而为 NOT_RUN；Operator Approval 被安全禁用，未绕过。上一轮真实超时 Evidence 未被修改，现有 Runtime Correlation/Identity 校验代码继续由离线原始 Evidence 验证。没有伪造 Bridge 事件或 DEVICE_LIVE 结果。
 
+# Recovery Fix 3 — Independent Runtime WebView Uniqueness Verification
+
+日期：2026-12-16
+基线：`9585f15e719ac0ff7115bb1fd4f8491737884cb6`
+
+最终 `verify_bridge_registration()` 不再只过滤调用方指定的实例，而是从完整 Runtime Evidence 的 `instances`、`activity_bindings`、`execution_context` 独立重算候选集合。Package/APK/Process/Execution/Dispatch 与当前 Plan/Target 必须一致，Activity class、instance、有效生命周期和 WebView 归属必须匹配。
+
+独立匹配数严格为 1 才允许继续；0 个为 BLOCKED，多个为 NEED_MORE_EVIDENCE。Correlation 指定的 Current WebView/Activity 必须与独立唯一候选相同。调用方的 `status=VERIFIED` 或缩减后的 `matched_instance_ids` 不会参与候选计算。
+
+新增 8 个最终 Verifier 回归场景：伪造 VERIFIED、多匹配、matched_instance_ids 不完整、不存在的 WebView、跨 Execution、跨 Dispatch、唯一合法候选及历史 Evidence 混入。均直接调用最终 `verify_bridge_registration()`，不是只测辅助函数。Bridge Lifecycle、Source 选择、Hook/Artifact/Identity 和 Navigation 可选策略未修改。
+
+设备本轮为 NOT_RUN：当前环境无控制 TTY，不伪造 Device Live。测试报告新增 staged/unstaged diff hash 与 untracked files，并在主修复 Commit 上真实执行完整 pytest。
+
 ## 限制
 
 - 当前真实 Live 执行超时，Bridge Registration 没有完成 DEVICE_LIVE 验证。

@@ -187,3 +187,64 @@ def test_valid_multi_webview_correlation_can_enter_bridge_verification():
     assert result.status == "VERIFIED"
     assert result.verification_checks["runtime_webview_correlation_valid"]
     assert result.verification_checks["source_assessment_identity_valid"]
+
+
+def test_forged_verified_correlation_cannot_hide_two_independent_matches():
+    data = add_instance(verified(events()), "wv-2", "activity-2", activity_class=PLAN.activity_class)
+    forged = correlation(status="VERIFIED", current_webview_instance_id="wv-1")
+    result = verify(data, forged)
+    assert result.status == "NEED_MORE_EVIDENCE"
+    assert result.status != "VERIFIED"
+    assert not result.verification_checks["independent_unique_webview_valid"]
+
+
+def test_incomplete_caller_matched_ids_cannot_reduce_independent_candidate_set():
+    data = add_instance(verified(events()), "wv-2", "activity-2", activity_class=PLAN.activity_class)
+    forged = correlation(matched_instance_ids=["wv-1"])
+    result = verify(data, forged)
+    assert result.status == "NEED_MORE_EVIDENCE"
+    assert not result.verification_checks["runtime_webview_correlation_valid"]
+
+
+def test_final_verifier_rejects_nonexistent_correlated_webview():
+    result = verify(verified(events()), correlation(current_webview_instance_id="not-in-runtime"))
+    assert result.status == "BLOCKED"
+    assert result.verification_checks["independent_unique_webview_valid"]
+    assert not result.verification_checks["runtime_webview_correlation_valid"]
+
+
+def test_final_verifier_rejects_other_execution_correlation():
+    result = verify(verified(events()), correlation(execution_id="EXE_" + "f" * 32))
+    assert result.status == "BLOCKED"
+    assert not result.verification_checks["runtime_webview_correlation_valid"]
+
+
+def test_final_verifier_rejects_other_dispatch_correlation():
+    result = verify(verified(events()), correlation(dispatch_id="DSP_" + "f" * 32))
+    assert result.status == "BLOCKED"
+    assert not result.verification_checks["runtime_webview_correlation_valid"]
+
+
+def test_final_verifier_allows_unique_current_candidate_with_unrelated_webview():
+    data = add_instance(verified(events()), "wv-other", "activity-other", activity_class="com.other.Activity")
+    result = verify(data, correlation())
+    assert result.status == "VERIFIED"
+    assert result.verification_checks["independent_unique_webview_valid"]
+
+
+def test_final_verifier_single_webview_still_requires_correlation():
+    assert verify(verified(events())).status == "BLOCKED"
+    assert verify(verified(events()), correlation()).status == "VERIFIED"
+
+
+def test_historical_execution_webview_does_not_join_current_candidate_set():
+    data = verified(events())
+    # A historical/other-Dispatch Activity Binding cannot add a current candidate.
+    data["instances"].append({"webview_instance_id": "historical-wv", "activity_instance_id": "historical-activity",
+                              "interfaces": [], "navigations": [], "properties": []})
+    data["activity_bindings"].append({"dispatch_id": "DSP_" + "f" * 32,
+                                      "activity_instance_id": "historical-activity",
+                                      "activity_class": PLAN.activity_class, "lifecycle": "CREATED"})
+    result = verify(data, correlation())
+    assert result.status == "VERIFIED"
+    assert result.verification_checks["independent_unique_webview_valid"]

@@ -8,6 +8,34 @@ from .models import ArtifactBinding, WebViewValidationCandidate, WebViewValidati
 INTERFACE_HOOKS = {"WebView.addJavascriptInterface", "WebView.removeJavascriptInterface"}
 
 
+def _independently_matching_webviews(verified: dict, plan: WebViewValidationPlan):
+    """Compute candidates solely from the complete current Runtime Evidence."""
+    target = plan.target_binding
+    identity = verified.get("identity") or {}
+    context = verified.get("execution_context") or {}
+    if (identity.get("execution_id") != context.get("execution_id")
+            or identity.get("dispatch_id") != target.dispatch_id
+            or context.get("dispatch_id") != target.dispatch_id
+            or context.get("process_identity") != target.process_identity):
+        return []
+    matched = []
+    for instance in verified.get("instances") or []:
+        wid = instance.get("webview_instance_id")
+        aid = instance.get("activity_instance_id")
+        if not isinstance(wid, str) or not wid or not isinstance(aid, str) or not aid:
+            continue
+        has_current_activity_ownership = any(
+            binding.get("activity_instance_id") == aid
+            and binding.get("dispatch_id") == target.dispatch_id
+            and binding.get("activity_class") == plan.activity_class
+            and binding.get("lifecycle") in {"CREATED", "NEW_INTENT", "STARTED", "RESUMED", "PAUSED", "STOPPED"}
+            for binding in verified.get("activity_bindings") or []
+        )
+        if has_current_activity_ownership:
+            matched.append((wid, aid))
+    return matched
+
+
 def verify_bridge_registration(verified: dict, *, assessment_id: str, candidate_id: str,
                                plan: WebViewValidationPlan, source="SIMULATED", correlation=None,
                                candidate: WebViewValidationCandidate | None = None) -> WebViewValidationResult:
@@ -53,6 +81,7 @@ def verify_bridge_registration(verified: dict, *, assessment_id: str, candidate_
         "artifact_execution_binding_valid": artifact_context_valid,
         "authorization_scope_valid": authorization_valid,
         "runtime_webview_correlation_valid": False,
+        "independent_unique_webview_valid": False,
         "source_assessment_identity_valid": False,
         "raw_evidence_chain_complete": verified.get("chain_complete") is True,
         "evidence_refs_unique": True,
@@ -65,6 +94,11 @@ def verify_bridge_registration(verified: dict, *, assessment_id: str, candidate_
     registrations = {}
     valid_pairs = 0
     instances = list(verified.get("instances") or [])
+    independent_matches = _independently_matching_webviews(verified, plan)
+    independent_match_ids = [wid for wid, _aid in independent_matches]
+    checks["independent_unique_webview_valid"] = len(independent_matches) == 1
+    if len(independent_matches) > 1:
+        limitations.append(f"Independent Runtime Evidence has {len(independent_matches)} matching WebViews; uniqueness is not proven")
     if correlation is not None:
         required_ids = (
             correlation.source_webview_instance_id, correlation.source_activity_instance_id,
@@ -76,6 +110,8 @@ def verify_bridge_registration(verified: dict, *, assessment_id: str, candidate_
             correlation.status == "VERIFIED" and ids_valid
             and correlation.execution_id == identity.get("execution_id") == context.get("execution_id")
             and correlation.dispatch_id == identity.get("dispatch_id") == plan.target_binding.dispatch_id
+            and len(independent_matches) == 1
+            and (correlation.current_webview_instance_id, correlation.current_activity_instance_id) == independent_matches[0]
         )
         checks["source_assessment_identity_valid"] = bool(
             candidate is not None and candidate.candidate_id == candidate_id
@@ -143,8 +179,13 @@ def verify_bridge_registration(verified: dict, *, assessment_id: str, candidate_
     if (not checks["independent_identity_valid"] or not checks["raw_evidence_chain_complete"]
             or not checks["plan_identity_binding_valid"] or not checks["target_context_binding_valid"]
             or not checks["artifact_execution_binding_valid"] or not checks["authorization_scope_valid"]
-            or not checks["runtime_webview_correlation_valid"]
             or not checks["source_assessment_identity_valid"]):
+        status = "BLOCKED"
+    elif correlation is None:
+        status = "BLOCKED"
+    elif len(independent_matches) > 1:
+        status = "NEED_MORE_EVIDENCE"
+    elif not checks["runtime_webview_correlation_valid"]:
         status = "BLOCKED"
     elif not checks["interface_hooks_installed"]:
         status = "UNSUPPORTED"

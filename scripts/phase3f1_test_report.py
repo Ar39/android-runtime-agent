@@ -38,6 +38,8 @@ def main():
         "original_phase3f1": {"git_commit_sha": "38ec25c3d66dec91ea6f10d8dbf3693eb9c83738", "passed": 860},
         "evidence_recovery_fix_1": {"git_commit_sha": "ba55996b16e7fd523ff495f3252f65ba125a9146", "passed": 878},
     }
+    if previous.get("evidence_recovery_fix_2"):
+        historical["evidence_recovery_fix_2"] = previous["evidence_recovery_fix_2"]
     python = sys.executable
     recovery_command = [python, "-m", "pytest", "-q", "tests/integration/test_webview_correlation_recovery.py", "--tb=short"]
     full_command = [str(Path(python).with_name("pytest")), "-q", "--tb=short"]
@@ -65,6 +67,8 @@ def main():
         "git_branch": branch,
         "git_worktree_dirty": bool(subprocess.check_output(["git", "status", "--porcelain"], text=True).strip()),
         "staged_diff_sha256": __import__("hashlib").sha256(subprocess.check_output(["git", "diff", "--cached"], text=True).encode()).hexdigest(),
+        "unstaged_diff_sha256": __import__("hashlib").sha256(subprocess.check_output(["git", "diff"], text=True).encode()).hexdigest(),
+        "untracked_files": subprocess.check_output(["git", "ls-files", "--others", "--exclude-standard"], text=True).splitlines(),
         "command": " ".join(full_command),
         **full_counts,
         "exit_code": full_process.returncode,
@@ -73,7 +77,7 @@ def main():
         "recovery_fix_test_result": "PASS" if recovery_process.returncode == 0 else "FAIL",
         "recovery_fix_command": " ".join(recovery_command),
         "historical_results": historical,
-        "evidence_recovery_fix_2": {
+        "evidence_recovery_fix_3": {
             "git_commit_sha": current_commit, **full_counts, "exit_code": full_process.returncode,
         },
         "device_test": device,
