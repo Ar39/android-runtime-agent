@@ -75,6 +75,9 @@ def main():
         finally:
             console.close()
         execution_id = response.execution.execution_id
+        # The source Candidate predates submission. Its final verification identity is the
+        # actual current Runtime Execution; source instance IDs remain Assessment provenance.
+        candidate = candidate.model_copy(update={"execution_id": execution_id})
         tasks = args.state_dir / "tasks"
         paths = (tasks / "active-validations" / f"{prepared.validation_id}.json", tasks / f"{prepared.runtime_task_id}.json",
                  tasks / f"{execution_id}.evidence.json", tasks / f"{execution_id}.js", tasks / f"{execution_id}.execution.js")

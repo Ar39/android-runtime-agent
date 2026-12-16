@@ -8,6 +8,45 @@ from .models import ArtifactBinding, WebViewValidationCandidate, WebViewValidati
 INTERFACE_HOOKS = {"WebView.addJavascriptInterface", "WebView.removeJavascriptInterface"}
 
 
+def _candidate_identity_errors(candidate, *, assessment_id, candidate_id, plan, identity, context, correlation):
+    """Validate the complete Candidate chain without confusing source and runtime identities."""
+    if candidate is None:
+        return ["Candidate identity binding failed: Candidate is missing"]
+
+    def field(name):
+        return getattr(candidate, name, None)
+
+    target = plan.target_binding
+    bindings = (
+        ("candidate_id", (candidate_id, plan.candidate_id, field("candidate_id"))),
+        ("assessment_id", (assessment_id, field("assessment_id"))),
+        ("execution_id", (field("execution_id"), identity.get("execution_id"),
+                          context.get("execution_id"), correlation.execution_id)),
+        ("device_id", (field("device_id"), target.device_id,
+                       identity.get("device_id"), context.get("device_id"))),
+        ("package_name", (field("package_name"), target.package_name,
+                          identity.get("package_name"), context.get("package_name"))),
+        ("apk_sha256", (field("apk_sha256"), target.apk_sha256,
+                        identity.get("apk_sha256"), context.get("apk_sha256"))),
+        # Runtime selectors are distinct from the Assessment Candidate/Plan identifiers.
+        ("runtime_candidate_id", (field("runtime_candidate_id"), plan.runtime_candidate_id,
+                                  identity.get("candidate_id"))),
+        ("runtime_plan_id", (field("runtime_plan_id"), plan.runtime_plan_id, identity.get("plan_id"))),
+        # These legacy Candidate instance fields are source Assessment provenance.
+        ("source_webview_instance_id", (field("source_webview_instance_id"), field("webview_instance_id"),
+                                        correlation.source_webview_instance_id)),
+        ("source_activity_instance_id", (field("source_activity_instance_id"), field("activity_instance_id"),
+                                         correlation.source_activity_instance_id)),
+    )
+    errors = []
+    for name, values in bindings:
+        if any(not isinstance(value, str) or not value for value in values):
+            errors.append(f"Candidate identity binding failed: {name} is missing or is not a non-empty string")
+        elif len(set(values)) != 1:
+            errors.append(f"Candidate identity binding failed: {name} does not match its Plan/Runtime/Correlation binding")
+    return errors
+
+
 def _independently_matching_webviews(verified: dict, plan: WebViewValidationPlan):
     """Compute candidates solely from the complete current Runtime Evidence."""
     target = plan.target_binding
@@ -113,12 +152,12 @@ def verify_bridge_registration(verified: dict, *, assessment_id: str, candidate_
             and len(independent_matches) == 1
             and (correlation.current_webview_instance_id, correlation.current_activity_instance_id) == independent_matches[0]
         )
-        checks["source_assessment_identity_valid"] = bool(
-            candidate is not None and candidate.candidate_id == candidate_id
-            and candidate.assessment_id == assessment_id
-            and candidate.source_webview_instance_id == correlation.source_webview_instance_id
-            and candidate.source_activity_instance_id == correlation.source_activity_instance_id
+        candidate_errors = _candidate_identity_errors(
+            candidate, assessment_id=assessment_id, candidate_id=candidate_id, plan=plan,
+            identity=identity, context=context, correlation=correlation,
         )
+        checks["source_assessment_identity_valid"] = not candidate_errors
+        limitations.extend(candidate_errors)
         instances = [item for item in instances
                      if item.get("webview_instance_id") == correlation.current_webview_instance_id
                      and item.get("activity_instance_id") == correlation.current_activity_instance_id]

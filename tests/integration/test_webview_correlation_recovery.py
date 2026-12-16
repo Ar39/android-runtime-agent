@@ -6,18 +6,22 @@ from types import SimpleNamespace
 import pytest
 
 from android_runtime.webview_validation import correlate_runtime_webview, verify_bridge_registration
-from android_runtime.webview_validation.models import RuntimeWebViewCorrelation
+from android_runtime.webview_validation.models import RuntimeWebViewCorrelation, WebViewValidationCandidate
 from tests.unit.test_webview_validation_framework import IDENTITY, PLAN, interface, verified
 
 
 def candidate(**changes):
     data = dict(
         candidate_id=PLAN.candidate_id, assessment_id="WPA_a", execution_id=IDENTITY["execution_id"],
+        activity_instance_id="source-activity", webview_instance_id="source-webview",
         source_webview_instance_id="source-webview", source_activity_instance_id="source-activity",
         device_id=IDENTITY["device_id"], package_name=IDENTITY["package_name"], apk_sha256=IDENTITY["apk_sha256"],
+        validation_category="WEBVIEW_BRIDGE_REGISTRATION_VALIDATION", observed_evidence_refs=["source-ref"],
+        risk_level="INFO", confidence="HIGH", runtime_candidate_id=PLAN.runtime_candidate_id,
+        runtime_plan_id=PLAN.runtime_plan_id,
     )
     data.update(changes)
-    return SimpleNamespace(**data)
+    return WebViewValidationCandidate(**data)
 
 
 def correlation(**changes):

@@ -83,7 +83,10 @@ def result(events, *, hooks=True, forged=False):
     )
     candidate = SimpleNamespace(
         candidate_id=PLAN.candidate_id, assessment_id="WPA_a", execution_id=IDENTITY["execution_id"],
+        activity_instance_id="source-activity", webview_instance_id="source-webview",
         source_webview_instance_id="source-webview", source_activity_instance_id="source-activity",
+        device_id=IDENTITY["device_id"], package_name=IDENTITY["package_name"], apk_sha256=IDENTITY["apk_sha256"],
+        runtime_candidate_id=PLAN.runtime_candidate_id, runtime_plan_id=PLAN.runtime_plan_id,
     )
     return verify_bridge_registration(data, assessment_id="WPA_a",
                                       candidate_id=PLAN.candidate_id, plan=PLAN, source="UNIT_TEST",

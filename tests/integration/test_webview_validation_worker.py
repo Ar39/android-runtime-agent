@@ -45,6 +45,8 @@ def test_prepare_approve_submit_and_independent_bridge_verification(client, inst
     second = executor.submit(plan)
     assert first.execution.execution_id == second.execution.execution_id
     response = wait_validation(client, prepared.validation_id)
+    # Candidate creation precedes execution; bind its final identity to the actual Phase 3F execution.
+    candidate = candidate.model_copy(update={"execution_id": response["execution"]["execution_id"]})
     assert response["execution"]["execution_status"] == "COMPLETED"
     verified = verify_posture_execution(*execution_paths(service, prepared.validation_id))
     assert verified["chain_complete"]

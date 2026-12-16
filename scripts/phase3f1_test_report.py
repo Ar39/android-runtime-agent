@@ -40,16 +40,28 @@ def main():
     }
     if previous.get("evidence_recovery_fix_2"):
         historical["evidence_recovery_fix_2"] = previous["evidence_recovery_fix_2"]
+    if previous.get("evidence_recovery_fix_3"):
+        historical["evidence_recovery_fix_3"] = previous["evidence_recovery_fix_3"]
     python = sys.executable
-    recovery_command = [python, "-m", "pytest", "-q", "tests/integration/test_webview_correlation_recovery.py", "--tb=short"]
+    recovery_command = [python, "-m", "pytest", "-q", "tests/integration/test_webview_candidate_identity_recovery.py", "--tb=short"]
+    regression_command = [
+        python, "-m", "pytest", "-q",
+        "tests/unit/test_webview_validation_framework.py",
+        "tests/integration/test_webview_validation_worker.py",
+        "tests/integration/test_webview_correlation_recovery.py",
+        "tests/integration/test_webview_candidate_identity_recovery.py",
+        "--tb=short",
+    ]
     full_command = [str(Path(python).with_name("pytest")), "-q", "--tb=short"]
     recovery_process, recovery_output = run(recovery_command)
+    regression_process, regression_output = run(regression_command)
     if args.full_output is not None:
         full_output = args.full_output.read_text()
         full_process = subprocess.CompletedProcess(full_command, args.full_exit_code)
     else:
         full_process, full_output = run(full_command)
     recovery_counts = counts(recovery_output)
+    regression_counts = counts(regression_output)
     full_counts = counts(full_output)
     current_commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     branch = subprocess.check_output(["git", "branch", "--show-current"], text=True).strip()
@@ -76,10 +88,15 @@ def main():
         "recovery_fix_test_count": recovery_counts["total"],
         "recovery_fix_test_result": "PASS" if recovery_process.returncode == 0 else "FAIL",
         "recovery_fix_command": " ".join(recovery_command),
+        "phase3f1_regression_test_count": regression_counts["total"],
+        "phase3f1_regression_test_result": "PASS" if regression_process.returncode == 0 else "FAIL",
+        "phase3f1_regression_command": " ".join(regression_command),
+        "phase3f1_regression": {**regression_counts, "exit_code": regression_process.returncode},
         "historical_results": historical,
-        "evidence_recovery_fix_3": {
+        "evidence_recovery_fix_4": {
             "git_commit_sha": current_commit, **full_counts, "exit_code": full_process.returncode,
         },
+        "skipped_test_reasons": [line for line in full_output.splitlines() if line.startswith("SKIPPED")],
         "device_test": device,
         "current_recovery_device_attempt": {
             "status": "NOT_RUN",
@@ -93,7 +110,8 @@ def main():
     args.output.write_text(json.dumps(report, indent=2) + "\n")
     print(full_output[-4000:])
     print(json.dumps({key: report[key] for key in ("generated_at", "git_commit_sha", "git_branch", "total", "passed", "failed", "skipped", "exit_code", "recovery_fix_test_count", "recovery_fix_test_result")}, indent=2))
-    return 0 if full_process.returncode == 0 and recovery_process.returncode == 0 else 1
+    return 0 if (full_process.returncode == 0 and recovery_process.returncode == 0
+                 and regression_process.returncode == 0) else 1
 
 
 if __name__ == "__main__":
