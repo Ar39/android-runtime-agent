@@ -52,7 +52,7 @@ def test_prepare_approve_submit_and_independent_bridge_verification(client, inst
     assert correlation.status == "VERIFIED"
     result = verify_bridge_registration(verified, assessment_id=assessment.assessment_id,
                                         candidate_id=candidate.candidate_id, plan=plan,
-                                        source="INTEGRATION_TEST", correlation=correlation)
+                                        source="INTEGRATION_TEST", correlation=correlation, candidate=candidate)
     assert result.status == "VERIFIED", (result.verification_checks, result.limitations, verified["limitations"], verified["checks"])
     assert result.source == "INTEGRATION_TEST" and result.source != "DEVICE_LIVE"
     assert result.vulnerability_verified is False and result.security_outcome == "NOT_EVALUATED"

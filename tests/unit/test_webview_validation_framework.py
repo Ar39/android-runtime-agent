@@ -9,7 +9,10 @@ from android_runtime.webview_validation import (
     candidate_from_assessment, capability_registry, correlate_runtime_webview,
     require_capability, verify_bridge_registration,
 )
-from android_runtime.webview_validation.models import ArtifactBinding, AuthorizationRequirement, ValidationTargetBinding, WebViewValidationPlan
+from android_runtime.webview_validation.models import (
+    ArtifactBinding, AuthorizationRequirement, RuntimeWebViewCorrelation,
+    ValidationTargetBinding, WebViewValidationPlan,
+)
 
 NOW = datetime.now(timezone.utc)
 IDENTITY = {
@@ -68,9 +71,23 @@ def verified(events, *, hooks=True):
                        "interfaces": events, "navigations": [], "properties": []}]}
 
 
-def result(events, *, hooks=True):
-    return verify_bridge_registration(verified(events, hooks=hooks), assessment_id="WPA_a",
-                                      candidate_id=PLAN.candidate_id, plan=PLAN, source="UNIT_TEST")
+def result(events, *, hooks=True, forged=False):
+    data = verified(events, hooks=hooks)
+    if forged:
+        data.update(verified=True, vulnerability_detected=True, security_outcome="VERIFIED")
+    correlation = RuntimeWebViewCorrelation(
+        status="VERIFIED", source_webview_instance_id="source-webview",
+        source_activity_instance_id="source-activity", current_webview_instance_id="wv-1",
+        current_activity_instance_id="activity-1", execution_id=IDENTITY["execution_id"],
+        dispatch_id=IDENTITY["dispatch_id"], reason="test correlation",
+    )
+    candidate = SimpleNamespace(
+        candidate_id=PLAN.candidate_id, assessment_id="WPA_a", execution_id=IDENTITY["execution_id"],
+        source_webview_instance_id="source-webview", source_activity_instance_id="source-activity",
+    )
+    return verify_bridge_registration(data, assessment_id="WPA_a",
+                                      candidate_id=PLAN.candidate_id, plan=PLAN, source="UNIT_TEST",
+                                      correlation=correlation, candidate=candidate)
 
 
 def test_fixed_capability_registry_and_unknown_or_unsupported_rejection():
@@ -133,10 +150,7 @@ def test_incomplete_identity_or_chain_is_blocked():
 
 
 def test_llm_style_forged_flags_do_not_create_verified_result_or_vulnerability():
-    data = verified([])
-    data.update(verified=True, vulnerability_detected=True, security_outcome="VERIFIED")
-    value = verify_bridge_registration(data, assessment_id="WPA_a", candidate_id=PLAN.candidate_id,
-                                       plan=PLAN, source="UNIT_TEST")
+    value = result([], forged=True)
     assert value.status == "NOT_REPRODUCED" and not value.vulnerability_verified
 
 
@@ -203,7 +217,7 @@ def test_multiple_current_webviews_require_explicit_unique_correlation():
     correlation = correlate_runtime_webview(correlation_candidate(), PLAN, data)
     assert correlation.status == "NEED_MORE_EVIDENCE"
     assert len(correlation.candidate_instance_ids) == 2
-    assert "first-instance" in correlation.reason
+    assert "ambiguity" in correlation.reason
 
 
 def test_missing_runtime_webview_or_activity_binding_cannot_correlate():
@@ -238,8 +252,8 @@ def test_multiple_assessment_instances_reject_first_element_selection():
     prepared = SimpleNamespace(device_id=IDENTITY["device_id"], target_package=IDENTITY["package_name"],
                                intent=SimpleNamespace(apk_sha256=IDENTITY["apk_sha256"]),
                                candidate_id=IDENTITY["candidate_id"], validation_plan_id=IDENTITY["plan_id"])
-    with pytest.raises(ValueError, match="ambiguous"):
-        candidate_from_assessment(assessment, prepared, "one")
+    with pytest.raises(ValueError, match="multiple WebViews"):
+        candidate_from_assessment(assessment, prepared, None)
 
 
 def test_two_complete_registration_removal_cycles_are_valid_and_preserved():

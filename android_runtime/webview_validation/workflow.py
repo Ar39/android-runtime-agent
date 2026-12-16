@@ -13,7 +13,12 @@ from .models import (
 from .registry import require_capability
 
 
-def candidate_from_assessment(assessment: WebViewPostureAssessment, prepared: ActiveValidation, webview_instance_id: str) -> WebViewValidationCandidate:
+def candidate_from_assessment(
+    assessment: WebViewPostureAssessment,
+    prepared: ActiveValidation,
+    webview_instance_id: str | None = None,
+    source_activity_instance_id: str | None = None,
+) -> WebViewValidationCandidate:
     if (assessment.source != "DEVICE_LIVE" or not assessment.independent_evidence_valid
             or assessment.identity_status != "VERIFIED"):
         raise ValueError("Candidate requires a complete independently verified DEVICE_LIVE Phase 3E Assessment")
@@ -23,9 +28,17 @@ def candidate_from_assessment(assessment: WebViewPostureAssessment, prepared: Ac
     actual = (prepared.device_id, prepared.target_package, prepared.intent.apk_sha256)
     if expected != actual:
         raise ValueError("Assessment and current Runtime Target differ")
-    if len(assessment.instances) != 1:
-        raise ValueError("Source Assessment WebView identity is ambiguous; no first-instance selection is allowed")
-    instance = next(item for item in assessment.instances if item.webview_instance_id == webview_instance_id)
+    if webview_instance_id is None:
+        if len(assessment.instances) != 1:
+            raise ValueError("Source Assessment requires an explicit source_webview_instance_id when multiple WebViews exist")
+        instance = assessment.instances[0]
+        webview_instance_id = instance.webview_instance_id
+    matches = [item for item in assessment.instances if item.webview_instance_id == webview_instance_id]
+    if len(matches) != 1:
+        raise ValueError("Specified source WebView Instance does not exist uniquely in the Assessment")
+    instance = matches[0]
+    if source_activity_instance_id is not None and source_activity_instance_id != instance.activity_instance_id:
+        raise ValueError("Specified source Activity Instance does not belong to the selected WebView")
     navigation = [item for item in assessment.observations if item.observation_type == "NAVIGATION"
                   and item.webview_instance_id == webview_instance_id]
     material = f"{assessment.assessment_id}\0{assessment.execution_id}\0{webview_instance_id}"
@@ -80,8 +93,8 @@ def build_validation_plan(candidate: WebViewValidationCandidate, prepared: Activ
 
 def correlate_runtime_webview(candidate: WebViewValidationCandidate, plan: WebViewValidationPlan,
                               verified: dict) -> RuntimeWebViewCorrelation:
-    """Re-discover current WebView identity; source Assessment IDs are provenance only."""
-    instances = verified.get("instances") or []
+    """Resolve current instances through trusted Activity/Dispatch/Execution/Target Evidence."""
+    instances = list(verified.get("instances") or [])
     candidates = [item["webview_instance_id"] for item in instances if item.get("webview_instance_id")]
     context = verified.get("execution_context") or {}
     identity = verified.get("identity") or {}
@@ -91,33 +104,41 @@ def correlate_runtime_webview(candidate: WebViewValidationCandidate, plan: WebVi
             "execution_id": context.get("execution_id") or identity.get("execution_id") or "UNRESOLVED",
             "dispatch_id": context.get("dispatch_id") or plan.target_binding.dispatch_id,
             "candidate_instance_ids": candidates}
-    if not candidates:
-        return RuntimeWebViewCorrelation(status="NEED_MORE_EVIDENCE", reason="No current Runtime WebView instance was discovered", **base)
-    if len(candidates) > 1:
-        return RuntimeWebViewCorrelation(status="NEED_MORE_EVIDENCE", reason="Multiple current WebView instances are ambiguous; no first-instance selection is allowed", **base)
-    current = instances[0]
-    wid, aid = current["webview_instance_id"], current["activity_instance_id"]
-    activity_matches = any(
-        item.get("activity_instance_id") == aid
-        and item.get("dispatch_id") == plan.target_binding.dispatch_id
-        and item.get("activity_class") == plan.activity_class
-        and item.get("lifecycle") in {"CREATED", "NEW_INTENT", "STARTED", "RESUMED", "PAUSED", "STOPPED"}
-        for item in verified.get("activity_bindings") or []
-    )
-    target_matches = (
-        identity.get("device_id") == candidate.device_id == context.get("device_id")
+    target = plan.target_binding
+    execution_and_target_valid = (
+        identity.get("execution_id") == context.get("execution_id")
+        and identity.get("dispatch_id") == target.dispatch_id == context.get("dispatch_id")
+        and identity.get("device_id") == candidate.device_id == context.get("device_id")
         and identity.get("package_name") == candidate.package_name == context.get("package_name")
         and identity.get("apk_sha256") == candidate.apk_sha256 == context.get("apk_sha256")
-        and identity.get("session_id") == plan.target_binding.session_id == context.get("session_id")
-        and identity.get("dispatch_id") == plan.target_binding.dispatch_id
-        and identity.get("execution_id") == context.get("execution_id")
-        and context.get("process_identity") == plan.target_binding.process_identity
+        and identity.get("session_id") == target.session_id == context.get("session_id")
+        and context.get("process_identity") == target.process_identity
     )
-    if not target_matches or not activity_matches or context.get("dispatch_id") != plan.target_binding.dispatch_id:
-        return RuntimeWebViewCorrelation(status="BLOCKED", reason="Current WebView/Activity/Target/Dispatch correlation is insufficient", **base)
+    if not execution_and_target_valid:
+        return RuntimeWebViewCorrelation(status="BLOCKED", reason="Current Execution/Target/Dispatch identity is inconsistent", **base)
+    if not candidates:
+        return RuntimeWebViewCorrelation(status="NEED_MORE_EVIDENCE", reason="No current Runtime WebView instance was discovered", **base)
+    matched = []
+    for instance in instances:
+        wid, aid = instance.get("webview_instance_id"), instance.get("activity_instance_id")
+        has_activity_ownership = any(
+            item.get("activity_instance_id") == aid
+            and item.get("dispatch_id") == target.dispatch_id
+            and item.get("activity_class") == plan.activity_class
+            and item.get("lifecycle") in {"CREATED", "NEW_INTENT", "STARTED", "RESUMED", "PAUSED", "STOPPED"}
+            for item in verified.get("activity_bindings") or []
+        )
+        if has_activity_ownership:
+            matched.append((wid, aid))
+    base["matched_instance_ids"] = [wid for wid, _aid in matched]
+    if not matched:
+        return RuntimeWebViewCorrelation(status="BLOCKED", reason="No WebView has the required current Activity/Dispatch ownership Evidence", **base)
+    if len(matched) > 1:
+        return RuntimeWebViewCorrelation(status="NEED_MORE_EVIDENCE", reason="Multiple WebViews match trusted Activity/Dispatch Evidence; ambiguity remains", **base)
+    wid, aid = matched[0]
     return RuntimeWebViewCorrelation(
         status="VERIFIED", current_webview_instance_id=wid, current_activity_instance_id=aid,
-        reason="Current WebView was independently re-discovered and bound to current Activity, Target, Dispatch and Execution; source IDs are provenance only",
+        reason="A unique current WebView matches trusted Activity, Dispatch, Execution, Target and ownership Evidence; source IDs are provenance only",
         **base,
     )
 

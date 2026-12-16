@@ -122,4 +122,5 @@ class RuntimeWebViewCorrelation(ContractModel):
     execution_id: str
     dispatch_id: str
     candidate_instance_ids: list[str] = Field(default_factory=list)
+    matched_instance_ids: list[str] = Field(default_factory=list)
     reason: str

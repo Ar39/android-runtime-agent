@@ -1,0 +1,88 @@
+"""Execute and record real Phase 3F-1 Recovery tests without copied totals."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+from datetime import datetime, timezone
+import argparse
+
+
+def run(command):
+    completed = subprocess.run(command, text=True, capture_output=True)
+    output = completed.stdout + "\n" + completed.stderr
+    return completed, output
+
+
+def counts(output):
+    result = {name: 0 for name in ("passed", "failed", "skipped", "xfailed", "xpassed", "errors")}
+    for name in result:
+        match = re.search(rf"(\d+) {name}(?:\b|,|\s|$)", output)
+        if match:
+            result[name] = int(match.group(1))
+    result["total"] = sum(result.values())
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, default=Path("artifacts/phase3f1_test_report.json"))
+    args = parser.parse_args()
+    previous = json.loads(args.output.read_text()) if args.output.exists() else {}
+    historical = previous.get("historical_results") or {
+        "original_phase3f1": {"git_commit_sha": "38ec25c3d66dec91ea6f10d8dbf3693eb9c83738", "passed": 860},
+        "evidence_recovery_fix_1": {"git_commit_sha": "ba55996b16e7fd523ff495f3252f65ba125a9146", "passed": 878},
+    }
+    python = str(Path(sys.executable).resolve())
+    recovery_command = [python, "-m", "pytest", "-q", "tests/integration/test_webview_correlation_recovery.py", "--tb=short"]
+    full_command = [python, "-m", "pytest", "-q", "--tb=short"]
+    recovery_process, recovery_output = run(recovery_command)
+    full_process, full_output = run(full_command)
+    recovery_counts = counts(recovery_output)
+    full_counts = counts(full_output)
+    current_commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    branch = subprocess.check_output(["git", "branch", "--show-current"], text=True).strip()
+    device = {}
+    device_path = Path("artifacts/phase3f1_device_live_execution.json")
+    if device_path.exists():
+        raw = json.loads(device_path.read_text())
+        device = {key: raw.get(key) for key in (
+            "source", "device_live_completed", "validation_result", "webview_identity_correlation",
+            "webview_bridge_registration_live", "webview_validation_evidence_verified")}
+    report = {
+        "schema_version": 2,
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "git_commit_sha": current_commit,
+        "git_branch": branch,
+        "command": " ".join(full_command),
+        **full_counts,
+        "exit_code": full_process.returncode,
+        "test_scope": "pytest -q via pyproject testpaths=tests",
+        "recovery_fix_test_count": recovery_counts["total"],
+        "recovery_fix_test_result": "PASS" if recovery_process.returncode == 0 else "FAIL",
+        "recovery_fix_command": " ".join(recovery_command),
+        "historical_results": historical,
+        "evidence_recovery_fix_2": {
+            "git_commit_sha": current_commit, **full_counts, "exit_code": full_process.returncode,
+        },
+        "device_test": device,
+        "current_recovery_device_attempt": {
+            "status": "NOT_RUN",
+            "reason": "Controlling TTY unavailable for Operator Approval in this environment",
+            "historical_device_evidence_modified": False,
+        },
+        "device_test_independent_from_pytest": True,
+        "stdout_tail": full_output[-4000:],
+    }
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(report, indent=2) + "\n")
+    print(full_output[-4000:])
+    print(json.dumps({key: report[key] for key in ("generated_at", "git_commit_sha", "git_branch", "total", "passed", "failed", "skipped", "exit_code", "recovery_fix_test_count", "recovery_fix_test_result")}, indent=2))
+    return 0 if full_process.returncode == 0 and recovery_process.returncode == 0 else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

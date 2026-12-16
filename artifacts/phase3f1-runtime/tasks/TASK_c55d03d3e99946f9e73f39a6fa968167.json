@@ -1,6 +1,6 @@
 {
   "result": {
-    "completed_at": "2026-12-16T01:30:04.855400Z",
+    "completed_at": null,
     "duration_ms": 5096,
     "errors": [
       {
@@ -10,6 +10,54 @@
         "error_code": "TASK_TIMEOUT",
         "error_message": "Task deadline expired; underlying work may still be running and cleanup was requested",
         "retryable": true
+      },
+      {
+        "context": {
+          "task_id": "TASK_c55d03d3e99946f9e73f39a6fa968167"
+        },
+        "error_code": "TASK_RUNTIME_RESTARTED",
+        "error_message": "Runtime restarted while this Task was active; no stale execution is claimed as running successfully",
+        "retryable": false
+      },
+      {
+        "context": {
+          "task_id": "TASK_c55d03d3e99946f9e73f39a6fa968167"
+        },
+        "error_code": "TASK_RUNTIME_RESTARTED",
+        "error_message": "Runtime restarted while this Task was active; no stale execution is claimed as running successfully",
+        "retryable": false
+      },
+      {
+        "context": {
+          "task_id": "TASK_c55d03d3e99946f9e73f39a6fa968167"
+        },
+        "error_code": "TASK_RUNTIME_RESTARTED",
+        "error_message": "Runtime restarted while this Task was active; no stale execution is claimed as running successfully",
+        "retryable": false
+      },
+      {
+        "context": {
+          "task_id": "TASK_c55d03d3e99946f9e73f39a6fa968167"
+        },
+        "error_code": "TASK_RUNTIME_RESTARTED",
+        "error_message": "Runtime restarted while this Task was active; no stale execution is claimed as running successfully",
+        "retryable": false
+      },
+      {
+        "context": {
+          "task_id": "TASK_c55d03d3e99946f9e73f39a6fa968167"
+        },
+        "error_code": "TASK_RUNTIME_RESTARTED",
+        "error_message": "Runtime restarted while this Task was active; no stale execution is claimed as running successfully",
+        "retryable": false
+      },
+      {
+        "context": {
+          "task_id": "TASK_c55d03d3e99946f9e73f39a6fa968167"
+        },
+        "error_code": "TASK_RUNTIME_RESTARTED",
+        "error_message": "Runtime restarted while this Task was active; no stale execution is claimed as running successfully",
+        "retryable": false
       }
     ],
     "evidence_refs": [
@@ -633,7 +681,7 @@
         "timestamp": "2026-12-16T01:30:04.649577Z"
       }
     ],
-    "operation_may_still_be_running": false,
+    "operation_may_still_be_running": true,
     "result": {
       "dropped_message_count": 0,
       "execution_id": "EXE_560d273316724b0bb7a873f95e94dc15",
@@ -649,7 +697,7 @@
     },
     "script_execution_id": "EXE_560d273316724b0bb7a873f95e94dc15",
     "started_at": "2026-12-16T01:29:59.766862Z",
-    "status": "TIMED_OUT",
+    "status": "STOP_UNCONFIRMED",
     "task_id": "TASK_c55d03d3e99946f9e73f39a6fa968167",
     "task_type": "FRIDA_SCRIPT_EXECUTE"
   },

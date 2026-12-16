@@ -34,6 +34,8 @@ def main():
     parser.add_argument("--state-dir", type=Path, required=True)
     parser.add_argument("--assessment", type=Path, default=Path("artifacts/phase3e_webview_posture_result.json"))
     parser.add_argument("--assessment-index", type=int, default=0)
+    parser.add_argument("--source-webview-instance-id")
+    parser.add_argument("--source-activity-instance-id")
     parser.add_argument("--output-dir", type=Path, default=Path("artifacts"))
     args = parser.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
@@ -55,10 +57,8 @@ def main():
         prepared = executor.prepare(analysis.task_id, selected["candidate"]["candidate_id"], selected["plan"]["plan_id"])
         assessment_doc = json.loads(args.assessment.read_text())
         assessment = WebViewPostureAssessment.model_validate(assessment_doc["assessments"][args.assessment_index])
-        if len(assessment.instances) != 1:
-            raise RuntimeError("Source Assessment WebView identity is ambiguous; no first-instance selection is allowed")
-        source_instance = assessment.instances[0]
-        candidate = candidate_from_assessment(assessment, prepared, source_instance.webview_instance_id)
+        candidate = candidate_from_assessment(
+            assessment, prepared, args.source_webview_instance_id, args.source_activity_instance_id)
         plan = build_validation_plan(candidate, prepared)
         console = TrustedOperatorConsole.from_controlling_tty(service.active_validation.store)
         try:
@@ -97,7 +97,7 @@ def main():
         result = verify_bridge_registration(verified, assessment_id=assessment.assessment_id,
                                             candidate_id=candidate.candidate_id, plan=plan,
                                             source="DEVICE_LIVE" if live else "DEVICE_PREFLIGHT",
-                                            correlation=correlation)
+                                            correlation=correlation, candidate=candidate)
         execution_report = {
             "source": "DEVICE_LIVE" if live else "DEVICE_PREFLIGHT",
             "device_live_completed": live, "target": target.model_dump(mode="json"), "frida": frida,

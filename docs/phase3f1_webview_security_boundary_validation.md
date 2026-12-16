@@ -78,6 +78,31 @@ Verifier 使用 Phase 3E 已独立验证的原始 Evidence，不信任 `verified
 
 完整 pytest：`.venv/bin/pytest -q tests/unit tests/integration --tb=short`，**878 passed，0 failed，0 skipped**。Hermes Doctor 中 android_runtime 可用；既有 API/npm 警告未自动修复。设备超时属于当前 Live 限制，不影响模拟 Framework/Verifier 测试的真实结果分类。
 
+# Recovery Fix 2 — Mandatory Correlation, Multi-WebView Resolution & Test Report Integrity
+
+日期：2026-12-16
+基线：`4e2833140c24a16284aab676eb19ff7d35d3fa9d`
+
+## 强制 Runtime Correlation
+
+Bridge Verifier 不再默认 correlation=True。调用方必须提供 VERIFIED Correlation 和 Source Candidate，并核对 Source Assessment/Candidate、Source WebView/Activity、Current WebView/Activity、Execution 和 Dispatch。Current 实例必须存在于当前可信 Evidence，且具有匹配的 Activity Binding。单 WebView 且无 Correlation 同样 BLOCKED，不再存在入口绕过。
+
+## 多 WebView 筛选
+
+当前 Runtime Correlation 先检查 Execution/Target/Process，再按有效 Activity、Dispatch 和 WebView→Activity 归属筛选。只有筛选后唯一才 VERIFIED；多个匹配置为 NEED_MORE_EVIDENCE，无匹配置为 BLOCKED。Package/APK 只用于 Target Binding，不用于证明 WebView 相同。
+
+Source Assessment 支持显式 `source_webview_instance_id` 与对应 Activity；多实例未指定时拒绝自动选择，指定不存在或 Activity 不匹配也拒绝。原始 Evidence Provenance 完整保留。
+
+新增 23 个 Recovery 集成测试，覆盖 Correlation 缺失、Execution/Dispatch/Current/Source 错配、多实例唯一筛选、无匹配、多匹配、Process/Execution 错配和 Source 显式选择。
+
+## 测试报告
+
+新增 `scripts/phase3f1_test_report.py`，真实执行 Recovery 测试和项目完整 `pytest -q`，自动生成 UTC 时间、Commit、Branch、命令、退出码、通过/失败/跳过数及 Recovery 测试数量。原始 Phase 3F-1 与 Recovery Fix 1 的历史结果单独保留，不复制为本次结果。
+
+## 设备状态
+
+本轮新增设备执行因当前环境 `/dev/tty` 不可用而为 NOT_RUN；Operator Approval 被安全禁用，未绕过。上一轮真实超时 Evidence 未被修改，现有 Runtime Correlation/Identity 校验代码继续由离线原始 Evidence 验证。没有伪造 Bridge 事件或 DEVICE_LIVE 结果。
+
 ## 限制
 
 - 当前真实 Live 执行超时，Bridge Registration 没有完成 DEVICE_LIVE 验证。

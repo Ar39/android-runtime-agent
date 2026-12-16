@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from ..webview_assessment.models import verified_identity_errors
-from .models import ArtifactBinding, WebViewValidationPlan, WebViewValidationResult
+from .models import ArtifactBinding, WebViewValidationCandidate, WebViewValidationPlan, WebViewValidationResult
 
 INTERFACE_HOOKS = {"WebView.addJavascriptInterface", "WebView.removeJavascriptInterface"}
 
 
 def verify_bridge_registration(verified: dict, *, assessment_id: str, candidate_id: str,
-                               plan: WebViewValidationPlan, source="SIMULATED", correlation=None) -> WebViewValidationResult:
+                               plan: WebViewValidationPlan, source="SIMULATED", correlation=None,
+                               candidate: WebViewValidationCandidate | None = None) -> WebViewValidationResult:
     observations = []
     limitations = []
     identity = verified.get("identity") or {}
@@ -51,7 +52,8 @@ def verify_bridge_registration(verified: dict, *, assessment_id: str, candidate_
         "target_context_binding_valid": target_context_valid,
         "artifact_execution_binding_valid": artifact_context_valid,
         "authorization_scope_valid": authorization_valid,
-        "runtime_webview_correlation_valid": True,
+        "runtime_webview_correlation_valid": False,
+        "source_assessment_identity_valid": False,
         "raw_evidence_chain_complete": verified.get("chain_complete") is True,
         "evidence_refs_unique": True,
         "interface_hooks_installed": INTERFACE_HOOKS <= set(verified.get("installed_hooks") or []),
@@ -64,18 +66,37 @@ def verify_bridge_registration(verified: dict, *, assessment_id: str, candidate_
     valid_pairs = 0
     instances = list(verified.get("instances") or [])
     if correlation is not None:
-        checks["runtime_webview_correlation_valid"] = correlation.status == "VERIFIED" and (
-            correlation.execution_id == context.get("execution_id")
-            and correlation.dispatch_id == plan.target_binding.dispatch_id
+        required_ids = (
+            correlation.source_webview_instance_id, correlation.source_activity_instance_id,
+            correlation.current_webview_instance_id, correlation.current_activity_instance_id,
+            correlation.execution_id, correlation.dispatch_id,
         )
-        if correlation.current_webview_instance_id is not None:
-            instances = [item for item in instances
-                         if item.get("webview_instance_id") == correlation.current_webview_instance_id
-                         and item.get("activity_instance_id") == correlation.current_activity_instance_id]
-            checks["runtime_webview_correlation_valid"] = checks["runtime_webview_correlation_valid"] and len(instances) == 1
-    elif len(instances) > 1:
-        checks["runtime_webview_correlation_valid"] = False
-        limitations.append("Multiple current WebView instances require an explicit validated correlation")
+        ids_valid = all(isinstance(value, str) and value for value in required_ids)
+        checks["runtime_webview_correlation_valid"] = bool(
+            correlation.status == "VERIFIED" and ids_valid
+            and correlation.execution_id == identity.get("execution_id") == context.get("execution_id")
+            and correlation.dispatch_id == identity.get("dispatch_id") == plan.target_binding.dispatch_id
+        )
+        checks["source_assessment_identity_valid"] = bool(
+            candidate is not None and candidate.candidate_id == candidate_id
+            and candidate.assessment_id == assessment_id
+            and candidate.source_webview_instance_id == correlation.source_webview_instance_id
+            and candidate.source_activity_instance_id == correlation.source_activity_instance_id
+        )
+        instances = [item for item in instances
+                     if item.get("webview_instance_id") == correlation.current_webview_instance_id
+                     and item.get("activity_instance_id") == correlation.current_activity_instance_id]
+        current_activity_valid = any(
+            item.get("activity_instance_id") == correlation.current_activity_instance_id
+            and item.get("dispatch_id") == correlation.dispatch_id
+            and item.get("activity_class") == plan.activity_class
+            and item.get("lifecycle") in {"CREATED", "NEW_INTENT", "STARTED", "RESUMED", "PAUSED", "STOPPED"}
+            for item in verified.get("activity_bindings") or []
+        )
+        checks["runtime_webview_correlation_valid"] = bool(
+            checks["runtime_webview_correlation_valid"] and len(instances) == 1 and current_activity_valid)
+    else:
+        limitations.append("A validated Runtime WebView Correlation is mandatory for Bridge Evidence")
     for instance in instances:
         wid, aid = instance["webview_instance_id"], instance["activity_instance_id"]
         navigations = list(instance.get("navigations") or [])
@@ -122,7 +143,8 @@ def verify_bridge_registration(verified: dict, *, assessment_id: str, candidate_
     if (not checks["independent_identity_valid"] or not checks["raw_evidence_chain_complete"]
             or not checks["plan_identity_binding_valid"] or not checks["target_context_binding_valid"]
             or not checks["artifact_execution_binding_valid"] or not checks["authorization_scope_valid"]
-            or not checks["runtime_webview_correlation_valid"]):
+            or not checks["runtime_webview_correlation_valid"]
+            or not checks["source_assessment_identity_valid"]):
         status = "BLOCKED"
     elif not checks["interface_hooks_installed"]:
         status = "UNSUPPORTED"
