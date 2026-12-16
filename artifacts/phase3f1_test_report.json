@@ -2,18 +2,18 @@
   "schema_version": 1,
   "generated_at": "2026-12-15T12:09:04.453161+00:00",
   "unit_framework": {
-    "passed": 10,
+    "passed": 28,
     "failed": 0,
     "skipped": 0
   },
   "focused_including_hermes_and_phase3d4": {
-    "passed": 93,
+    "passed": 43,
     "failed": 0,
     "skipped": 0
   },
   "full_regression": {
     "command": ".venv/bin/pytest -q tests/unit tests/integration --tb=short",
-    "passed": 860,
+    "passed": 878,
     "failed": 0,
     "skipped": 0
   },
@@ -26,8 +26,24 @@
     "device_live_completed": false,
     "bridge_registration_status": "BLOCKED",
     "evidence_status": "INSUFFICIENT_EVIDENCE",
-    "reason": "Real Task/Script timed out at the governed 5-second deadline; no completion evidence"
+    "reason": "Real Task/Script timed out at the governed 5-second deadline; no completion evidence",
+    "validation_id": "VAL_58d613ba83284aff94e03d29f606defa",
+    "execution_id": "EXE_560d273316724b0bb7a873f95e94dc15",
+    "script_artifact_hash": "e96fba62dcaa99b3a249949e5c463a9b8b03b42f43c95eb3a5abc9c74e84bb32",
+    "runtime_correlation": "VERIFIED",
+    "task_result": "TIMED_OUT",
+    "script_status": "SCRIPT_TIMED_OUT",
+    "source_webview_instance_id": "90600643",
+    "current_webview_instance_id": "150091536"
   },
   "security_outcome": "NOT_EVALUATED",
-  "vulnerability_verified": false
+  "vulnerability_verified": false,
+  "recovery_fix": {
+    "plan_verified_artifact_identity_binding": "enforced",
+    "source_runtime_identity_separated": true,
+    "repeated_bridge_lifecycle_supported": true,
+    "navigation_context_required": false,
+    "original_device_evidence_modified": false,
+    "device_reexecution_performed": true
+  }
 }

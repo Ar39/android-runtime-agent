@@ -1,0 +1,705 @@
+{
+  "result": {
+    "completed_at": "2026-12-16T01:30:04.855400Z",
+    "duration_ms": 5096,
+    "errors": [
+      {
+        "context": {
+          "task_id": "TASK_c55d03d3e99946f9e73f39a6fa968167"
+        },
+        "error_code": "TASK_TIMEOUT",
+        "error_message": "Task deadline expired; underlying work may still be running and cleanup was requested",
+        "retryable": true
+      }
+    ],
+    "evidence_refs": [
+      "task://TASK_c55d03d3e99946f9e73f39a6fa968167/result",
+      "script://EXE_560d273316724b0bb7a873f95e94dc15/evidence",
+      "script://EXE_560d273316724b0bb7a873f95e94dc15/message/1",
+      "script://EXE_560d273316724b0bb7a873f95e94dc15/message/2",
+      "script://EXE_560d273316724b0bb7a873f95e94dc15/message/3",
+      "script://EXE_560d273316724b0bb7a873f95e94dc15/message/4",
+      "script://EXE_560d273316724b0bb7a873f95e94dc15/message/5",
+      "script://EXE_560d273316724b0bb7a873f95e94dc15/message/6",
+      "script://EXE_560d273316724b0bb7a873f95e94dc15/message/7",
+      "script://EXE_560d273316724b0bb7a873f95e94dc15/message/8",
+      "script://EXE_560d273316724b0bb7a873f95e94dc15/message/9",
+      "script://EXE_560d273316724b0bb7a873f95e94dc15/message/10"
+    ],
+    "observations": [
+      {
+        "confidence": "RUNTIME_REPORTED",
+        "data": {
+          "message_type": "send",
+          "payload": {
+            "binding": {
+              "action": "com.insecureshop.action.WEBVIEW",
+              "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
+              "candidate_id": "CAND_b03d7c600053360d1fa345ad",
+              "categories": [
+                "android.intent.category.DEFAULT",
+                "android.intent.category.BROWSABLE"
+              ],
+              "component": "com.insecureshop.WebView2Activity",
+              "data_uri": null,
+              "device_id": "9B071FFBA005TL",
+              "dispatch_id": "DSP_0d1cca72522844838de025a935f95bac",
+              "input_hash": "1ca0d14027ad72c8baf0678ba7a9bdedd73062978d6445e95651dcfe56889444",
+              "intent_type": "EXPLICIT_ACTIVITY",
+              "mime_type": null,
+              "package_name": "com.insecureshop",
+              "plan_id": "IVP_cdc84edee052b47eec619cf9",
+              "process_id": 32237,
+              "resolver_required": false,
+              "session_id": "SES_331b9f68185d4b1ba093161cceea0114",
+              "target_id": "8d735336325f1c29f1736eb3d7eaa02dd4749ef05a40639b6fd8c5d7f41b0b91",
+              "task_id": "TASK_c55d03d3e99946f9e73f39a6fa968167",
+              "validation_id": "VAL_58d613ba83284aff94e03d29f606defa"
+            },
+            "installed": [
+              "Activity.onCreate",
+              "Activity.onNewIntent",
+              "Activity.onStart",
+              "Activity.onResume",
+              "Activity.onPause",
+              "Activity.onStop",
+              "Activity.onDestroy",
+              "WebView.$init",
+              "WebView.loadUrl",
+              "WebView.loadData",
+              "WebView.loadDataWithBaseURL",
+              "WebView.setWebViewClient",
+              "WebView.addJavascriptInterface",
+              "WebView.removeJavascriptInterface",
+              "WebViewClient.shouldOverrideUrlLoading"
+            ],
+            "type": "hooks_installed",
+            "unavailable": []
+          }
+        },
+        "evidence_ref": "script://EXE_560d273316724b0bb7a873f95e94dc15/message/1",
+        "observation_id": "OBS_780ef649199a4a318c0935d56e242678",
+        "observation_type": "FRIDA_MESSAGE",
+        "source": "frida://EXE_560d273316724b0bb7a873f95e94dc15",
+        "target": {
+          "device_serial": "9B071FFBA005TL",
+          "package_name": "com.insecureshop",
+          "pid": 32237,
+          "process_identity": "pi.v1.8760daf26c4524b0f22c6377bb044093",
+          "process_name": "com.insecureshop"
+        },
+        "timestamp": "2026-12-16T01:30:04.449231Z"
+      },
+      {
+        "confidence": "RUNTIME_REPORTED",
+        "data": {
+          "message_type": "send",
+          "payload": {
+            "binding": {
+              "action": "com.insecureshop.action.WEBVIEW",
+              "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
+              "candidate_id": "CAND_b03d7c600053360d1fa345ad",
+              "categories": [
+                "android.intent.category.DEFAULT",
+                "android.intent.category.BROWSABLE"
+              ],
+              "component": "com.insecureshop.WebView2Activity",
+              "data_uri": null,
+              "device_id": "9B071FFBA005TL",
+              "dispatch_id": "DSP_0d1cca72522844838de025a935f95bac",
+              "input_hash": "1ca0d14027ad72c8baf0678ba7a9bdedd73062978d6445e95651dcfe56889444",
+              "intent_type": "EXPLICIT_ACTIVITY",
+              "mime_type": null,
+              "package_name": "com.insecureshop",
+              "plan_id": "IVP_cdc84edee052b47eec619cf9",
+              "process_id": 32237,
+              "resolver_required": false,
+              "session_id": "SES_331b9f68185d4b1ba093161cceea0114",
+              "target_id": "8d735336325f1c29f1736eb3d7eaa02dd4749ef05a40639b6fd8c5d7f41b0b91",
+              "task_id": "TASK_c55d03d3e99946f9e73f39a6fa968167",
+              "validation_id": "VAL_58d613ba83284aff94e03d29f606defa"
+            },
+            "dispatch_id": "DSP_0d1cca72522844838de025a935f95bac",
+            "dispatch_monotonic_ms": 1271059435,
+            "type": "dispatch_started"
+          }
+        },
+        "evidence_ref": "script://EXE_560d273316724b0bb7a873f95e94dc15/message/2",
+        "observation_id": "OBS_7ad90230dbb0400ba6bddd1964a2366b",
+        "observation_type": "FRIDA_MESSAGE",
+        "source": "frida://EXE_560d273316724b0bb7a873f95e94dc15",
+        "target": {
+          "device_serial": "9B071FFBA005TL",
+          "package_name": "com.insecureshop",
+          "pid": 32237,
+          "process_identity": "pi.v1.8760daf26c4524b0f22c6377bb044093",
+          "process_name": "com.insecureshop"
+        },
+        "timestamp": "2026-12-16T01:30:04.468027Z"
+      },
+      {
+        "confidence": "RUNTIME_REPORTED",
+        "data": {
+          "message_type": "send",
+          "payload": {
+            "binding": {
+              "action": "com.insecureshop.action.WEBVIEW",
+              "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
+              "candidate_id": "CAND_b03d7c600053360d1fa345ad",
+              "categories": [
+                "android.intent.category.DEFAULT",
+                "android.intent.category.BROWSABLE"
+              ],
+              "component": "com.insecureshop.WebView2Activity",
+              "data_uri": null,
+              "device_id": "9B071FFBA005TL",
+              "dispatch_id": "DSP_0d1cca72522844838de025a935f95bac",
+              "input_hash": "1ca0d14027ad72c8baf0678ba7a9bdedd73062978d6445e95651dcfe56889444",
+              "intent_type": "EXPLICIT_ACTIVITY",
+              "mime_type": null,
+              "package_name": "com.insecureshop",
+              "plan_id": "IVP_cdc84edee052b47eec619cf9",
+              "process_id": 32237,
+              "resolver_required": false,
+              "session_id": "SES_331b9f68185d4b1ba093161cceea0114",
+              "target_id": "8d735336325f1c29f1736eb3d7eaa02dd4749ef05a40639b6fd8c5d7f41b0b91",
+              "task_id": "TASK_c55d03d3e99946f9e73f39a6fa968167",
+              "validation_id": "VAL_58d613ba83284aff94e03d29f606defa"
+            },
+            "dispatch_id": "DSP_0d1cca72522844838de025a935f95bac",
+            "type": "intent_sent"
+          }
+        },
+        "evidence_ref": "script://EXE_560d273316724b0bb7a873f95e94dc15/message/3",
+        "observation_id": "OBS_1245a5b112104ca3860772ecb07d5427",
+        "observation_type": "FRIDA_MESSAGE",
+        "source": "frida://EXE_560d273316724b0bb7a873f95e94dc15",
+        "target": {
+          "device_serial": "9B071FFBA005TL",
+          "package_name": "com.insecureshop",
+          "pid": 32237,
+          "process_identity": "pi.v1.8760daf26c4524b0f22c6377bb044093",
+          "process_name": "com.insecureshop"
+        },
+        "timestamp": "2026-12-16T01:30:04.540576Z"
+      },
+      {
+        "confidence": "RUNTIME_REPORTED",
+        "data": {
+          "message_type": "send",
+          "payload": {
+            "action": "com.insecureshop.action.WEBVIEW",
+            "activity_instance_id": "255929927",
+            "activity_lifecycle_state": "CREATED",
+            "binding": {
+              "action": "com.insecureshop.action.WEBVIEW",
+              "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
+              "candidate_id": "CAND_b03d7c600053360d1fa345ad",
+              "categories": [
+                "android.intent.category.DEFAULT",
+                "android.intent.category.BROWSABLE"
+              ],
+              "component": "com.insecureshop.WebView2Activity",
+              "data_uri": null,
+              "device_id": "9B071FFBA005TL",
+              "dispatch_id": "DSP_0d1cca72522844838de025a935f95bac",
+              "input_hash": "1ca0d14027ad72c8baf0678ba7a9bdedd73062978d6445e95651dcfe56889444",
+              "intent_type": "EXPLICIT_ACTIVITY",
+              "mime_type": null,
+              "package_name": "com.insecureshop",
+              "plan_id": "IVP_cdc84edee052b47eec619cf9",
+              "process_id": 32237,
+              "resolver_required": false,
+              "session_id": "SES_331b9f68185d4b1ba093161cceea0114",
+              "target_id": "8d735336325f1c29f1736eb3d7eaa02dd4749ef05a40639b6fd8c5d7f41b0b91",
+              "task_id": "TASK_c55d03d3e99946f9e73f39a6fa968167",
+              "validation_id": "VAL_58d613ba83284aff94e03d29f606defa"
+            },
+            "component": "com.insecureshop.WebView2Activity",
+            "data_uri": null,
+            "dispatch_id": "DSP_0d1cca72522844838de025a935f95bac",
+            "event_monotonic_ms": 1271059524,
+            "hook": "Activity.onCreate",
+            "pid": 32237,
+            "type": "activity_received"
+          }
+        },
+        "evidence_ref": "script://EXE_560d273316724b0bb7a873f95e94dc15/message/4",
+        "observation_id": "OBS_d231eebef21e4eb1b78a427b49b699a4",
+        "observation_type": "FRIDA_MESSAGE",
+        "source": "frida://EXE_560d273316724b0bb7a873f95e94dc15",
+        "target": {
+          "device_serial": "9B071FFBA005TL",
+          "package_name": "com.insecureshop",
+          "pid": 32237,
+          "process_identity": "pi.v1.8760daf26c4524b0f22c6377bb044093",
+          "process_name": "com.insecureshop"
+        },
+        "timestamp": "2026-12-16T01:30:04.555962Z"
+      },
+      {
+        "confidence": "RUNTIME_REPORTED",
+        "data": {
+          "message_type": "send",
+          "payload": {
+            "activity_class": "com.insecureshop.WebView2Activity",
+            "activity_instance_id": "255929927",
+            "activity_lifecycle_state": "CREATED",
+            "attribution_hint": "UNSPECIFIED",
+            "binding": {
+              "action": "com.insecureshop.action.WEBVIEW",
+              "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
+              "candidate_id": "CAND_b03d7c600053360d1fa345ad",
+              "categories": [
+                "android.intent.category.DEFAULT",
+                "android.intent.category.BROWSABLE"
+              ],
+              "component": "com.insecureshop.WebView2Activity",
+              "data_uri": null,
+              "device_id": "9B071FFBA005TL",
+              "dispatch_id": "DSP_0d1cca72522844838de025a935f95bac",
+              "input_hash": "1ca0d14027ad72c8baf0678ba7a9bdedd73062978d6445e95651dcfe56889444",
+              "intent_type": "EXPLICIT_ACTIVITY",
+              "mime_type": null,
+              "package_name": "com.insecureshop",
+              "plan_id": "IVP_cdc84edee052b47eec619cf9",
+              "process_id": 32237,
+              "resolver_required": false,
+              "session_id": "SES_331b9f68185d4b1ba093161cceea0114",
+              "target_id": "8d735336325f1c29f1736eb3d7eaa02dd4749ef05a40639b6fd8c5d7f41b0b91",
+              "task_id": "TASK_c55d03d3e99946f9e73f39a6fa968167",
+              "validation_id": "VAL_58d613ba83284aff94e03d29f606defa"
+            },
+            "context_class": "com.insecureshop.WebView2Activity",
+            "dispatch_id": "DSP_0d1cca72522844838de025a935f95bac",
+            "event_monotonic_ms": 1271059610,
+            "hook": "WebView.$init",
+            "method": "$init",
+            "observed_url": null,
+            "type": "webview_invocation",
+            "webview_instance": "150091536",
+            "webview_instance_id": "150091536"
+          }
+        },
+        "evidence_ref": "script://EXE_560d273316724b0bb7a873f95e94dc15/message/5",
+        "observation_id": "OBS_6cffb6034f3f41029679fc8f6e868832",
+        "observation_type": "FRIDA_MESSAGE",
+        "source": "frida://EXE_560d273316724b0bb7a873f95e94dc15",
+        "target": {
+          "device_serial": "9B071FFBA005TL",
+          "package_name": "com.insecureshop",
+          "pid": 32237,
+          "process_identity": "pi.v1.8760daf26c4524b0f22c6377bb044093",
+          "process_name": "com.insecureshop"
+        },
+        "timestamp": "2026-12-16T01:30:04.642847Z"
+      },
+      {
+        "confidence": "RUNTIME_REPORTED",
+        "data": {
+          "message_type": "send",
+          "payload": {
+            "activity_class": "com.insecureshop.WebView2Activity",
+            "activity_instance_id": "255929927",
+            "activity_lifecycle_state": "CREATED",
+            "attribution_hint": "UNSPECIFIED",
+            "binding": {
+              "action": "com.insecureshop.action.WEBVIEW",
+              "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
+              "candidate_id": "CAND_b03d7c600053360d1fa345ad",
+              "categories": [
+                "android.intent.category.DEFAULT",
+                "android.intent.category.BROWSABLE"
+              ],
+              "component": "com.insecureshop.WebView2Activity",
+              "data_uri": null,
+              "device_id": "9B071FFBA005TL",
+              "dispatch_id": "DSP_0d1cca72522844838de025a935f95bac",
+              "input_hash": "1ca0d14027ad72c8baf0678ba7a9bdedd73062978d6445e95651dcfe56889444",
+              "intent_type": "EXPLICIT_ACTIVITY",
+              "mime_type": null,
+              "package_name": "com.insecureshop",
+              "plan_id": "IVP_cdc84edee052b47eec619cf9",
+              "process_id": 32237,
+              "resolver_required": false,
+              "session_id": "SES_331b9f68185d4b1ba093161cceea0114",
+              "target_id": "8d735336325f1c29f1736eb3d7eaa02dd4749ef05a40639b6fd8c5d7f41b0b91",
+              "task_id": "TASK_c55d03d3e99946f9e73f39a6fa968167",
+              "validation_id": "VAL_58d613ba83284aff94e03d29f606defa"
+            },
+            "dispatch_id": "DSP_0d1cca72522844838de025a935f95bac",
+            "event_monotonic_ms": 1271059615,
+            "properties": [
+              {
+                "collection_status": "OBSERVED",
+                "error": null,
+                "observed_value": false,
+                "property": "javaScriptEnabled",
+                "source_method": "getJavaScriptEnabled"
+              },
+              {
+                "collection_status": "OBSERVED",
+                "error": null,
+                "observed_value": true,
+                "property": "allowFileAccess",
+                "source_method": "getAllowFileAccess"
+              },
+              {
+                "collection_status": "OBSERVED",
+                "error": null,
+                "observed_value": true,
+                "property": "allowContentAccess",
+                "source_method": "getAllowContentAccess"
+              },
+              {
+                "collection_status": "OBSERVED",
+                "error": null,
+                "observed_value": false,
+                "property": "allowFileAccessFromFileURLs",
+                "source_method": "getAllowFileAccessFromFileURLs"
+              },
+              {
+                "collection_status": "OBSERVED",
+                "error": null,
+                "observed_value": false,
+                "property": "allowUniversalAccessFromFileURLs",
+                "source_method": "getAllowUniversalAccessFromFileURLs"
+              },
+              {
+                "collection_status": "OBSERVED",
+                "error": null,
+                "observed_value": 1,
+                "property": "mixedContentMode",
+                "source_method": "getMixedContentMode"
+              },
+              {
+                "collection_status": "OBSERVED",
+                "error": null,
+                "observed_value": true,
+                "property": "safeBrowsingEnabled",
+                "source_method": "getSafeBrowsingEnabled"
+              },
+              {
+                "collection_status": "OBSERVED",
+                "error": null,
+                "observed_value": false,
+                "property": "domStorageEnabled",
+                "source_method": "getDomStorageEnabled"
+              }
+            ],
+            "type": "webview_settings_observation",
+            "webview_instance_id": "150091536"
+          }
+        },
+        "evidence_ref": "script://EXE_560d273316724b0bb7a873f95e94dc15/message/6",
+        "observation_id": "OBS_7f725005d1b74ffca5a65b84669a488e",
+        "observation_type": "FRIDA_MESSAGE",
+        "source": "frida://EXE_560d273316724b0bb7a873f95e94dc15",
+        "target": {
+          "device_serial": "9B071FFBA005TL",
+          "package_name": "com.insecureshop",
+          "pid": 32237,
+          "process_identity": "pi.v1.8760daf26c4524b0f22c6377bb044093",
+          "process_name": "com.insecureshop"
+        },
+        "timestamp": "2026-12-16T01:30:04.647131Z"
+      },
+      {
+        "confidence": "RUNTIME_REPORTED",
+        "data": {
+          "message_type": "send",
+          "payload": {
+            "activity_instance_id": null,
+            "binding": {
+              "action": "com.insecureshop.action.WEBVIEW",
+              "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
+              "candidate_id": "CAND_b03d7c600053360d1fa345ad",
+              "categories": [
+                "android.intent.category.DEFAULT",
+                "android.intent.category.BROWSABLE"
+              ],
+              "component": "com.insecureshop.WebView2Activity",
+              "data_uri": null,
+              "device_id": "9B071FFBA005TL",
+              "dispatch_id": "DSP_0d1cca72522844838de025a935f95bac",
+              "input_hash": "1ca0d14027ad72c8baf0678ba7a9bdedd73062978d6445e95651dcfe56889444",
+              "intent_type": "EXPLICIT_ACTIVITY",
+              "mime_type": null,
+              "package_name": "com.insecureshop",
+              "plan_id": "IVP_cdc84edee052b47eec619cf9",
+              "process_id": 32237,
+              "resolver_required": false,
+              "session_id": "SES_331b9f68185d4b1ba093161cceea0114",
+              "target_id": "8d735336325f1c29f1736eb3d7eaa02dd4749ef05a40639b6fd8c5d7f41b0b91",
+              "task_id": "TASK_c55d03d3e99946f9e73f39a6fa968167",
+              "validation_id": "VAL_58d613ba83284aff94e03d29f606defa"
+            },
+            "dispatch_id": "DSP_0d1cca72522844838de025a935f95bac",
+            "event_monotonic_ms": 1271059615,
+            "property": {
+              "collection_status": "UNSUPPORTED",
+              "error": "Android exposes no public read-only Web contents debugging Getter",
+              "observed_value": null,
+              "property": "webContentsDebuggingEnabled",
+              "source_method": "WebView.isWebContentsDebuggingEnabled"
+            },
+            "scope": "PROCESS_GLOBAL",
+            "type": "webview_debugging_observation",
+            "webview_instance_id": null
+          }
+        },
+        "evidence_ref": "script://EXE_560d273316724b0bb7a873f95e94dc15/message/7",
+        "observation_id": "OBS_08c7c0e0869c4324a975132d54f023d0",
+        "observation_type": "FRIDA_MESSAGE",
+        "source": "frida://EXE_560d273316724b0bb7a873f95e94dc15",
+        "target": {
+          "device_serial": "9B071FFBA005TL",
+          "package_name": "com.insecureshop",
+          "pid": 32237,
+          "process_identity": "pi.v1.8760daf26c4524b0f22c6377bb044093",
+          "process_name": "com.insecureshop"
+        },
+        "timestamp": "2026-12-16T01:30:04.647571Z"
+      },
+      {
+        "confidence": "RUNTIME_REPORTED",
+        "data": {
+          "message_type": "send",
+          "payload": {
+            "activity_class": "com.insecureshop.WebView2Activity",
+            "activity_instance_id": "255929927",
+            "activity_lifecycle_state": "CREATED",
+            "attribution_hint": "UNSPECIFIED",
+            "binding": {
+              "action": "com.insecureshop.action.WEBVIEW",
+              "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
+              "candidate_id": "CAND_b03d7c600053360d1fa345ad",
+              "categories": [
+                "android.intent.category.DEFAULT",
+                "android.intent.category.BROWSABLE"
+              ],
+              "component": "com.insecureshop.WebView2Activity",
+              "data_uri": null,
+              "device_id": "9B071FFBA005TL",
+              "dispatch_id": "DSP_0d1cca72522844838de025a935f95bac",
+              "input_hash": "1ca0d14027ad72c8baf0678ba7a9bdedd73062978d6445e95651dcfe56889444",
+              "intent_type": "EXPLICIT_ACTIVITY",
+              "mime_type": null,
+              "package_name": "com.insecureshop",
+              "plan_id": "IVP_cdc84edee052b47eec619cf9",
+              "process_id": 32237,
+              "resolver_required": false,
+              "session_id": "SES_331b9f68185d4b1ba093161cceea0114",
+              "target_id": "8d735336325f1c29f1736eb3d7eaa02dd4749ef05a40639b6fd8c5d7f41b0b91",
+              "task_id": "TASK_c55d03d3e99946f9e73f39a6fa968167",
+              "validation_id": "VAL_58d613ba83284aff94e03d29f606defa"
+            },
+            "context_class": "com.insecureshop.WebView2Activity",
+            "dispatch_id": "DSP_0d1cca72522844838de025a935f95bac",
+            "event_monotonic_ms": 1271059616,
+            "hook": "WebView.$init",
+            "method": "$init",
+            "observed_url": null,
+            "type": "webview_invocation",
+            "webview_instance": "150091536",
+            "webview_instance_id": "150091536"
+          }
+        },
+        "evidence_ref": "script://EXE_560d273316724b0bb7a873f95e94dc15/message/8",
+        "observation_id": "OBS_929206df688944739342689936de99ea",
+        "observation_type": "FRIDA_MESSAGE",
+        "source": "frida://EXE_560d273316724b0bb7a873f95e94dc15",
+        "target": {
+          "device_serial": "9B071FFBA005TL",
+          "package_name": "com.insecureshop",
+          "pid": 32237,
+          "process_identity": "pi.v1.8760daf26c4524b0f22c6377bb044093",
+          "process_name": "com.insecureshop"
+        },
+        "timestamp": "2026-12-16T01:30:04.648223Z"
+      },
+      {
+        "confidence": "RUNTIME_REPORTED",
+        "data": {
+          "message_type": "send",
+          "payload": {
+            "activity_class": "com.insecureshop.WebView2Activity",
+            "activity_instance_id": "255929927",
+            "activity_lifecycle_state": "CREATED",
+            "attribution_hint": "UNSPECIFIED",
+            "binding": {
+              "action": "com.insecureshop.action.WEBVIEW",
+              "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
+              "candidate_id": "CAND_b03d7c600053360d1fa345ad",
+              "categories": [
+                "android.intent.category.DEFAULT",
+                "android.intent.category.BROWSABLE"
+              ],
+              "component": "com.insecureshop.WebView2Activity",
+              "data_uri": null,
+              "device_id": "9B071FFBA005TL",
+              "dispatch_id": "DSP_0d1cca72522844838de025a935f95bac",
+              "input_hash": "1ca0d14027ad72c8baf0678ba7a9bdedd73062978d6445e95651dcfe56889444",
+              "intent_type": "EXPLICIT_ACTIVITY",
+              "mime_type": null,
+              "package_name": "com.insecureshop",
+              "plan_id": "IVP_cdc84edee052b47eec619cf9",
+              "process_id": 32237,
+              "resolver_required": false,
+              "session_id": "SES_331b9f68185d4b1ba093161cceea0114",
+              "target_id": "8d735336325f1c29f1736eb3d7eaa02dd4749ef05a40639b6fd8c5d7f41b0b91",
+              "task_id": "TASK_c55d03d3e99946f9e73f39a6fa968167",
+              "validation_id": "VAL_58d613ba83284aff94e03d29f606defa"
+            },
+            "context_class": "com.insecureshop.WebView2Activity",
+            "dispatch_id": "DSP_0d1cca72522844838de025a935f95bac",
+            "event_monotonic_ms": 1271059617,
+            "hook": "WebView.$init",
+            "method": "$init",
+            "observed_url": null,
+            "type": "webview_invocation",
+            "webview_instance": "150091536",
+            "webview_instance_id": "150091536"
+          }
+        },
+        "evidence_ref": "script://EXE_560d273316724b0bb7a873f95e94dc15/message/9",
+        "observation_id": "OBS_ac0a41cd828a4d219dc77dcb9713d039",
+        "observation_type": "FRIDA_MESSAGE",
+        "source": "frida://EXE_560d273316724b0bb7a873f95e94dc15",
+        "target": {
+          "device_serial": "9B071FFBA005TL",
+          "package_name": "com.insecureshop",
+          "pid": 32237,
+          "process_identity": "pi.v1.8760daf26c4524b0f22c6377bb044093",
+          "process_name": "com.insecureshop"
+        },
+        "timestamp": "2026-12-16T01:30:04.648787Z"
+      },
+      {
+        "confidence": "RUNTIME_REPORTED",
+        "data": {
+          "message_type": "send",
+          "payload": {
+            "activity_class": "com.insecureshop.WebView2Activity",
+            "activity_instance_id": "255929927",
+            "activity_lifecycle_state": "CREATED",
+            "attribution_hint": "UNSPECIFIED",
+            "binding": {
+              "action": "com.insecureshop.action.WEBVIEW",
+              "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
+              "candidate_id": "CAND_b03d7c600053360d1fa345ad",
+              "categories": [
+                "android.intent.category.DEFAULT",
+                "android.intent.category.BROWSABLE"
+              ],
+              "component": "com.insecureshop.WebView2Activity",
+              "data_uri": null,
+              "device_id": "9B071FFBA005TL",
+              "dispatch_id": "DSP_0d1cca72522844838de025a935f95bac",
+              "input_hash": "1ca0d14027ad72c8baf0678ba7a9bdedd73062978d6445e95651dcfe56889444",
+              "intent_type": "EXPLICIT_ACTIVITY",
+              "mime_type": null,
+              "package_name": "com.insecureshop",
+              "plan_id": "IVP_cdc84edee052b47eec619cf9",
+              "process_id": 32237,
+              "resolver_required": false,
+              "session_id": "SES_331b9f68185d4b1ba093161cceea0114",
+              "target_id": "8d735336325f1c29f1736eb3d7eaa02dd4749ef05a40639b6fd8c5d7f41b0b91",
+              "task_id": "TASK_c55d03d3e99946f9e73f39a6fa968167",
+              "validation_id": "VAL_58d613ba83284aff94e03d29f606defa"
+            },
+            "context_class": "com.insecureshop.WebView2Activity",
+            "dispatch_id": "DSP_0d1cca72522844838de025a935f95bac",
+            "event_monotonic_ms": 1271059618,
+            "hook": "WebView.$init",
+            "method": "$init",
+            "observed_url": null,
+            "type": "webview_invocation",
+            "webview_instance": "150091536",
+            "webview_instance_id": "150091536"
+          }
+        },
+        "evidence_ref": "script://EXE_560d273316724b0bb7a873f95e94dc15/message/10",
+        "observation_id": "OBS_f0b404e5190a4bf18611fd671335bcdc",
+        "observation_type": "FRIDA_MESSAGE",
+        "source": "frida://EXE_560d273316724b0bb7a873f95e94dc15",
+        "target": {
+          "device_serial": "9B071FFBA005TL",
+          "package_name": "com.insecureshop",
+          "pid": 32237,
+          "process_identity": "pi.v1.8760daf26c4524b0f22c6377bb044093",
+          "process_name": "com.insecureshop"
+        },
+        "timestamp": "2026-12-16T01:30:04.649577Z"
+      }
+    ],
+    "operation_may_still_be_running": false,
+    "result": {
+      "dropped_message_count": 0,
+      "execution_id": "EXE_560d273316724b0bb7a873f95e94dc15",
+      "execution_source_hash": "975cd905497919b4f9b42160ad63fbf8e6eac9c5ffaea81538d80008473e8482",
+      "message_count": 10,
+      "operation_may_still_be_running": false,
+      "output_bytes": 13667,
+      "script_hash": "e96fba62dcaa99b3a249949e5c463a9b8b03b42f43c95eb3a5abc9c74e84bb32",
+      "script_id": "SCR_8c5bf0e47dec59134fb070cb90ae7b21",
+      "script_status": "SCRIPT_TIMED_OUT",
+      "script_version": 1,
+      "status": "SCRIPT_TIMED_OUT"
+    },
+    "script_execution_id": "EXE_560d273316724b0bb7a873f95e94dc15",
+    "started_at": "2026-12-16T01:29:59.766862Z",
+    "status": "TIMED_OUT",
+    "task_id": "TASK_c55d03d3e99946f9e73f39a6fa968167",
+    "task_type": "FRIDA_SCRIPT_EXECUTE"
+  },
+  "schema_version": "1.0",
+  "task": {
+    "created_at": "2026-12-16T01:29:58.804256Z",
+    "metadata": {
+      "active_validation_id": "VAL_58d613ba83284aff94e03d29f606defa",
+      "analysis_task_id": "TASK_a58988dd7ca74fa28975f5e0684eae9f",
+      "candidate_id": "CAND_b03d7c600053360d1fa345ad",
+      "capability": "INTENT_DELIVERY_PROBE",
+      "script_artifact_id": "ASA_c66eab81848dda33c055cdcefcd65805",
+      "script_hash": "e96fba62dcaa99b3a249949e5c463a9b8b03b42f43c95eb3a5abc9c74e84bb32",
+      "validation_plan_id": "IVP_cdc84edee052b47eec619cf9"
+    },
+    "parameters": {
+      "capabilities": [
+        "JAVA_HOOK"
+      ],
+      "expected_observations": [
+        "hooks_installed",
+        "resolver_result",
+        "intent_sent",
+        "activity_received",
+        "webview_invocation"
+      ],
+      "metadata": {
+        "active_validation_id": "VAL_58d613ba83284aff94e03d29f606defa",
+        "analysis_task_id": "TASK_a58988dd7ca74fa28975f5e0684eae9f",
+        "candidate_id": "CAND_b03d7c600053360d1fa345ad",
+        "capability": "INTENT_DELIVERY_PROBE",
+        "script_artifact_id": "ASA_c66eab81848dda33c055cdcefcd65805",
+        "script_hash": "e96fba62dcaa99b3a249949e5c463a9b8b03b42f43c95eb3a5abc9c74e84bb32",
+        "validation_plan_id": "IVP_cdc84edee052b47eec619cf9"
+      },
+      "purpose": "One governed installed-app Intent delivery with Activity/WebView observation",
+      "script_id": "SCR_8c5bf0e47dec59134fb070cb90ae7b21",
+      "script_version": 1,
+      "source": "'use strict';\nconst binding = {\"action\":\"com.insecureshop.action.WEBVIEW\",\"apk_sha256\":\"a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd\",\"candidate_id\":\"CAND_b03d7c600053360d1fa345ad\",\"categories\":[\"android.intent.category.DEFAULT\",\"android.intent.category.BROWSABLE\"],\"component\":\"com.insecureshop.WebView2Activity\",\"data_uri\":null,\"device_id\":\"9B071FFBA005TL\",\"dispatch_id\":\"DSP_0d1cca72522844838de025a935f95bac\",\"input_hash\":\"1ca0d14027ad72c8baf0678ba7a9bdedd73062978d6445e95651dcfe56889444\",\"intent_type\":\"EXPLICIT_ACTIVITY\",\"mime_type\":null,\"package_name\":\"com.insecureshop\",\"plan_id\":\"IVP_cdc84edee052b47eec619cf9\",\"process_id\":32237,\"resolver_required\":false,\"session_id\":\"SES_331b9f68185d4b1ba093161cceea0114\",\"target_id\":\"8d735336325f1c29f1736eb3d7eaa02dd4749ef05a40639b6fd8c5d7f41b0b91\",\"task_id\":\"TASK_c55d03d3e99946f9e73f39a6fa968167\",\"validation_id\":\"VAL_58d613ba83284aff94e03d29f606defa\"};\nJava.performNow(function () {\n  const app = Java.use('android.app.ActivityThread').currentApplication();\n  if (!app || String(app.getPackageName()) !== binding.package_name || Process.id !== binding.process_id) {\n    throw Error('Installed-app Target or process identity changed');\n  }\n  const Activity = Java.use('android.app.Activity');\n  const ContextWrapper = Java.use('android.content.ContextWrapper');\n  const Intent = Java.use('android.content.Intent');\n  const Uri = Java.use('android.net.Uri');\n  const System = Java.use('java.lang.System');\n  const SystemClock = Java.use('android.os.SystemClock');\n  const installed = [];\n  const unavailable = [];\n  const targetActivities = {};\n  const webViewOwners = {};\n  const postureCollected = {};\n  let debuggingCollected = false;\n  let dispatchMonotonicMs = null;\n  let sent = false;\n  let finished = false;\n\n  function monotonicNow() {\n    return Number(SystemClock.elapsedRealtime());\n  }\n  function identity(value) {\n    return String(System.identityHashCode(value));\n  }\n  function emit(type, extra) {\n    const value = extra || {};\n    value.type = type;\n    value.binding = binding;\n    send(value);\n  }\n  function intentMatches(value) {\n    if (value === null) return false;\n    return String(value.getAction()) === String(binding.action)\n      && String(value.getDataString()) === String(binding.data_uri);\n  }\n  function trackActivity(receiver, lifecycle) {\n    const component = String(receiver.getClass().getName());\n    if (component !== binding.component) return null;\n    const id = identity(receiver);\n    targetActivities[id] = {component:component, lifecycle:lifecycle};\n    return id;\n  }\n  function receive(receiver, value, hook, lifecycle) {\n    const component = String(receiver.getClass().getName());\n    const instance = trackActivity(receiver, lifecycle);\n    if (component !== binding.component || instance === null || !intentMatches(value)) return;\n    if (dispatchMonotonicMs === null) return;\n    emit('activity_received', {\n      dispatch_id: binding.dispatch_id,\n      component: component,\n      activity_instance_id: instance,\n      activity_lifecycle_state: lifecycle,\n      event_monotonic_ms: monotonicNow(),\n      action: value.getAction(),\n      data_uri: value.getDataString(),\n      hook: hook,\n      pid: Process.id\n    });\n  }\n  function lifecycleHook(name, state) {\n    Activity[name].overload().implementation = function () {\n      try { trackActivity(this, state); } catch (_) {}\n      return this[name]();\n    };\n    installed.push('Activity.' + name);\n  }\n  function installActivityHooks() {\n    Activity.onCreate.overload('android.os.Bundle').implementation = function (bundle) {\n      try { receive(this, this.getIntent(), 'Activity.onCreate', 'CREATED'); } catch (error) {\n        emit('observation_error', {hook:'Activity.onCreate', detail:String(error)});\n      }\n      return this.onCreate(bundle);\n    };\n    installed.push('Activity.onCreate');\n    Activity.onNewIntent.overload('android.content.Intent').implementation = function (value) {\n      try { receive(this, value, 'Activity.onNewIntent', 'NEW_INTENT'); } catch (error) {\n        emit('observation_error', {hook:'Activity.onNewIntent', detail:String(error)});\n      }\n      return this.onNewIntent(value);\n    };\n    installed.push('Activity.onNewIntent');\n    lifecycleHook('onStart', 'STARTED');\n    lifecycleHook('onResume', 'RESUMED');\n    lifecycleHook('onPause', 'PAUSED');\n    lifecycleHook('onStop', 'STOPPED');\n    lifecycleHook('onDestroy', 'DESTROYED');\n  }\n  function activityDetails(view) {\n    let context = null;\n    let originalClass = null;\n    try {\n      context = view.getContext();\n      originalClass = context === null ? null : String(context.getClass().getName());\n    } catch (_) {}\n    let activity = null;\n    for (let depth = 0; context !== null && depth < 8; depth += 1) {\n      try {\n        activity = Java.cast(context, Activity);\n        break;\n      } catch (_) {}\n      try {\n        const wrapper = Java.cast(context, ContextWrapper);\n        const base = wrapper.getBaseContext();\n        if (base === null || identity(base) === identity(context)) break;\n        context = base;\n      } catch (_) { break; }\n    }\n    if (activity === null) {\n      return {context_class:originalClass, activity_class:null, activity_instance_id:null,\n              activity_lifecycle_state:null};\n    }\n    const activityClass = String(activity.getClass().getName());\n    const activityId = identity(activity);\n    const tracked = targetActivities[activityId];\n    return {\n      context_class: originalClass,\n      activity_class: activityClass,\n      activity_instance_id: activityId,\n      activity_lifecycle_state: tracked ? tracked.lifecycle : 'UNKNOWN'\n    };\n  }\n  const settingSpecs = [\n    {name:'javaScriptEnabled', method:'getJavaScriptEnabled', type:'boolean', min:1},\n    {name:'allowFileAccess', method:'getAllowFileAccess', type:'boolean', min:1},\n    {name:'allowContentAccess', method:'getAllowContentAccess', type:'boolean', min:1},\n    {name:'allowFileAccessFromFileURLs', method:'getAllowFileAccessFromFileURLs', type:'boolean', min:16},\n    {name:'allowUniversalAccessFromFileURLs', method:'getAllowUniversalAccessFromFileURLs', type:'boolean', min:16},\n    {name:'mixedContentMode', method:'getMixedContentMode', type:'integer', min:21},\n    {name:'safeBrowsingEnabled', method:'getSafeBrowsingEnabled', type:'boolean', min:26},\n    {name:'domStorageEnabled', method:'getDomStorageEnabled', type:'boolean', min:1}\n  ];\n  function readSetting(settings, spec, sdk) {\n    if (sdk < spec.min) return {property:spec.name, observed_value:null, collection_status:'UNSUPPORTED',\n      source_method:spec.method, error:'API level ' + sdk + ' is below ' + spec.min};\n    try {\n      if (settings === null || settings[spec.method] === undefined) {\n        return {property:spec.name, observed_value:null, collection_status:'UNSUPPORTED', source_method:spec.method, error:null};\n      }\n      const value = settings[spec.method]();\n      if (spec.type === 'boolean' && typeof value !== 'boolean'\n          || spec.type === 'integer' && typeof value !== 'number') {\n        return {property:spec.name, observed_value:null, collection_status:'ERROR', source_method:spec.method,\n          error:'Unexpected Getter return type'};\n      }\n      return {property:spec.name, observed_value:value, collection_status:'OBSERVED', source_method:spec.method, error:null};\n    } catch (error) {\n      return {property:spec.name, observed_value:null, collection_status:'ERROR', source_method:spec.method, error:String(error)};\n    }\n  }\n  function collectPosture(view, details, webviewId, ownerConflict) {\n    if (postureCollected[webviewId]) return;\n    postureCollected[webviewId] = true;\n    let settings = null;\n    let settingsError = null;\n    try { settings = view.getSettings(); } catch (error) { settingsError = String(error); }\n    const sdk = Number(Java.use('android.os.Build$VERSION').SDK_INT.value);\n    const properties = settingSpecs.map(function (spec) {\n      if (settingsError !== null) return {property:spec.name, observed_value:null, collection_status:'UNAVAILABLE',\n        source_method:spec.method, error:settingsError};\n      return readSetting(settings, spec, sdk);\n    });\n    const dispatchId = dispatchMonotonicMs === null ? null : binding.dispatch_id;\n    emit('webview_settings_observation', {\n      dispatch_id:dispatchId, webview_instance_id:webviewId,\n      activity_class:details.activity_class, activity_instance_id:details.activity_instance_id,\n      activity_lifecycle_state:details.activity_lifecycle_state,\n      attribution_hint:ownerConflict ? 'AMBIGUOUS_ATTRIBUTION' : 'UNSPECIFIED',\n      event_monotonic_ms:monotonicNow(), properties:properties\n    });\n    if (!debuggingCollected) {\n      debuggingCollected = true;\n      let debugging = {property:'webContentsDebuggingEnabled', observed_value:null,\n        collection_status:'UNSUPPORTED', source_method:'WebView.isWebContentsDebuggingEnabled',\n        error:'Android exposes no public read-only Web contents debugging Getter'};\n      emit('webview_debugging_observation', {\n        dispatch_id:dispatchId, scope:'PROCESS_GLOBAL', webview_instance_id:null, activity_instance_id:null,\n        event_monotonic_ms:monotonicNow(), property:debugging\n      });\n    }\n  }\n  function interfaceEvent(view, eventName, interfaceClass, interfaceName, hook, method) {\n    const details = activityDetails(view);\n    emit('javascript_interface_observation', {\n      dispatch_id:dispatchMonotonicMs === null ? null : binding.dispatch_id,\n      webview_instance_id:identity(view), activity_class:details.activity_class,\n      activity_instance_id:details.activity_instance_id,\n      activity_lifecycle_state:details.activity_lifecycle_state,\n      event:eventName, interface_class:interfaceClass, interface_name:interfaceName,\n      hook:hook, method:method, event_monotonic_ms:monotonicNow()\n    });\n  }\n  function webviewEvent(view, hook, method, url) {\n    if (view === null) return;\n    const details = activityDetails(view);\n    const webviewId = identity(view);\n    const owner = details.activity_instance_id;\n    const previous = webViewOwners[webviewId];\n    let ownerConflict = false;\n    if (owner !== null) {\n      ownerConflict = previous !== undefined && previous !== owner;\n      if (previous === undefined) webViewOwners[webviewId] = owner;\n    }\n    emit('webview_invocation', {\n      dispatch_id: dispatchMonotonicMs === null ? null : binding.dispatch_id,\n      webview_instance: webviewId,\n      webview_instance_id: webviewId,\n      context_class: details.context_class,\n      activity_class: details.activity_class,\n      activity_instance_id: details.activity_instance_id,\n      activity_lifecycle_state: details.activity_lifecycle_state,\n      attribution_hint: ownerConflict ? 'AMBIGUOUS_ATTRIBUTION' : 'UNSPECIFIED',\n      event_monotonic_ms: monotonicNow(),\n      hook: hook,\n      method: method,\n      observed_url: url === undefined || url === null ? null : String(url)\n    });\n    try { collectPosture(view, details, webviewId, ownerConflict); } catch (error) {\n      emit('observation_error', {hook:'WebSettings.getters', detail:String(error)});\n    }\n  }\n  function optionalHook(name, install) {\n    try { install(); installed.push(name); }\n    catch (error) { unavailable.push({hook:name, detail:String(error)}); }\n  }\n  function installWebViewHooks() {\n    optionalHook('WebView.$init', function () {\n      const WebView = Java.use('android.webkit.WebView');\n      WebView.$init.overloads.forEach(function (overload) {\n        overload.implementation = function () {\n          const result = overload.apply(this, arguments);\n          try { webviewEvent(this, 'WebView.$init', '$init', null); } catch (_) {}\n          return result;\n        };\n      });\n    });\n    optionalHook('WebView.loadUrl', function () {\n      const WebView = Java.use('android.webkit.WebView');\n      WebView.loadUrl.overloads.forEach(function (overload) {\n        overload.implementation = function () {\n          const args = arguments;\n          const result = overload.apply(this, args);\n          try { webviewEvent(this, 'WebView.loadUrl', 'loadUrl', args.length ? args[0] : null); } catch (_) {}\n          return result;\n        };\n      });\n    });\n    ['loadData', 'loadDataWithBaseURL'].forEach(function (method) {\n      optionalHook('WebView.' + method, function () {\n        const WebView = Java.use('android.webkit.WebView');\n        WebView[method].overloads.forEach(function (overload) {\n          overload.implementation = function () {\n            const args = arguments;\n            const result = overload.apply(this, args);\n            try {\n              const url = method === 'loadDataWithBaseURL' && args.length ? args[0] : null;\n              webviewEvent(this, 'WebView.' + method, method, url);\n            } catch (_) {}\n            return result;\n          };\n        });\n      });\n    });\n    optionalHook('WebView.setWebViewClient', function () {\n      const WebView = Java.use('android.webkit.WebView');\n      WebView.setWebViewClient.overloads.forEach(function (overload) {\n        overload.implementation = function () {\n          const result = overload.apply(this, arguments);\n          try { webviewEvent(this, 'WebView.setWebViewClient', 'setWebViewClient', null); } catch (_) {}\n          return result;\n        };\n      });\n    });\n    optionalHook('WebView.addJavascriptInterface', function () {\n      const WebView = Java.use('android.webkit.WebView');\n      const overload = WebView.addJavascriptInterface.overload('java.lang.Object', 'java.lang.String');\n      overload.implementation = function (object, name) {\n        const result = overload.apply(this, arguments);\n        try { interfaceEvent(this, 'REGISTERED', String(object.getClass().getName()), String(name),\n          'WebView.addJavascriptInterface', 'addJavascriptInterface'); } catch (_) {}\n        return result;\n      };\n    });\n    optionalHook('WebView.removeJavascriptInterface', function () {\n      const WebView = Java.use('android.webkit.WebView');\n      const overload = WebView.removeJavascriptInterface.overload('java.lang.String');\n      overload.implementation = function (name) {\n        const result = overload.apply(this, arguments);\n        try { interfaceEvent(this, 'REMOVED', null, String(name),\n          'WebView.removeJavascriptInterface', 'removeJavascriptInterface'); } catch (_) {}\n        return result;\n      };\n    });\n    optionalHook('WebViewClient.shouldOverrideUrlLoading', function () {\n      const Client = Java.use('android.webkit.WebViewClient');\n      Client.shouldOverrideUrlLoading.overloads.forEach(function (overload) {\n        overload.implementation = function () {\n          const args = arguments;\n          const result = overload.apply(this, args);\n          try {\n            let url = null;\n            if (args.length > 1 && args[1] !== null) {\n              try { url = args[1].getUrl().toString(); } catch (_) { url = String(args[1]); }\n            }\n            webviewEvent(args.length ? args[0] : null,\n                         'WebViewClient.shouldOverrideUrlLoading', 'shouldOverrideUrlLoading', url);\n          } catch (_) {}\n          return result;\n        };\n      });\n    });\n  }\n\n  installActivityHooks();\n  installWebViewHooks();\n  emit('hooks_installed', {installed:installed, unavailable:unavailable});\n\n  const value = Intent.$new();\n  if (binding.action !== null) value.setAction(binding.action);\n  binding.categories.forEach(function (category) { value.addCategory(category); });\n  if (binding.data_uri !== null) value.setData(Uri.parse(binding.data_uri));\n  value.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK.value);\n\n  let resolverMatched = false;\n  if (binding.intent_type === 'DEEP_LINK') {\n    // No Component and no Package are set on this implicit Intent.\n    const manager = app.getPackageManager();\n    const matches = manager.queryIntentActivities(value, 0);\n    const ResolveInfo = Java.use('android.content.pm.ResolveInfo');\n    const ActivityInfo = Java.use('android.content.pm.ActivityInfo');\n    const candidates = [];\n    for (let index = 0; index < matches.size(); index += 1) {\n      const resolveInfo = Java.cast(matches.get(index), ResolveInfo);\n      const info = Java.cast(resolveInfo.activityInfo.value, ActivityInfo);\n      candidates.push(String(info.packageName.value) + '/' + String(info.name.value));\n    }\n    let status = 'NO_MATCH';\n    let selected = null;\n    if (candidates.length === 1) {\n      status = 'RESOLVER_MATCHED';\n      selected = candidates[0];\n      resolverMatched = selected === binding.package_name + '/' + binding.component;\n    } else if (candidates.length > 1) {\n      status = 'AMBIGUOUS';\n    }\n    emit('resolver_result', {status:status, candidates:candidates, selected_component:selected});\n  } else {\n    value.setClassName(binding.package_name, binding.component);\n  }\n\n  if (binding.intent_type === 'EXPLICIT_ACTIVITY' || resolverMatched) {\n    dispatchMonotonicMs = monotonicNow();\n    emit('dispatch_started', {dispatch_id:binding.dispatch_id,\n                              dispatch_monotonic_ms:dispatchMonotonicMs});\n    try {\n      app.startActivity(value);\n      sent = true;\n      emit('intent_sent', {dispatch_id:binding.dispatch_id});\n    } catch (error) {\n      emit('dispatch_failed', {dispatch_id:binding.dispatch_id, detail:String(error)});\n    }\n  }\n\n  let count = 0;\n  const timer = setInterval(function () {\n    count += 1;\n    if (count >= 20 && !finished) {\n      finished = true;\n      clearInterval(timer);\n      emit('runtime_task_complete', {sent:sent});\n    }\n  }, 50);\n});"
+    },
+    "session_id": "SES_331b9f68185d4b1ba093161cceea0114",
+    "target": {
+      "device_serial": "9B071FFBA005TL",
+      "package_name": "com.insecureshop",
+      "pid": 32237,
+      "process_identity": "pi.v1.8760daf26c4524b0f22c6377bb044093",
+      "process_name": "com.insecureshop"
+    },
+    "task_id": "TASK_c55d03d3e99946f9e73f39a6fa968167",
+    "task_type": "FRIDA_SCRIPT_EXECUTE",
+    "timeout": 5.0
+  }
+}

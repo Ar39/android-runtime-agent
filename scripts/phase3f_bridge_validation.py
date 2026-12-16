@@ -15,7 +15,7 @@ from android_runtime.webview_assessment import verify_posture_execution
 from android_runtime.webview_assessment.models import WebViewPostureAssessment
 from android_runtime.models import utc_now
 from android_runtime.webview_validation import (
-    WebViewValidationExecutor, candidate_from_assessment, verify_bridge_registration,
+    WebViewValidationExecutor, candidate_from_assessment, correlate_runtime_webview, verify_bridge_registration,
 )
 from android_runtime.webview_validation.registry import capability_registry
 from android_runtime.webview_validation.workflow import build_validation_plan
@@ -55,7 +55,10 @@ def main():
         prepared = executor.prepare(analysis.task_id, selected["candidate"]["candidate_id"], selected["plan"]["plan_id"])
         assessment_doc = json.loads(args.assessment.read_text())
         assessment = WebViewPostureAssessment.model_validate(assessment_doc["assessments"][args.assessment_index])
-        candidate = candidate_from_assessment(assessment, prepared, assessment.instances[0].webview_instance_id)
+        if len(assessment.instances) != 1:
+            raise RuntimeError("Source Assessment WebView identity is ambiguous; no first-instance selection is allowed")
+        source_instance = assessment.instances[0]
+        candidate = candidate_from_assessment(assessment, prepared, source_instance.webview_instance_id)
         plan = build_validation_plan(candidate, prepared)
         console = TrustedOperatorConsole.from_controlling_tty(service.active_validation.store)
         try:
@@ -90,14 +93,17 @@ def main():
                        "activity_received": response.execution.intent.received_at is not None},
                }]}
         live = assessment_device_live_eligible(raw, verified)
+        correlation = correlate_runtime_webview(candidate, plan, verified)
         result = verify_bridge_registration(verified, assessment_id=assessment.assessment_id,
                                             candidate_id=candidate.candidate_id, plan=plan,
-                                            source="DEVICE_LIVE" if live else "DEVICE_PREFLIGHT")
+                                            source="DEVICE_LIVE" if live else "DEVICE_PREFLIGHT",
+                                            correlation=correlation)
         execution_report = {
             "source": "DEVICE_LIVE" if live else "DEVICE_PREFLIGHT",
             "device_live_completed": live, "target": target.model_dump(mode="json"), "frida": frida,
             "session": response.validation.model_dump(mode="json"), "task_result": response.runtime_result.model_dump(mode="json") if response.runtime_result else None,
             "validation_result": result.status,
+            "webview_identity_correlation": correlation.model_dump(mode="json"),
             "webview_bridge_registration_live": result.status,
             "webview_validation_evidence_verified": "COMPLETE" if result.verification_checks["raw_evidence_chain_complete"] else "INSUFFICIENT_EVIDENCE",
             "security_outcome": "NOT_EVALUATED", "vulnerability_verified": False,
@@ -106,6 +112,7 @@ def main():
             "schema_version": 1, "capability": plan.validation_capability,
             "candidate": candidate.model_dump(mode="json"), "validation_plan": plan.model_dump(mode="json"),
             "result": result.model_dump(mode="json"),
+            "runtime_webview_correlation": correlation.model_dump(mode="json"),
         }
         manifest = {
             "schema_version": 1, "status": "COMPLETE" if verified["chain_complete"] else "INSUFFICIENT_EVIDENCE",

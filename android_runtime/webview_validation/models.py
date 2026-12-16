@@ -46,6 +46,8 @@ class WebViewValidationCandidate(ContractModel):
     limitations: list[str] = Field(default_factory=list)
     runtime_candidate_id: str
     runtime_plan_id: str
+    source_webview_instance_id: str | None = None
+    source_activity_instance_id: str | None = None
 
 
 class AuthorizationRequirement(ContractModel):
@@ -71,6 +73,8 @@ class WebViewValidationPlan(ContractModel):
     runtime_validation_id: str
     runtime_candidate_id: str
     runtime_plan_id: str
+    activity_class: str | None = None
+    navigation_context_required: Literal[False] = False
     created_at: datetime = Field(default_factory=utc_now)
 
 
@@ -107,3 +111,15 @@ class CapabilityDescriptor(ContractModel):
     verification_rules: list[str]
     executable_this_phase: bool
     unsupported_reason: str | None = None
+
+
+class RuntimeWebViewCorrelation(ContractModel):
+    status: Literal["VERIFIED", "NEED_MORE_EVIDENCE", "BLOCKED"]
+    source_webview_instance_id: str
+    source_activity_instance_id: str
+    current_webview_instance_id: str | None = None
+    current_activity_instance_id: str | None = None
+    execution_id: str
+    dispatch_id: str
+    candidate_instance_ids: list[str] = Field(default_factory=list)
+    reason: str

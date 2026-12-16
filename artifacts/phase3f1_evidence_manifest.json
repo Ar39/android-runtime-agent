@@ -3,10 +3,15 @@
   "status": "INSUFFICIENT_EVIDENCE",
   "assessment_id": "WPA_d7b8a95362821dbe28b0534b09025217",
   "candidate_id": "WVC_ae8ec4fb61ae59fa1cb7c5ca",
-  "plan_id": "WVP_d8aa2c931b1f313b8ed0f31e",
+  "plan_id": "WVP_03577fc3eee40321edd57ce8",
   "validation_status": "BLOCKED",
   "verification_checks": {
     "independent_identity_valid": true,
+    "plan_identity_binding_valid": true,
+    "target_context_binding_valid": true,
+    "artifact_execution_binding_valid": true,
+    "authorization_scope_valid": true,
+    "runtime_webview_correlation_valid": true,
     "raw_evidence_chain_complete": false,
     "evidence_refs_unique": true,
     "interface_hooks_installed": true,
@@ -15,21 +20,38 @@
     "no_cross_webview_activity_or_dispatch": true
   },
   "identity": {
-    "task_id": "TASK_2d9134f5b6186e3f0869d521701560a5",
-    "validation_id": "VAL_496958653338404b9775b719f66423d2",
-    "execution_id": "EXE_af1b23306e3d48019f4d08b1f4cb1ece",
+    "task_id": "TASK_c55d03d3e99946f9e73f39a6fa968167",
+    "validation_id": "VAL_58d613ba83284aff94e03d29f606defa",
+    "execution_id": "EXE_560d273316724b0bb7a873f95e94dc15",
     "device_id": "9B071FFBA005TL",
     "package_name": "com.insecureshop",
     "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
-    "session_id": "SES_a3e6e4406af24fb597fe4eb5af5e9f78",
-    "candidate_id": "CAND_f8e6d38332b2ff8367f250fa",
-    "plan_id": "IVP_ead3f5c69edf57e5eef1fa48",
-    "dispatch_id": "DSP_626c217cee0b4f7d9c93ffaeb2f6449e",
-    "script_artifact_id": "ASA_5764059a315d86032dc53bd0cf103d71",
-    "script_hash": "31371b246f03010a351dee5a1a32aefbc132a9a32490c282bca56ebe2cad020f"
+    "session_id": "SES_331b9f68185d4b1ba093161cceea0114",
+    "candidate_id": "CAND_b03d7c600053360d1fa345ad",
+    "plan_id": "IVP_cdc84edee052b47eec619cf9",
+    "dispatch_id": "DSP_0d1cca72522844838de025a935f95bac",
+    "script_artifact_id": "ASA_c66eab81848dda33c055cdcefcd65805",
+    "script_hash": "e96fba62dcaa99b3a249949e5c463a9b8b03b42f43c95eb3a5abc9c74e84bb32"
   },
-  "instances": [],
-  "debugging": null,
+  "instances": [
+    {
+      "webview_instance_id": "150091536",
+      "activity_instance_id": "255929927",
+      "properties": [
+        "observation_type='SETTING' property='javaScriptEnabled' observed_value=False collection_status='OBSERVED' error=None source_method='getJavaScriptEnabled' webview_instance_id='150091536' activity_instance_id='255929927' dispatch_id='DSP_0d1cca72522844838de025a935f95bac' timestamp=datetime.datetime(2026, 12, 16, 1, 30, 4, 647070, tzinfo=datetime.timezone.utc) event_monotonic_ms=1271059615 evidence_ref='script://EXE_560d273316724b0bb7a873f95e94dc15/message/6' scope='TARGET_ACTIVITY' interface_event=None interface_class=None interface_name=None url_parse_status=None url_scheme=None url_host=None is_https=None is_file=None is_content=None",
+        "observation_type='SETTING' property='allowFileAccess' observed_value=True collection_status='OBSERVED' error=None source_method='getAllowFileAccess' webview_instance_id='150091536' activity_instance_id='255929927' dispatch_id='DSP_0d1cca72522844838de025a935f95bac' timestamp=datetime.datetime(2026, 12, 16, 1, 30, 4, 647070, tzinfo=datetime.timezone.utc) event_monotonic_ms=1271059615 evidence_ref='script://EXE_560d273316724b0bb7a873f95e94dc15/message/6' scope='TARGET_ACTIVITY' interface_event=None interface_class=None interface_name=None url_parse_status=None url_scheme=None url_host=None is_https=None is_file=None is_content=None",
+        "observation_type='SETTING' property='allowContentAccess' observed_value=True collection_status='OBSERVED' error=None source_method='getAllowContentAccess' webview_instance_id='150091536' activity_instance_id='255929927' dispatch_id='DSP_0d1cca72522844838de025a935f95bac' timestamp=datetime.datetime(2026, 12, 16, 1, 30, 4, 647070, tzinfo=datetime.timezone.utc) event_monotonic_ms=1271059615 evidence_ref='script://EXE_560d273316724b0bb7a873f95e94dc15/message/6' scope='TARGET_ACTIVITY' interface_event=None interface_class=None interface_name=None url_parse_status=None url_scheme=None url_host=None is_https=None is_file=None is_content=None",
+        "observation_type='SETTING' property='allowFileAccessFromFileURLs' observed_value=False collection_status='OBSERVED' error=None source_method='getAllowFileAccessFromFileURLs' webview_instance_id='150091536' activity_instance_id='255929927' dispatch_id='DSP_0d1cca72522844838de025a935f95bac' timestamp=datetime.datetime(2026, 12, 16, 1, 30, 4, 647070, tzinfo=datetime.timezone.utc) event_monotonic_ms=1271059615 evidence_ref='script://EXE_560d273316724b0bb7a873f95e94dc15/message/6' scope='TARGET_ACTIVITY' interface_event=None interface_class=None interface_name=None url_parse_status=None url_scheme=None url_host=None is_https=None is_file=None is_content=None",
+        "observation_type='SETTING' property='allowUniversalAccessFromFileURLs' observed_value=False collection_status='OBSERVED' error=None source_method='getAllowUniversalAccessFromFileURLs' webview_instance_id='150091536' activity_instance_id='255929927' dispatch_id='DSP_0d1cca72522844838de025a935f95bac' timestamp=datetime.datetime(2026, 12, 16, 1, 30, 4, 647070, tzinfo=datetime.timezone.utc) event_monotonic_ms=1271059615 evidence_ref='script://EXE_560d273316724b0bb7a873f95e94dc15/message/6' scope='TARGET_ACTIVITY' interface_event=None interface_class=None interface_name=None url_parse_status=None url_scheme=None url_host=None is_https=None is_file=None is_content=None",
+        "observation_type='SETTING' property='mixedContentMode' observed_value=1 collection_status='OBSERVED' error=None source_method='getMixedContentMode' webview_instance_id='150091536' activity_instance_id='255929927' dispatch_id='DSP_0d1cca72522844838de025a935f95bac' timestamp=datetime.datetime(2026, 12, 16, 1, 30, 4, 647070, tzinfo=datetime.timezone.utc) event_monotonic_ms=1271059615 evidence_ref='script://EXE_560d273316724b0bb7a873f95e94dc15/message/6' scope='TARGET_ACTIVITY' interface_event=None interface_class=None interface_name=None url_parse_status=None url_scheme=None url_host=None is_https=None is_file=None is_content=None",
+        "observation_type='SETTING' property='safeBrowsingEnabled' observed_value=True collection_status='OBSERVED' error=None source_method='getSafeBrowsingEnabled' webview_instance_id='150091536' activity_instance_id='255929927' dispatch_id='DSP_0d1cca72522844838de025a935f95bac' timestamp=datetime.datetime(2026, 12, 16, 1, 30, 4, 647070, tzinfo=datetime.timezone.utc) event_monotonic_ms=1271059615 evidence_ref='script://EXE_560d273316724b0bb7a873f95e94dc15/message/6' scope='TARGET_ACTIVITY' interface_event=None interface_class=None interface_name=None url_parse_status=None url_scheme=None url_host=None is_https=None is_file=None is_content=None",
+        "observation_type='SETTING' property='domStorageEnabled' observed_value=False collection_status='OBSERVED' error=None source_method='getDomStorageEnabled' webview_instance_id='150091536' activity_instance_id='255929927' dispatch_id='DSP_0d1cca72522844838de025a935f95bac' timestamp=datetime.datetime(2026, 12, 16, 1, 30, 4, 647070, tzinfo=datetime.timezone.utc) event_monotonic_ms=1271059615 evidence_ref='script://EXE_560d273316724b0bb7a873f95e94dc15/message/6' scope='TARGET_ACTIVITY' interface_event=None interface_class=None interface_name=None url_parse_status=None url_scheme=None url_host=None is_https=None is_file=None is_content=None"
+      ],
+      "interfaces": [],
+      "navigations": []
+    }
+  ],
+  "debugging": "observation_type='DEBUGGING' property='webContentsDebuggingEnabled' observed_value=None collection_status='UNSUPPORTED' error='Android exposes no public read-only Web contents debugging Getter' source_method='WebView.isWebContentsDebuggingEnabled' webview_instance_id=None activity_instance_id=None dispatch_id='DSP_0d1cca72522844838de025a935f95bac' timestamp=datetime.datetime(2026, 12, 16, 1, 30, 4, 647534, tzinfo=datetime.timezone.utc) event_monotonic_ms=1271059615 evidence_ref='script://EXE_560d273316724b0bb7a873f95e94dc15/message/7' scope='PROCESS_GLOBAL' interface_event=None interface_class=None interface_name=None url_parse_status=None url_scheme=None url_host=None is_https=None is_file=None is_content=None",
   "checks": {
     "execution_identity_valid": true,
     "task_result_succeeded": false,
@@ -47,12 +69,22 @@
     "raw_hook_evidence_valid": true,
     "raw_posture_message_valid": true,
     "raw_dispatch_evidence_valid": false,
-    "raw_activity_received_valid": false,
+    "raw_activity_received_valid": true,
     "verified_identity_complete": true
   },
   "chain_complete": false,
   "limitations": [],
-  "evidence_refs": [],
+  "evidence_refs": [
+    "script://EXE_560d273316724b0bb7a873f95e94dc15/message/6",
+    "script://EXE_560d273316724b0bb7a873f95e94dc15/message/6",
+    "script://EXE_560d273316724b0bb7a873f95e94dc15/message/6",
+    "script://EXE_560d273316724b0bb7a873f95e94dc15/message/6",
+    "script://EXE_560d273316724b0bb7a873f95e94dc15/message/6",
+    "script://EXE_560d273316724b0bb7a873f95e94dc15/message/6",
+    "script://EXE_560d273316724b0bb7a873f95e94dc15/message/6",
+    "script://EXE_560d273316724b0bb7a873f95e94dc15/message/6",
+    "script://EXE_560d273316724b0bb7a873f95e94dc15/message/7"
+  ],
   "installed_hooks": [
     "Activity.onCreate",
     "Activity.onDestroy",
@@ -70,31 +102,62 @@
     "WebView.setWebViewClient",
     "WebViewClient.shouldOverrideUrlLoading"
   ],
-  "validated_at": "2026-12-15 12:04:17.608086+00:00",
+  "execution_context": {
+    "execution_id": "EXE_560d273316724b0bb7a873f95e94dc15",
+    "task_id": "TASK_c55d03d3e99946f9e73f39a6fa968167",
+    "script_id": "SCR_8c5bf0e47dec59134fb070cb90ae7b21",
+    "script_artifact_id": "ASA_c66eab81848dda33c055cdcefcd65805",
+    "script_hash": "e96fba62dcaa99b3a249949e5c463a9b8b03b42f43c95eb3a5abc9c74e84bb32",
+    "device_id": "9B071FFBA005TL",
+    "package_name": "com.insecureshop",
+    "apk_sha256": "a83298ae4a37fcab8101e8b41e513dd2199af71a94ea537d556a318e07d4d1bd",
+    "process_identity": "pi.v1.8760daf26c4524b0f22c6377bb044093",
+    "session_id": "SES_331b9f68185d4b1ba093161cceea0114",
+    "dispatch_id": "DSP_0d1cca72522844838de025a935f95bac",
+    "activity_class": "com.insecureshop.WebView2Activity",
+    "evidence_capabilities": [
+      "JAVA_HOOK"
+    ],
+    "runtime_capabilities": [
+      "INTENT_DELIVERY_PROBE"
+    ],
+    "authorization_level": "ACTIVE_VALIDATION",
+    "approval_provenance": "TRUSTED_OPERATOR_CONSOLE"
+  },
+  "activity_bindings": [
+    {
+      "dispatch_id": "DSP_0d1cca72522844838de025a935f95bac",
+      "activity_instance_id": "255929927",
+      "activity_class": "com.insecureshop.WebView2Activity",
+      "lifecycle": "CREATED",
+      "received_monotonic_time": 1271059524
+    }
+  ],
+  "validated_at": "2026-12-16 01:30:04.882495+00:00",
   "files": {
     "validation": {
-      "path": "artifacts/phase3f1-runtime/tasks/active-validations/VAL_496958653338404b9775b719f66423d2.json",
-      "sha256": "667487a783deec20a5236fea9ec4e84d698c78f8a3e1e589b56c1a14cb99aba7",
-      "size_bytes": 25464
+      "path": "artifacts/phase3f1-runtime/tasks/active-validations/VAL_58d613ba83284aff94e03d29f606defa.json",
+      "sha256": "35c93283e3c5bb39771d6b43f4a288b9855dda9189165f0e2dd6b99896d6672b",
+      "size_bytes": 26312
     },
     "task_result": {
-      "path": "artifacts/phase3f1-runtime/tasks/TASK_2d9134f5b6186e3f0869d521701560a5.json",
-      "sha256": "8570340543e9f7798ce8426b428d2b88973e2fb11c5e319da6ee6e0c2cf57b63",
-      "size_bytes": 28625
+      "path": "artifacts/phase3f1-runtime/tasks/TASK_c55d03d3e99946f9e73f39a6fa968167.json",
+      "sha256": "73362d48cf36018447a9de021d16e33ed30806e6a933067849bed65aae59a873",
+      "size_bytes": 49365
     },
     "script_evidence": {
-      "path": "artifacts/phase3f1-runtime/tasks/EXE_af1b23306e3d48019f4d08b1f4cb1ece.evidence.json",
-      "sha256": "b5b44cee89da9464a77a110812bd13238b9ce4347f406ddf32787faee4806fea",
-      "size_bytes": 7913
+      "path": "artifacts/phase3f1-runtime/tasks/EXE_560d273316724b0bb7a873f95e94dc15.evidence.json",
+      "sha256": "144ca10a71b1b8eeec17b7a60229fcc021ce884b102e2daeec457226a63a6de2",
+      "size_bytes": 23841
     },
     "registered_source": {
-      "path": "artifacts/phase3f1-runtime/tasks/EXE_af1b23306e3d48019f4d08b1f4cb1ece.js",
-      "sha256": "31371b246f03010a351dee5a1a32aefbc132a9a32490c282bca56ebe2cad020f",
+      "path": "artifacts/phase3f1-runtime/tasks/EXE_560d273316724b0bb7a873f95e94dc15.js",
+      "sha256": "e96fba62dcaa99b3a249949e5c463a9b8b03b42f43c95eb3a5abc9c74e84bb32",
       "size_bytes": 17620
     },
     "execution_source": {
-      "path": "artifacts/phase3f1-runtime/tasks/EXE_af1b23306e3d48019f4d08b1f4cb1ece.execution.js",
-      "sha256": "bec01cd565aa7c78cbaed59ba22733ff186a62f65535554f37ccb2057a704046",
+      "path": "artifacts/phase3f1-runtime/tasks/EXE_560d273316724b0bb7a873f95e94dc15.execution.js",
+      "sha256": "975cd905497919b4f9b42160ad63fbf8e6eac9c5ffaea81538d80008473e8482",
       "size_bytes": 254783
     }
   }

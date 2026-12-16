@@ -1,0 +1,77 @@
+{
+  "$id": "https://local.android-runtime/contracts/webview_runtime_correlation.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "candidate_instance_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Candidate Instance Ids",
+      "type": "array"
+    },
+    "current_activity_instance_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Current Activity Instance Id"
+    },
+    "current_webview_instance_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Current Webview Instance Id"
+    },
+    "dispatch_id": {
+      "title": "Dispatch Id",
+      "type": "string"
+    },
+    "execution_id": {
+      "title": "Execution Id",
+      "type": "string"
+    },
+    "reason": {
+      "title": "Reason",
+      "type": "string"
+    },
+    "source_activity_instance_id": {
+      "title": "Source Activity Instance Id",
+      "type": "string"
+    },
+    "source_webview_instance_id": {
+      "title": "Source Webview Instance Id",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "VERIFIED",
+        "NEED_MORE_EVIDENCE",
+        "BLOCKED"
+      ],
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "status",
+    "source_webview_instance_id",
+    "source_activity_instance_id",
+    "execution_id",
+    "dispatch_id",
+    "reason"
+  ],
+  "title": "RuntimeWebViewCorrelation",
+  "type": "object"
+}

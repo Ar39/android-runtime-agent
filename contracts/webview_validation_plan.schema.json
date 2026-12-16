@@ -106,6 +106,18 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
+    "activity_class": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Activity Class"
+    },
     "candidate_id": {
       "title": "Candidate Id",
       "type": "string"
@@ -135,6 +147,12 @@
       },
       "title": "Failure Criteria",
       "type": "array"
+    },
+    "navigation_context_required": {
+      "const": false,
+      "default": false,
+      "title": "Navigation Context Required",
+      "type": "boolean"
     },
     "plan_id": {
       "title": "Plan Id",

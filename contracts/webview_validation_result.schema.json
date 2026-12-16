@@ -390,6 +390,7 @@
         "UNIT_TEST",
         "INTEGRATION_TEST",
         "SIMULATED",
+        "DEVICE_PREFLIGHT",
         "DEVICE_LIVE"
       ],
       "title": "Source",
