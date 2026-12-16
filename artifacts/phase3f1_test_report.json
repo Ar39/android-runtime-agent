@@ -1,25 +1,38 @@
 {
   "schema_version": 2,
-  "generated_at": "2026-12-16T03:04:39.629592+00:00",
-  "git_commit_sha": "ef2c65566704193cd96f1ccc024e3c61d3701c2a",
+  "generated_at": "2026-12-16T03:27:55.002526+00:00",
+  "git_commit_sha": "af3a27ae3d2ec971900faf397ba0ad5c9923c5fe",
   "git_branch": "main",
   "git_worktree_dirty": true,
   "staged_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-  "unstaged_diff_sha256": "336edd5396c18a593888b9d3575b73076009e37a24fcdc0e00a82768be234134",
+  "unstaged_diff_sha256": "8e5e5f914454156b4698126ac08b4e04e8ca91386ca4828fbc14dbb9e2bbfd2f",
   "untracked_files": [],
   "command": "/Users/leefz/Documents/iwhale/android-runtime-agent/.venv/bin/pytest -q --tb=short",
-  "passed": 909,
+  "passed": 941,
   "failed": 0,
   "skipped": 7,
   "xfailed": 0,
   "xpassed": 0,
   "errors": 0,
-  "total": 916,
+  "total": 948,
   "exit_code": 0,
   "test_scope": "pytest -q via pyproject testpaths=tests",
-  "recovery_fix_test_count": 31,
+  "recovery_fix_test_count": 32,
   "recovery_fix_test_result": "PASS",
-  "recovery_fix_command": "/Users/leefz/Documents/iwhale/android-runtime-agent/.venv/bin/python -m pytest -q tests/integration/test_webview_correlation_recovery.py --tb=short",
+  "recovery_fix_command": "/Users/leefz/Documents/iwhale/android-runtime-agent/.venv/bin/python -m pytest -q tests/integration/test_webview_candidate_identity_recovery.py --tb=short",
+  "phase3f1_regression_test_count": 92,
+  "phase3f1_regression_test_result": "PASS",
+  "phase3f1_regression_command": "/Users/leefz/Documents/iwhale/android-runtime-agent/.venv/bin/python -m pytest -q tests/unit/test_webview_validation_framework.py tests/integration/test_webview_validation_worker.py tests/integration/test_webview_correlation_recovery.py tests/integration/test_webview_candidate_identity_recovery.py --tb=short",
+  "phase3f1_regression": {
+    "passed": 92,
+    "failed": 0,
+    "skipped": 0,
+    "xfailed": 0,
+    "xpassed": 0,
+    "errors": 0,
+    "total": 92,
+    "exit_code": 0
+  },
   "historical_results": {
     "original_phase3f1": {
       "git_commit_sha": "38ec25c3d66dec91ea6f10d8dbf3693eb9c83738",
@@ -39,19 +52,39 @@
       "errors": 0,
       "total": 908,
       "exit_code": 1
+    },
+    "evidence_recovery_fix_3": {
+      "git_commit_sha": "ef2c65566704193cd96f1ccc024e3c61d3701c2a",
+      "passed": 909,
+      "failed": 0,
+      "skipped": 7,
+      "xfailed": 0,
+      "xpassed": 0,
+      "errors": 0,
+      "total": 916,
+      "exit_code": 0
     }
   },
-  "evidence_recovery_fix_3": {
-    "git_commit_sha": "ef2c65566704193cd96f1ccc024e3c61d3701c2a",
-    "passed": 909,
+  "evidence_recovery_fix_4": {
+    "git_commit_sha": "af3a27ae3d2ec971900faf397ba0ad5c9923c5fe",
+    "passed": 941,
     "failed": 0,
     "skipped": 7,
     "xfailed": 0,
     "xpassed": 0,
     "errors": 0,
-    "total": 916,
+    "total": 948,
     "exit_code": 0
   },
+  "skipped_test_reasons": [
+    "SKIPPED [1] tests/live/test_intent_observation.py:111: NOT RUN: an explicit authorized Android device is required for passive Intent observation",
+    "SKIPPED [1] tests/live/test_intent_observation.py:262: NOT RUN: an explicit authorized Android device is required for passive Intent observation",
+    "SKIPPED [1] tests/live/test_intent_surface_discovery.py:23: NOT RUN: an explicit authorized Android device is required for read-only Intent discovery",
+    "SKIPPED [1] tests/live/test_live_device_smoke.py:27: SKIPPED: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for a real authorized device/app",
+    "SKIPPED [1] tests/live/test_phase2_frida_scripts.py:84: NOT RUN: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for real Frida Script tests",
+    "SKIPPED [1] tests/live/test_phase2_frida_scripts.py:124: NOT RUN: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for real Frida Script tests",
+    "SKIPPED [1] tests/live/test_webview_runtime.py:144: NOT RUN: an explicit authorized Android device is required for WebView runtime testing"
+  ],
   "device_test": {
     "source": "DEVICE_PREFLIGHT",
     "device_live_completed": false,
@@ -78,5 +111,5 @@
     "historical_device_evidence_modified": false
   },
   "device_test_independent_from_pytest": true,
-  "stdout_tail": "........................................................................ [  7%]\n........................................................................ [ 15%]\n........................................................................ [ 23%]\n........................................................................ [ 31%]\nsssssss................................................................. [ 39%]\n........................................................................ [ 47%]\n........................................................................ [ 55%]\n........................................................................ [ 62%]\n........................................................................ [ 70%]\n........................................................................ [ 78%]\n........................................................................ [ 86%]\n........................................................................ [ 94%]\n....................................................                     [100%]\n=============================== warnings summary ===============================\n.venv/lib/python3.12/site-packages/fastapi/testclient.py:1\n  /Users/leefz/Documents/iwhale/android-runtime-agent/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nSKIPPED [1] tests/live/test_intent_observation.py:111: NOT RUN: an explicit authorized Android device is required for passive Intent observation\nSKIPPED [1] tests/live/test_intent_observation.py:262: NOT RUN: an explicit authorized Android device is required for passive Intent observation\nSKIPPED [1] tests/live/test_intent_surface_discovery.py:23: NOT RUN: an explicit authorized Android device is required for read-only Intent discovery\nSKIPPED [1] tests/live/test_live_device_smoke.py:27: SKIPPED: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for a real authorized device/app\nSKIPPED [1] tests/live/test_phase2_frida_scripts.py:84: NOT RUN: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for real Frida Script tests\nSKIPPED [1] tests/live/test_phase2_frida_scripts.py:124: NOT RUN: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for real Frida Script tests\nSKIPPED [1] tests/live/test_webview_runtime.py:144: NOT RUN: an explicit authorized Android device is required for WebView runtime testing\n909 passed, 7 skipped, 1 warning in 60.31s (0:01:00)\n\n"
+  "stdout_tail": "........................................................................ [  7%]\n........................................................................ [ 15%]\n........................................................................ [ 22%]\n........................................................................ [ 30%]\n................................sssssss................................. [ 37%]\n........................................................................ [ 45%]\n........................................................................ [ 53%]\n........................................................................ [ 60%]\n........................................................................ [ 68%]\n........................................................................ [ 75%]\n........................................................................ [ 83%]\n........................................................................ [ 91%]\n........................................................................ [ 98%]\n............                                                             [100%]\n=============================== warnings summary ===============================\n.venv/lib/python3.12/site-packages/fastapi/testclient.py:1\n  /Users/leefz/Documents/iwhale/android-runtime-agent/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nSKIPPED [1] tests/live/test_intent_observation.py:111: NOT RUN: an explicit authorized Android device is required for passive Intent observation\nSKIPPED [1] tests/live/test_intent_observation.py:262: NOT RUN: an explicit authorized Android device is required for passive Intent observation\nSKIPPED [1] tests/live/test_intent_surface_discovery.py:23: NOT RUN: an explicit authorized Android device is required for read-only Intent discovery\nSKIPPED [1] tests/live/test_live_device_smoke.py:27: SKIPPED: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for a real authorized device/app\nSKIPPED [1] tests/live/test_phase2_frida_scripts.py:84: NOT RUN: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for real Frida Script tests\nSKIPPED [1] tests/live/test_phase2_frida_scripts.py:124: NOT RUN: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for real Frida Script tests\nSKIPPED [1] tests/live/test_webview_runtime.py:144: NOT RUN: an explicit authorized Android device is required for WebView runtime testing\n941 passed, 7 skipped, 1 warning in 57.26s\n\n"
 }
