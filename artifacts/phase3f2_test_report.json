@@ -1,31 +1,31 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-16T04:15:43.248431+00:00",
-  "git_commit_sha": "341b0773b6ab2d6537a2237fd0d365f9cbbf0bde",
-  "tested_code_commit": "341b0773b6ab2d6537a2237fd0d365f9cbbf0bde",
+  "generated_at": "2026-12-16T06:14:52.901879+00:00",
+  "git_commit_sha": "0c697926459881a45e94b638ed0296f81110bc48",
+  "tested_code_commit": "0c697926459881a45e94b638ed0296f81110bc48",
   "branch": "main",
-  "git_worktree_dirty": false,
+  "git_worktree_dirty": true,
   "staged_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-  "unstaged_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "unstaged_diff_sha256": "2b1a45ea6025911e951853639b7b0c0a321186163d4003e775dadf6d75bfc031",
   "untracked_files": [],
   "pytest_command": "/Users/leefz/Documents/iwhale/android-runtime-agent/.venv/bin/pytest -q --tb=short",
-  "passed": 983,
+  "passed": 996,
   "failed": 0,
   "skipped": 7,
-  "total": 990,
+  "total": 1003,
   "exit_code": 0,
   "phase3f2": {
-    "command": "/Users/leefz/Documents/iwhale/android-runtime-agent/.venv/bin/python -m pytest -q tests/unit/test_webview_file_access_validation.py tests/integration/test_webview_file_access_worker.py --tb=short",
-    "passed": 42,
+    "command": "/Users/leefz/Documents/iwhale/android-runtime-agent/.venv/bin/python -m pytest -q tests/unit/test_webview_file_access_validation.py tests/integration/test_webview_file_access_worker.py tests/unit/test_frida_adapter.py::test_fixed_file_access_fixture_cleanup_runs_before_unload tests/unit/test_frida_adapter.py::test_fixture_cleanup_exception_does_not_replace_unload_result --tb=short",
+    "passed": 55,
     "failed": 0,
     "skipped": 0,
     "xfailed": 0,
     "xpassed": 0,
     "errors": 0,
-    "total": 42,
+    "total": 55,
     "exit_code": 0,
     "result": "PASS",
-    "stdout_tail": "..........................................                               [100%]\n=============================== warnings summary ===============================\n.venv/lib/python3.12/site-packages/fastapi/testclient.py:1\n  /Users/leefz/Documents/iwhale/android-runtime-agent/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n42 passed, 1 warning in 4.46s\n\n"
+    "stdout_tail": ".......................................................                  [100%]\n=============================== warnings summary ===============================\n.venv/lib/python3.12/site-packages/fastapi/testclient.py:1\n  /Users/leefz/Documents/iwhale/android-runtime-agent/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n55 passed, 1 warning in 5.56s\n\n"
   },
   "phase3f1_regression": {
     "command": "/Users/leefz/Documents/iwhale/android-runtime-agent/.venv/bin/python -m pytest -q tests/unit/test_webview_validation_framework.py tests/integration/test_webview_validation_worker.py tests/integration/test_webview_correlation_recovery.py tests/integration/test_webview_candidate_identity_recovery.py --tb=short",
@@ -38,7 +38,7 @@
     "total": 92,
     "exit_code": 0,
     "result": "PASS",
-    "stdout_tail": "........................................................................ [ 78%]\n....................                                                     [100%]\n=============================== warnings summary ===============================\n.venv/lib/python3.12/site-packages/fastapi/testclient.py:1\n  /Users/leefz/Documents/iwhale/android-runtime-agent/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n92 passed, 1 warning in 1.25s\n\n"
+    "stdout_tail": "........................................................................ [ 78%]\n....................                                                     [100%]\n=============================== warnings summary ===============================\n.venv/lib/python3.12/site-packages/fastapi/testclient.py:1\n  /Users/leefz/Documents/iwhale/android-runtime-agent/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n92 passed, 1 warning in 1.41s\n\n"
   },
   "phase3e_3d_regression": {
     "command": "/Users/leefz/Documents/iwhale/android-runtime-agent/.venv/bin/python -m pytest -q tests/unit/test_active_validation_contracts.py tests/integration/test_active_validation_governance.py tests/integration/test_active_validation_operator_approval.py tests/integration/test_active_validation_recovery_ttl.py tests/integration/test_active_validation_evidence.py tests/integration/test_phase3d4_independent_evidence.py tests/integration/test_phase3d4_identity_verification.py tests/integration/test_phase3e_anchor_verification.py tests/integration/test_webview_posture_worker.py --tb=short",
@@ -51,9 +51,9 @@
     "total": 133,
     "exit_code": 0,
     "result": "PASS",
-    "stdout_tail": "........................................................................ [ 54%]\n.............................................................            [100%]\n=============================== warnings summary ===============================\n.venv/lib/python3.12/site-packages/fastapi/testclient.py:1\n  /Users/leefz/Documents/iwhale/android-runtime-agent/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n133 passed, 1 warning in 20.40s\n\n"
+    "stdout_tail": "........................................................................ [ 54%]\n.............................................................            [100%]\n=============================== warnings summary ===============================\n.venv/lib/python3.12/site-packages/fastapi/testclient.py:1\n  /Users/leefz/Documents/iwhale/android-runtime-agent/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n133 passed, 1 warning in 25.50s\n\n"
   },
-  "full_test_stdout_tail": "........................................................................ [  7%]\n........................................................................ [ 14%]\n........................................................................ [ 21%]\n........................................................................ [ 29%]\n.......................................sssssss.......................... [ 36%]\n........................................................................ [ 43%]\n........................................................................ [ 50%]\n........................................................................ [ 58%]\n........................................................................ [ 65%]\n........................................................................ [ 72%]\n........................................................................ [ 80%]\n........................................................................ [ 87%]\n........................................................................ [ 94%]\n......................................................                   [100%]\n=============================== warnings summary ===============================\n.venv/lib/python3.12/site-packages/fastapi/testclient.py:1\n  /Users/leefz/Documents/iwhale/android-runtime-agent/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nSKIPPED [1] tests/live/test_intent_observation.py:111: NOT RUN: an explicit authorized Android device is required for passive Intent observation\nSKIPPED [1] tests/live/test_intent_observation.py:262: NOT RUN: an explicit authorized Android device is required for passive Intent observation\nSKIPPED [1] tests/live/test_intent_surface_discovery.py:23: NOT RUN: an explicit authorized Android device is required for read-only Intent discovery\nSKIPPED [1] tests/live/test_live_device_smoke.py:27: SKIPPED: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for a real authorized device/app\nSKIPPED [1] tests/live/test_phase2_frida_scripts.py:84: NOT RUN: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for real Frida Script tests\nSKIPPED [1] tests/live/test_phase2_frida_scripts.py:124: NOT RUN: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for real Frida Script tests\nSKIPPED [1] tests/live/test_webview_runtime.py:144: NOT RUN: an explicit authorized Android device is required for WebView runtime testing\n983 passed, 7 skipped, 1 warning in 57.60s\n\n",
+  "full_test_stdout_tail": "........................................................................ [  7%]\n........................................................................ [ 14%]\n........................................................................ [ 21%]\n........................................................................ [ 28%]\n.........................................sssssss........................ [ 35%]\n........................................................................ [ 43%]\n........................................................................ [ 50%]\n........................................................................ [ 57%]\n........................................................................ [ 64%]\n........................................................................ [ 71%]\n........................................................................ [ 78%]\n........................................................................ [ 86%]\n........................................................................ [ 93%]\n...................................................................      [100%]\n=============================== warnings summary ===============================\n.venv/lib/python3.12/site-packages/fastapi/testclient.py:1\n  /Users/leefz/Documents/iwhale/android-runtime-agent/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nSKIPPED [1] tests/live/test_intent_observation.py:111: NOT RUN: an explicit authorized Android device is required for passive Intent observation\nSKIPPED [1] tests/live/test_intent_observation.py:262: NOT RUN: an explicit authorized Android device is required for passive Intent observation\nSKIPPED [1] tests/live/test_intent_surface_discovery.py:23: NOT RUN: an explicit authorized Android device is required for read-only Intent discovery\nSKIPPED [1] tests/live/test_live_device_smoke.py:27: SKIPPED: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for a real authorized device/app\nSKIPPED [1] tests/live/test_phase2_frida_scripts.py:84: NOT RUN: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for real Frida Script tests\nSKIPPED [1] tests/live/test_phase2_frida_scripts.py:124: NOT RUN: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for real Frida Script tests\nSKIPPED [1] tests/live/test_webview_runtime.py:144: NOT RUN: an explicit authorized Android device is required for WebView runtime testing\n996 passed, 7 skipped, 1 warning in 75.35s (0:01:15)\n\n",
   "skipped_test_reasons": [
     "SKIPPED [1] tests/live/test_intent_observation.py:111: NOT RUN: an explicit authorized Android device is required for passive Intent observation",
     "SKIPPED [1] tests/live/test_intent_observation.py:262: NOT RUN: an explicit authorized Android device is required for passive Intent observation",
@@ -64,6 +64,36 @@
     "SKIPPED [1] tests/live/test_webview_runtime.py:144: NOT RUN: an explicit authorized Android device is required for WebView runtime testing"
   ],
   "device_live_completed": false,
+  "device_live_status": "NOT_RUN",
+  "synthetic_test_count": 55,
+  "android_device_live_test_count": 0,
+  "synthetic_boundary_violation_findings": 0,
+  "content_uri_support_status": "UNSUPPORTED",
+  "content_uri_reason": "No real dedicated ContentProvider Fixture is registered; no Provider success is simulated",
+  "synthetic_scenarios": [
+    "SAME_ORIGIN",
+    "CROSS_ORIGIN_DENIED",
+    "RISKY_FILE_ORIGIN_ACCESS",
+    "FILE_ORIGIN",
+    "CONFIG_ENABLED_NO_ACCESS",
+    "CONFIG_DISABLED_DENIED",
+    "CONTENT_URI_UNSUPPORTED"
+  ],
+  "device_live_scenarios": [],
+  "uncompleted_device_scenarios": [
+    "SAME_ORIGIN",
+    "CROSS_ORIGIN_DENIED",
+    "RISKY_FILE_ORIGIN_ACCESS",
+    "FILE_ORIGIN",
+    "CONFIG_ENABLED_NO_ACCESS",
+    "CONFIG_DISABLED_DENIED",
+    "CONTENT_URI"
+  ],
+  "evidence_verification_limitations": [
+    "No trusted Renderer-side Evidence is currently available",
+    "App-process FileInputStream observations are auxiliary only",
+    "Synthetic ALLOWED events never produce a real boundary violation Finding"
+  ],
   "device_live_environment": {
     "serial_selected": false,
     "package_selected": false,
@@ -81,6 +111,17 @@
     "No real-device File Access result is claimed by this pytest report",
     "Controlled Canary Fixtures do not prove arbitrary file read or host exploitability",
     "Renderer-only resource accesses without native and callback Evidence are INSUFFICIENT_EVIDENCE",
-    "Content URI validation requires the fixed dedicated Fixture Provider; no arbitrary Provider is accessed"
-  ]
+    "Content URI validation requires the fixed dedicated Fixture Provider; no arbitrary Provider is accessed",
+    "CONTENT_URI is UNSUPPORTED until a real dedicated Provider is registered"
+  ],
+  "previous_full_attempt": {
+    "generated_at": "2026-12-16T06:09:51.068667+00:00",
+    "tested_code_commit": "bb8604f483958b1dce9f4f1b7a677d7c8666b76a",
+    "passed": 995,
+    "failed": 1,
+    "skipped": 7,
+    "total": 1003,
+    "exit_code": 1,
+    "stdout_tail": "..... [ 35%]\n........................................................................ [ 43%]\n........................................................................ [ 50%]\n........................................................................ [ 57%]\n........................................................................ [ 64%]\n........................................................................ [ 71%]\n........................................................................ [ 78%]\n........................................................................ [ 86%]\n........................................................................ [ 93%]\n...................................................................      [100%]\n=================================== FAILURES ===================================\n_______ test_timeout_preserves_partial_evidence_without_completion_claim _______\ntests/integration/test_insecureshop_delivery.py:539: in test_timeout_preserves_partial_evidence_without_completion_claim\n    assert result[\"execution\"][\"intent\"][\"dispatch_status\"] == \"SENT\"\nE   AssertionError: assert 'TIMEOUT' == 'SENT'\nE     \nE     - SENT\nE     + TIMEOUT\n=============================== warnings summary ===============================\n.venv/lib/python3.12/site-packages/fastapi/testclient.py:1\n  /Users/leefz/Documents/iwhale/android-runtime-agent/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nSKIPPED [1] tests/live/test_intent_observation.py:111: NOT RUN: an explicit authorized Android device is required for passive Intent observation\nSKIPPED [1] tests/live/test_intent_observation.py:262: NOT RUN: an explicit authorized Android device is required for passive Intent observation\nSKIPPED [1] tests/live/test_intent_surface_discovery.py:23: NOT RUN: an explicit authorized Android device is required for read-only Intent discovery\nSKIPPED [1] tests/live/test_live_device_smoke.py:27: SKIPPED: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for a real authorized device/app\nSKIPPED [1] tests/live/test_phase2_frida_scripts.py:84: NOT RUN: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for real Frida Script tests\nSKIPPED [1] tests/live/test_phase2_frida_scripts.py:124: NOT RUN: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for real Frida Script tests\nSKIPPED [1] tests/live/test_webview_runtime.py:144: NOT RUN: an explicit authorized Android device is required for WebView runtime testing\nFAILED tests/integration/test_insecureshop_delivery.py::test_timeout_preserves_partial_evidence_without_completion_claim\n1 failed, 995 passed, 7 skipped, 1 warning in 67.28s (0:01:07)\n\n"
+  }
 }
