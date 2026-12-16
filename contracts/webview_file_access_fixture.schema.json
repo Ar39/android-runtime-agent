@@ -1,0 +1,36 @@
+{
+  "$defs": {
+    "FileAccessScenario": {
+      "enum": [
+        "SAME_ORIGIN",
+        "CROSS_ORIGIN",
+        "FILE_ORIGIN",
+        "CONTENT_URI",
+        "CONFIG_ENABLED_NO_ACCESS",
+        "CONFIG_DISABLED_DENIED"
+      ],
+      "title": "FileAccessScenario",
+      "type": "string"
+    }
+  },
+  "$id": "https://local.android-runtime/contracts/webview_file_access_fixture.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A fixed Canary scenario; callers cannot supply paths, URIs, code or authorities.",
+  "properties": {
+    "fixture_id": {
+      "pattern": "^FXF_[a-f0-9]{24}$",
+      "title": "Fixture Id",
+      "type": "string"
+    },
+    "scenario": {
+      "$ref": "#/$defs/FileAccessScenario"
+    }
+  },
+  "required": [
+    "fixture_id",
+    "scenario"
+  ],
+  "title": "FileAccessFixtureBinding",
+  "type": "object"
+}

@@ -80,6 +80,8 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
         "validation_id": validation["validation_id"], "task_id": task_document["task"]["task_id"],
         "session_id": validation["session_id"], **intent,
     }
+    if validation.get("file_access_fixture") is not None:
+        expected_binding["file_access_fixture"] = validation["file_access_fixture"]
     checks = {
         "execution_identity_valid": evidence.get("execution_id") == task_document["result"].get("script_execution_id"),
         "task_result_succeeded": task_document["result"].get("status") == "SUCCEEDED",
@@ -148,6 +150,8 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
     dispatch_boundary = None
     intent_sent_boundary = None
     runtime_complete_boundary = None
+    file_access_events = []
+    file_access_errors = []
     raw_valid = True
 
     def target_receipt(payload, index, wall):
@@ -348,6 +352,47 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
             target_instance = instance_for(wid, aid)
             if target_instance is not None:
                 target_instance["interfaces"].append(item)
+        elif kind in {"file_access_attempt", "file_access_native_observation", "file_access_callback",
+                      "file_access_fixture_complete"}:
+            wid, aid = payload.get("webview_instance_id"), payload.get("activity_instance_id")
+            anchor = webview_anchors.get((dispatch_id, wid, aid))
+            mono = payload.get("event_monotonic_ms")
+            fixture = validation.get("file_access_fixture") or {}
+            hook = payload.get("hook")
+            native_hook_valid = (
+                kind != "file_access_native_observation"
+                or hook in {"java.io.FileInputStream", "android.content.ContentResolver.openInputStream"}
+                and hook in installed
+            )
+            valid = (
+                target_receipt(payload, index, wall) and anchor is not None
+                and type(mono) is int and mono > anchor["mono"] and index > anchor["index"]
+                and wall is not None and wall >= anchor["wall"]
+                and payload.get("fixture_id") == fixture.get("fixture_id")
+                and payload.get("scenario") == fixture.get("scenario")
+                and payload.get("access_type") in {"FILE", "CONTENT"}
+                and (kind != "file_access_attempt" or "WebView.evaluateJavascript" in installed)
+                and (kind != "file_access_callback" or "WebView.evaluateJavascript" in installed)
+                and native_hook_valid
+            )
+            if not valid:
+                instance_errors.append(f"Invalid File Access Fixture Evidence at message {index}")
+                continue
+            target_instance = instance_for(wid, aid)
+            if target_instance is None:
+                continue
+            file_access_events.append({
+                **payload, "evidence_ref": ref, "timestamp": wall.isoformat(), "message_index": index,
+            })
+        elif kind == "file_access_error":
+            fixture = validation.get("file_access_fixture") or {}
+            if payload.get("fixture_id") != fixture.get("fixture_id") or not isinstance(payload.get("detail"), str):
+                instance_errors.append(f"Invalid File Access Fixture Error at message {index}")
+                continue
+            file_access_errors.append({
+                **payload, "evidence_ref": ref, "timestamp": wall.isoformat() if wall else None,
+                "message_index": index,
+            })
     raw_valid = not instance_errors
     checks["raw_posture_message_valid"] = raw_valid
     checks["raw_dispatch_evidence_valid"] = bool(
@@ -355,6 +400,10 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
         and dispatch_boundary["index"] < intent_sent_boundary["index"] < runtime_complete_boundary["index"]
     )
     checks["raw_activity_received_valid"] = bool(receipts)
+    if validation.get("file_access_fixture") is not None:
+        checks["file_access_fixture_completed_without_error"] = bool(
+            not file_access_errors and any(item["type"] == "file_access_fixture_complete" for item in file_access_events)
+        )
     identity = {
         "task_id": task_document["task"]["task_id"], "validation_id": validation["validation_id"],
         "execution_id": evidence.get("execution_id"),
@@ -374,6 +423,7 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
         "script_hash": evidence.get("script_hash"), "device_id": evidence.get("device_serial"),
         "package_name": evidence.get("package_name"), "apk_sha256": intent.get("apk_sha256"),
         "process_identity": evidence.get("process_identity"),
+        "pid": evidence.get("pid"),
         "session_id": evidence.get("session_id"), "dispatch_id": dispatch_id,
         "activity_class": intent.get("component"),
         "evidence_capabilities": evidence.get("capabilities") or [],
@@ -382,6 +432,7 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
             else validation.get("allowed_capabilities") or [],
         "authorization_level": (validation.get("authorization") or {}).get("level"),
         "approval_provenance": (validation.get("authorization") or {}).get("approval_provenance"),
+        "file_access_fixture": validation.get("file_access_fixture"),
     }
     activity_bindings = [
         {"dispatch_id": key[0], "activity_instance_id": key[1], "activity_class": intent.get("component"),
@@ -397,6 +448,8 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
         "evidence_refs": [item.evidence_ref for item in all_observations],
         "installed_hooks": sorted(installed), "execution_context": execution_context,
         "activity_bindings": activity_bindings,
+        "file_access_events": file_access_events,
+        "file_access_errors": file_access_errors,
         "validated_at": datetime.now(timezone.utc),
         "files": {name: _file(path) for name, path in {
             "validation": validation_path, "task_result": task_path, "script_evidence": evidence_path,

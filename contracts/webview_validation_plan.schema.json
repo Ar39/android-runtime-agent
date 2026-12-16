@@ -62,6 +62,38 @@
       "title": "AuthorizationRequirement",
       "type": "object"
     },
+    "FileAccessFixtureBinding": {
+      "additionalProperties": false,
+      "description": "A fixed Canary scenario; callers cannot supply paths, URIs, code or authorities.",
+      "properties": {
+        "fixture_id": {
+          "pattern": "^FXF_[a-f0-9]{24}$",
+          "title": "Fixture Id",
+          "type": "string"
+        },
+        "scenario": {
+          "$ref": "#/$defs/FileAccessScenario"
+        }
+      },
+      "required": [
+        "fixture_id",
+        "scenario"
+      ],
+      "title": "FileAccessFixtureBinding",
+      "type": "object"
+    },
+    "FileAccessScenario": {
+      "enum": [
+        "SAME_ORIGIN",
+        "CROSS_ORIGIN",
+        "FILE_ORIGIN",
+        "CONTENT_URI",
+        "CONFIG_ENABLED_NO_ACCESS",
+        "CONFIG_DISABLED_DENIED"
+      ],
+      "title": "FileAccessScenario",
+      "type": "string"
+    },
     "ValidationTargetBinding": {
       "additionalProperties": false,
       "properties": {
@@ -147,6 +179,17 @@
       },
       "title": "Failure Criteria",
       "type": "array"
+    },
+    "file_access_fixture": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FileAccessFixtureBinding"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "navigation_context_required": {
       "const": false,

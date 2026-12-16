@@ -141,7 +141,8 @@
       "description": "Server-registered capabilities, not free-form labels.",
       "enum": [
         "RUNTIME_PROBE",
-        "INTENT_DELIVERY_PROBE"
+        "INTENT_DELIVERY_PROBE",
+        "WEBVIEW_FILE_ACCESS_VALIDATION"
       ],
       "title": "ActiveCapability",
       "type": "string"
@@ -636,6 +637,17 @@
           "default": null,
           "title": "Failure Reason"
         },
+        "file_access_fixture": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FileAccessFixtureBinding"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "finished_at": {
           "anyOf": [
             {
@@ -837,7 +849,8 @@
     "ActiveValidationType": {
       "enum": [
         "RUNTIME_PROBE",
-        "INTENT_DELIVERY_PROBE"
+        "INTENT_DELIVERY_PROBE",
+        "WEBVIEW_FILE_ACCESS_VALIDATION"
       ],
       "title": "ActiveValidationType",
       "type": "string"
@@ -938,6 +951,38 @@
         "NEEDS_REVIEW"
       ],
       "title": "EvidenceChainStatus",
+      "type": "string"
+    },
+    "FileAccessFixtureBinding": {
+      "additionalProperties": false,
+      "description": "A fixed Canary scenario; callers cannot supply paths, URIs, code or authorities.",
+      "properties": {
+        "fixture_id": {
+          "pattern": "^FXF_[a-f0-9]{24}$",
+          "title": "Fixture Id",
+          "type": "string"
+        },
+        "scenario": {
+          "$ref": "#/$defs/FileAccessScenario"
+        }
+      },
+      "required": [
+        "fixture_id",
+        "scenario"
+      ],
+      "title": "FileAccessFixtureBinding",
+      "type": "object"
+    },
+    "FileAccessScenario": {
+      "enum": [
+        "SAME_ORIGIN",
+        "CROSS_ORIGIN",
+        "FILE_ORIGIN",
+        "CONTENT_URI",
+        "CONFIG_ENABLED_NO_ACCESS",
+        "CONFIG_DISABLED_DENIED"
+      ],
+      "title": "FileAccessScenario",
       "type": "string"
     },
     "FindingConfidence": {

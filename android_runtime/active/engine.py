@@ -144,7 +144,7 @@ class ActiveValidationEngine:
                 "Exactly one matching action is required",
                 status=422,
             )
-        if registered == ActiveCapability.INTENT_DELIVERY_PROBE and (
+        if registered in {ActiveCapability.INTENT_DELIVERY_PROBE, ActiveCapability.WEBVIEW_FILE_ACCESS_VALIDATION} and (
             policy.max_actions != 1 or policy.max_execution_time > 5 or actions[0].payload
         ):
             raise _error("ACTIVE_INTENT_POLICY_BLOCKED", "One discovered installed-app action, no caller input, maximum five seconds", status=403)
@@ -242,12 +242,16 @@ class ActiveValidationEngine:
                 "ACTIVE_PLAN_BINDING_MISMATCH",
                 "Candidate or Validation Plan is not READY and bound to the Active Validation Target",
             )
-        if record.validation_type == ActiveValidationType.INTENT_DELIVERY_PROBE:
+        if record.validation_type in {ActiveValidationType.INTENT_DELIVERY_PROBE,
+                                      ActiveValidationType.WEBVIEW_FILE_ACCESS_VALIDATION}:
             if not record.intent or self._intent_binding(record.target, candidate, plan, record.intent.dispatch_id) != record.intent:
                 raise _error("ACTIVE_INTENT_BINDING_MISMATCH", "The discovered Candidate, Plan, route, or installed APK changed", status=403)
             if (record.target_process != record.target.process_name or record.device_id != record.target.device_serial
                     or record.runtime_task_id != _runtime_task_id(record.validation_id)):
                 raise _error("ACTIVE_TARGET_MISMATCH", "The registered installed-app Target changed", status=403)
+            if ((record.validation_type == ActiveValidationType.WEBVIEW_FILE_ACCESS_VALIDATION)
+                    != (record.file_access_fixture is not None)):
+                raise _error("ACTIVE_INTENT_BINDING_MISMATCH", "The fixed File Access Fixture Binding is missing or unexpected", status=403)
         elif record.intent:
             raise _error("ACTIVE_INTENT_BINDING_MISMATCH", "Runtime probes cannot carry Intent bindings", status=403)
 
@@ -403,10 +407,12 @@ class ActiveValidationEngine:
         validation_id = f"VAL_{uuid.uuid4().hex}"
         task_id = _runtime_task_id(validation_id)
         intent = None
-        if request.validation_type == ActiveValidationType.INTENT_DELIVERY_PROBE:
+        if request.validation_type in {ActiveValidationType.INTENT_DELIVERY_PROBE,
+                                       ActiveValidationType.WEBVIEW_FILE_ACCESS_VALIDATION}:
             intent = self._intent_binding(target, candidate, plan, f"DSP_{uuid.uuid4().hex}")
         if intent:
-            source = delivery.source(intent, validation_id, task_id, context.definition.session_id)
+            source = delivery.source(intent, validation_id, task_id, context.definition.session_id,
+                                     file_access_fixture=request.file_access_fixture)
         else:
             source = self._probe_source(validation_id, task_id, context.definition.session_id, request.requested_actions[0]).strip()
         script_hash = compute_script_hash(source)
@@ -422,7 +428,10 @@ class ActiveValidationEngine:
             capabilities=list(request.execution_policy.allowed_capabilities),
             source=source,
             script_hash=script_hash,
-            purpose="One governed installed-app Intent delivery with Activity/WebView observation" if intent else "Emit one governed runtime probe without Intent dispatch or app state mutation",
+            purpose=("One governed WebView Canary File Access Boundary validation"
+                     if request.file_access_fixture is not None else
+                     "One governed installed-app Intent delivery with Activity/WebView observation" if intent else
+                     "Emit one governed runtime probe without Intent dispatch or app state mutation"),
             expected_observations=["hooks_installed", "resolver_result", "intent_sent", "activity_received", "webview_invocation"] if intent else ["active_validation_probe"],
             metadata={
                 "active_validation_id": validation_id,
@@ -434,6 +443,7 @@ class ActiveValidationEngine:
         )
         record = ActiveValidation(
             intent=intent,
+            file_access_fixture=request.file_access_fixture,
             validation_id=validation_id,
             analysis_task_id=request.analysis_task_id,
             candidate_id=request.candidate_id,
@@ -550,7 +560,8 @@ class ActiveValidationEngine:
         )
         self._validate_script_size(record)
         if record.intent:
-            expected_source = delivery.source(record.intent, record.validation_id, record.runtime_task_id, record.session_id)
+            expected_source = delivery.source(record.intent, record.validation_id, record.runtime_task_id, record.session_id,
+                                              file_access_fixture=record.file_access_fixture)
         else:
             expected_source = self._probe_source(record.validation_id, record.runtime_task_id, record.session_id,
                                                  record.requested_actions[0])
@@ -823,7 +834,8 @@ class ActiveValidationEngine:
                     limitations.append("Installed-app Artifact archive missing or inconsistent")
             if (evidence_valid and script_identity_valid and script_ref in result.evidence_refs
                     and evidence.script_hash == compute_script_hash(delivery.source(
-                        record.intent, record.validation_id, record.runtime_task_id, record.session_id))):
+                        record.intent, record.validation_id, record.runtime_task_id, record.session_id,
+                        file_access_fixture=record.file_access_fixture))):
                 matching_observations = int(delivery.read_events(record, result, evidence, intent, observation_refs))
                 refs.extend(observation_refs)
             if not matching_observations and task_status == TaskStatus.SUCCEEDED:

@@ -5,6 +5,7 @@ from typing import Literal
 
 from pydantic import Field
 
+from ..active.models import FileAccessFixtureBinding
 from ..models import ContractModel, utc_now
 from ..webview_assessment.models import PostureObservation
 
@@ -75,6 +76,7 @@ class WebViewValidationPlan(ContractModel):
     runtime_plan_id: str
     activity_class: str | None = None
     navigation_context_required: Literal[False] = False
+    file_access_fixture: FileAccessFixtureBinding | None = None
     created_at: datetime = Field(default_factory=utc_now)
 
 
@@ -124,3 +126,67 @@ class RuntimeWebViewCorrelation(ContractModel):
     candidate_instance_ids: list[str] = Field(default_factory=list)
     matched_instance_ids: list[str] = Field(default_factory=list)
     reason: str
+
+
+class FileAccessEvidence(ContractModel):
+    evidence_id: str
+    evidence_ref: str
+    execution_id: str
+    dispatch_id: str
+    device_id: str
+    package_name: str
+    apk_sha256: str
+    session_id: str
+    process_id: int
+    process_identity: str
+    candidate_id: str
+    plan_id: str
+    runtime_candidate_id: str
+    runtime_plan_id: str
+    script_artifact_id: str
+    runtime_webview_instance_id: str
+    runtime_activity_instance_id: str
+    fixture_id: str
+    scenario: str
+    resource_uri: str | None
+    source_origin: str | None
+    target_origin: str | None
+    access_type: Literal["FILE", "CONTENT"]
+    access_attempted: bool
+    access_observed: bool
+    access_result: Literal["ATTEMPTED", "ALLOWED", "DENIED", "NOT_OBSERVED", "ERROR"]
+    observed_content_hash: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+    timestamp: datetime
+    event_monotonic_ms: int = Field(ge=0)
+    evidence_source: Literal["RAW_FRIDA_MESSAGE"] = "RAW_FRIDA_MESSAGE"
+    confidence: Literal["HIGH", "MEDIUM", "LOW"]
+    limitations: list[str] = Field(default_factory=list)
+
+
+class FileAccessBoundaryResult(ContractModel):
+    assessment_id: str
+    candidate_id: str
+    plan_id: str
+    validation_capability: Literal["WEBVIEW_FILE_ACCESS_BOUNDARY_VALIDATION"]
+    status: Literal[
+        "ACCESS_ALLOWED", "ACCESS_DENIED", "ACCESS_ATTEMPTED", "ACCESS_NOT_OBSERVED",
+        "INSUFFICIENT_EVIDENCE", "BLOCKED", "UNSUPPORTED", "NOT_REPRODUCED",
+    ]
+    expected_access: Literal["ACCESS_ALLOWED", "ACCESS_DENIED", "NO_ACCESS_EXPECTED"]
+    access_attempted: bool = False
+    access_observed: bool = False
+    boundary_violation: bool = False
+    configuration_posture: dict[str, bool | None]
+    target: ValidationTargetBinding
+    script_artifact: ArtifactBinding
+    fixture: FileAccessFixtureBinding | None
+    observations: list[FileAccessEvidence]
+    evidence_refs: list[str]
+    verification_checks: dict[str, bool]
+    limitations: list[str]
+    source: Literal["UNIT_TEST", "INTEGRATION_TEST", "SIMULATED", "DEVICE_PREFLIGHT", "DEVICE_LIVE"]
+    security_outcome: Literal[
+        "BOUNDARY_VIOLATION_VERIFIED", "NO_BOUNDARY_VIOLATION_OBSERVED", "NOT_EVALUATED",
+    ]
+    vulnerability_verified: Literal[False] = False
+    created_at: datetime = Field(default_factory=utc_now)

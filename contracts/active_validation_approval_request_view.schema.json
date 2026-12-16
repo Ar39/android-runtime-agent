@@ -4,7 +4,8 @@
       "description": "Server-registered capabilities, not free-form labels.",
       "enum": [
         "RUNTIME_PROBE",
-        "INTENT_DELIVERY_PROBE"
+        "INTENT_DELIVERY_PROBE",
+        "WEBVIEW_FILE_ACCESS_VALIDATION"
       ],
       "title": "ActiveCapability",
       "type": "string"

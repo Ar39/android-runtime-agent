@@ -1,0 +1,221 @@
+{
+  "$id": "https://local.android-runtime/contracts/webview_file_access_evidence.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "access_attempted": {
+      "title": "Access Attempted",
+      "type": "boolean"
+    },
+    "access_observed": {
+      "title": "Access Observed",
+      "type": "boolean"
+    },
+    "access_result": {
+      "enum": [
+        "ATTEMPTED",
+        "ALLOWED",
+        "DENIED",
+        "NOT_OBSERVED",
+        "ERROR"
+      ],
+      "title": "Access Result",
+      "type": "string"
+    },
+    "access_type": {
+      "enum": [
+        "FILE",
+        "CONTENT"
+      ],
+      "title": "Access Type",
+      "type": "string"
+    },
+    "apk_sha256": {
+      "title": "Apk Sha256",
+      "type": "string"
+    },
+    "candidate_id": {
+      "title": "Candidate Id",
+      "type": "string"
+    },
+    "confidence": {
+      "enum": [
+        "HIGH",
+        "MEDIUM",
+        "LOW"
+      ],
+      "title": "Confidence",
+      "type": "string"
+    },
+    "device_id": {
+      "title": "Device Id",
+      "type": "string"
+    },
+    "dispatch_id": {
+      "title": "Dispatch Id",
+      "type": "string"
+    },
+    "event_monotonic_ms": {
+      "minimum": 0,
+      "title": "Event Monotonic Ms",
+      "type": "integer"
+    },
+    "evidence_id": {
+      "title": "Evidence Id",
+      "type": "string"
+    },
+    "evidence_ref": {
+      "title": "Evidence Ref",
+      "type": "string"
+    },
+    "evidence_source": {
+      "const": "RAW_FRIDA_MESSAGE",
+      "default": "RAW_FRIDA_MESSAGE",
+      "title": "Evidence Source",
+      "type": "string"
+    },
+    "execution_id": {
+      "title": "Execution Id",
+      "type": "string"
+    },
+    "fixture_id": {
+      "title": "Fixture Id",
+      "type": "string"
+    },
+    "limitations": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Limitations",
+      "type": "array"
+    },
+    "observed_content_hash": {
+      "anyOf": [
+        {
+          "pattern": "^[a-f0-9]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Observed Content Hash"
+    },
+    "package_name": {
+      "title": "Package Name",
+      "type": "string"
+    },
+    "plan_id": {
+      "title": "Plan Id",
+      "type": "string"
+    },
+    "process_id": {
+      "title": "Process Id",
+      "type": "integer"
+    },
+    "process_identity": {
+      "title": "Process Identity",
+      "type": "string"
+    },
+    "resource_uri": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Resource Uri"
+    },
+    "runtime_activity_instance_id": {
+      "title": "Runtime Activity Instance Id",
+      "type": "string"
+    },
+    "runtime_candidate_id": {
+      "title": "Runtime Candidate Id",
+      "type": "string"
+    },
+    "runtime_plan_id": {
+      "title": "Runtime Plan Id",
+      "type": "string"
+    },
+    "runtime_webview_instance_id": {
+      "title": "Runtime Webview Instance Id",
+      "type": "string"
+    },
+    "scenario": {
+      "title": "Scenario",
+      "type": "string"
+    },
+    "script_artifact_id": {
+      "title": "Script Artifact Id",
+      "type": "string"
+    },
+    "session_id": {
+      "title": "Session Id",
+      "type": "string"
+    },
+    "source_origin": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Source Origin"
+    },
+    "target_origin": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Target Origin"
+    },
+    "timestamp": {
+      "format": "date-time",
+      "title": "Timestamp",
+      "type": "string"
+    }
+  },
+  "required": [
+    "evidence_id",
+    "evidence_ref",
+    "execution_id",
+    "dispatch_id",
+    "device_id",
+    "package_name",
+    "apk_sha256",
+    "session_id",
+    "process_id",
+    "process_identity",
+    "candidate_id",
+    "plan_id",
+    "runtime_candidate_id",
+    "runtime_plan_id",
+    "script_artifact_id",
+    "runtime_webview_instance_id",
+    "runtime_activity_instance_id",
+    "fixture_id",
+    "scenario",
+    "resource_uri",
+    "source_origin",
+    "target_origin",
+    "access_type",
+    "access_attempted",
+    "access_observed",
+    "access_result",
+    "timestamp",
+    "event_monotonic_ms",
+    "confidence"
+  ],
+  "title": "FileAccessEvidence",
+  "type": "object"
+}

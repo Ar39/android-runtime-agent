@@ -96,11 +96,12 @@ def result(events, *, hooks=True, forged=False):
 def test_fixed_capability_registry_and_unknown_or_unsupported_rejection():
     registry = capability_registry()
     assert len(registry) == 4
-    assert [item.capability_id for item in registry if item.executable_this_phase] == ["WEBVIEW_BRIDGE_REGISTRATION_VALIDATION"]
+    assert [item.capability_id for item in registry if item.executable_this_phase] == [
+        "WEBVIEW_BRIDGE_REGISTRATION_VALIDATION", "WEBVIEW_FILE_ACCESS_BOUNDARY_VALIDATION"]
     with pytest.raises(ValueError, match="Unknown"):
         require_capability("UNKNOWN")
     with pytest.raises(ValueError, match="not executable|planning only"):
-        require_capability("WEBVIEW_FILE_ACCESS_BOUNDARY_VALIDATION", for_execution=True)
+        require_capability("WEBVIEW_MIXED_CONTENT_VALIDATION", for_execution=True)
 
 
 def test_no_bridge_event_is_not_reproduced_not_vulnerability():

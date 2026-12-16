@@ -55,11 +55,33 @@ class ActiveCapability(str, Enum):
 
     RUNTIME_PROBE = "RUNTIME_PROBE"
     INTENT_DELIVERY_PROBE = "INTENT_DELIVERY_PROBE"
+    WEBVIEW_FILE_ACCESS_VALIDATION = "WEBVIEW_FILE_ACCESS_VALIDATION"
 
 
 class ActiveValidationType(str, Enum):
     RUNTIME_PROBE = "RUNTIME_PROBE"
     INTENT_DELIVERY_PROBE = "INTENT_DELIVERY_PROBE"
+    WEBVIEW_FILE_ACCESS_VALIDATION = "WEBVIEW_FILE_ACCESS_VALIDATION"
+
+
+class FileAccessScenario(str, Enum):
+    SAME_ORIGIN = "SAME_ORIGIN"
+    CROSS_ORIGIN = "CROSS_ORIGIN"
+    FILE_ORIGIN = "FILE_ORIGIN"
+    CONTENT_URI = "CONTENT_URI"
+    CONFIG_ENABLED_NO_ACCESS = "CONFIG_ENABLED_NO_ACCESS"
+    CONFIG_DISABLED_DENIED = "CONFIG_DISABLED_DENIED"
+
+
+class FileAccessFixtureBinding(ContractModel):
+    """A fixed Canary scenario; callers cannot supply paths, URIs, code or authorities."""
+
+    fixture_id: str = Field(pattern=r"^FXF_[a-f0-9]{24}$")
+    scenario: FileAccessScenario
+
+
+FILE_ACCESS_CANARY_CONTENT = "phase3f2 harmless canary v1\n"
+FILE_ACCESS_CONTENT_AUTHORITY = "com.insecureshop.phase3f2.fixture"
 
 
 class IntentBinding(ContractModel):
@@ -271,17 +293,24 @@ class ActiveValidationPrepareRequest(ContractModel):
         min_length=1,
         max_length=8,
     )
+    file_access_fixture: FileAccessFixtureBinding | None = None
 
     @model_validator(mode="after")
     def _intent_defaults(self):
-        if self.validation_type == ActiveValidationType.INTENT_DELIVERY_PROBE:
-            capability = ActiveCapability.INTENT_DELIVERY_PROBE
+        if self.validation_type in {ActiveValidationType.INTENT_DELIVERY_PROBE,
+                                    ActiveValidationType.WEBVIEW_FILE_ACCESS_VALIDATION}:
+            capability = ActiveCapability(self.validation_type.value)
             if "requested_actions" not in self.model_fields_set:
                 self.requested_actions = [ActiveValidationAction(action=capability)]
             if "allowed_capabilities" not in self.execution_policy.model_fields_set:
                 self.execution_policy.allowed_capabilities = [capability]
             if "max_script_size" not in self.execution_policy.model_fields_set:
                 self.execution_policy.max_script_size = 32768
+        if self.validation_type == ActiveValidationType.WEBVIEW_FILE_ACCESS_VALIDATION:
+            if self.file_access_fixture is None:
+                raise ValueError("File Access Validation requires a fixed Canary Fixture Binding")
+        elif self.file_access_fixture is not None:
+            raise ValueError("A File Access Fixture requires the dedicated Validation Capability")
         return self
 
 
@@ -458,6 +487,7 @@ class ActiveScriptArtifact(ContractModel):
 
 class ActiveValidation(ContractModel):
     intent: IntentBinding | None = None
+    file_access_fixture: FileAccessFixtureBinding | None = None
     validation_id: ValidationId
     analysis_task_id: AnalysisTaskId
     candidate_id: CandidateId

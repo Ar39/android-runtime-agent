@@ -1,4 +1,4 @@
-"""Fixed Phase 3F-1 registry; only Bridge Registration is executable."""
+"""Governed WebView Validation capabilities; Phase 3F-2 adds fixed Canary File Access."""
 
 from .models import AuthorizationRequirement, CapabilityDescriptor
 
@@ -14,7 +14,11 @@ def capability_registry() -> list[CapabilityDescriptor]:
          ["WebView.addJavascriptInterface", "WebView.removeJavascriptInterface"],
          ["javascript_interface_observation", "navigation_context"],
          ["OBSERVE_REGISTRATION", "OBSERVE_REMOVAL"], True, None),
-        ("WEBVIEW_FILE_ACCESS_BOUNDARY_VALIDATION", "1+", [], ["file_access_observation"], [], False, "Registered for planning only; no file access validation is implemented in Phase 3F-1"),
+        ("WEBVIEW_FILE_ACCESS_BOUNDARY_VALIDATION", "23+",
+         ["WebView.$init", "WebView.evaluateJavascript", "java.io.FileInputStream",
+          "android.content.ContentResolver.openInputStream"],
+         ["file_access_attempt", "file_access_native_observation", "file_access_callback"],
+         ["CREATE_FIXED_CANARY_FIXTURE", "OBSERVE_EXACT_FIXTURE_ACCESS"], True, None),
         ("WEBVIEW_MIXED_CONTENT_VALIDATION", "21+", [], ["mixed_content_observation"], [], False, "Registered for planning only; no mixed-content validation is implemented in Phase 3F-1"),
         ("WEBVIEW_NAVIGATION_BOUNDARY_VALIDATION", "1+", [], ["navigation_observation"], [], False, "Registered for planning only; no navigation validation is implemented in Phase 3F-1"),
     ]

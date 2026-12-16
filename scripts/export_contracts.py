@@ -18,6 +18,7 @@ from android_runtime.active.models import (
     ActiveValidation,
     ActiveValidationPrepareRequest,
     ActiveValidationResponse,
+    FileAccessFixtureBinding,
 )
 from android_runtime.installed_apps import InstalledAppTarget, InstalledTargetBinding
 from android_runtime.intents.candidate_models import (
@@ -41,7 +42,8 @@ from android_runtime.tasks.registry import get_task_registry
 from android_runtime.webview.models import WebViewFinding, WebViewTestInput, WebViewTestReport
 from android_runtime.webview_assessment.models import WebViewPostureAssessment
 from android_runtime.webview_validation.models import (
-    CapabilityDescriptor, RuntimeWebViewCorrelation, WebViewValidationCandidate, WebViewValidationPlan, WebViewValidationResult,
+    CapabilityDescriptor, FileAccessBoundaryResult, FileAccessEvidence, RuntimeWebViewCorrelation,
+    WebViewValidationCandidate, WebViewValidationPlan, WebViewValidationResult,
 )
 
 
@@ -139,6 +141,9 @@ def main() -> None:
         "webview_validation_result.schema.json": WebViewValidationResult.model_json_schema(),
         "webview_validation_capability.schema.json": CapabilityDescriptor.model_json_schema(),
         "webview_runtime_correlation.schema.json": RuntimeWebViewCorrelation.model_json_schema(),
+        "webview_file_access_fixture.schema.json": FileAccessFixtureBinding.model_json_schema(),
+        "webview_file_access_evidence.schema.json": FileAccessEvidence.model_json_schema(),
+        "webview_file_access_result.schema.json": FileAccessBoundaryResult.model_json_schema(),
         "active_validation.schema.json": ActiveValidation.model_json_schema(),
         "active_validation_prepare.schema.json": ActiveValidationPrepareRequest.model_json_schema(),
         "active_validation_approval_request.schema.json": ActiveApprovalRequest.model_json_schema(),

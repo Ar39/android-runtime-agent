@@ -18,6 +18,7 @@ def candidate_from_assessment(
     prepared: ActiveValidation,
     webview_instance_id: str | None = None,
     source_activity_instance_id: str | None = None,
+    validation_category: str = "WEBVIEW_BRIDGE_REGISTRATION_VALIDATION",
 ) -> WebViewValidationCandidate:
     if (assessment.source != "DEVICE_LIVE" or not assessment.independent_evidence_valid
             or assessment.identity_status != "VERIFIED"):
@@ -47,7 +48,7 @@ def candidate_from_assessment(
         assessment_id=assessment.assessment_id, execution_id=assessment.execution_id,
         device_id=assessment.device_id, package_name=assessment.package_name, apk_sha256=assessment.apk_sha256,
         activity_instance_id=instance.activity_instance_id, webview_instance_id=webview_instance_id,
-        navigation_context=navigation, validation_category="WEBVIEW_BRIDGE_REGISTRATION_VALIDATION",
+        navigation_context=navigation, validation_category=validation_category,
         observed_evidence_refs=instance.evidence_refs, risk_level="INFO", confidence="HIGH",
         limitations=list(assessment.limitations), runtime_candidate_id=prepared.candidate_id,
         runtime_plan_id=prepared.validation_plan_id,
@@ -56,12 +57,19 @@ def candidate_from_assessment(
     )
 
 
-def build_validation_plan(candidate: WebViewValidationCandidate, prepared: ActiveValidation) -> WebViewValidationPlan:
+def build_validation_plan(candidate: WebViewValidationCandidate, prepared: ActiveValidation,
+                          file_access_fixture=None) -> WebViewValidationPlan:
     require_capability(candidate.validation_category, for_execution=True)
     if (candidate.runtime_candidate_id != prepared.candidate_id
             or candidate.runtime_plan_id != prepared.validation_plan_id or not prepared.intent):
         raise ValueError("Candidate and prepared Runtime selectors differ")
     artifact = prepared.script_artifact
+    file_access_fixture = file_access_fixture or prepared.file_access_fixture
+    if candidate.validation_category == "WEBVIEW_FILE_ACCESS_BOUNDARY_VALIDATION":
+        if file_access_fixture is None or prepared.file_access_fixture != file_access_fixture:
+            raise ValueError("File Access Plan requires the exact prepared Canary Fixture")
+    elif file_access_fixture is not None:
+        raise ValueError("A Canary Fixture is only valid for File Access Validation")
     target = ValidationTargetBinding(
         device_id=prepared.device_id, package_name=prepared.target_package, apk_sha256=prepared.intent.apk_sha256,
         session_id=prepared.session_id, process_identity=prepared.target.process_identity,
@@ -77,7 +85,9 @@ def build_validation_plan(candidate: WebViewValidationCandidate, prepared: Activ
         candidate_id=candidate.candidate_id, validation_capability=candidate.validation_category,
         target_binding=target, required_authorization=AuthorizationRequirement(),
         registered_script_artifact=artifact_binding,
-        expected_observations=["hooks_installed", "javascript_interface_observation", "navigation_context"],
+        expected_observations=(["file_access_attempt", "file_access_native_observation", "file_access_callback"]
+                               if file_access_fixture is not None else
+                               ["hooks_installed", "javascript_interface_observation", "navigation_context"]),
         timeout=5,
         evidence_requirements=["RAW_FRIDA_MESSAGES", "EXACT_INTERFACE_HOOK_METHOD", "VALID_ACTIVITY_RECEIPT",
                                "WEBVIEW_ANCHOR", "STRICT_MONOTONIC_ORDER", "UNIQUE_EVIDENCE_REFERENCES"],
@@ -88,6 +98,7 @@ def build_validation_plan(candidate: WebViewValidationCandidate, prepared: Activ
         runtime_plan_id=prepared.validation_plan_id,
         activity_class=prepared.intent.component,
         navigation_context_required=False,
+        file_access_fixture=file_access_fixture,
     )
 
 
@@ -147,10 +158,14 @@ class WebViewValidationExecutor:
     def __init__(self, active_engine):
         self.active = active_engine
 
-    def prepare(self, analysis_task_id: str, runtime_candidate_id: str, runtime_plan_id: str) -> ActiveValidation:
+    def prepare(self, analysis_task_id: str, runtime_candidate_id: str, runtime_plan_id: str,
+                file_access_fixture=None) -> ActiveValidation:
         return self.active.prepare(ActiveValidationPrepareRequest(
             analysis_task_id=analysis_task_id, candidate_id=runtime_candidate_id,
-            validation_plan_id=runtime_plan_id, validation_type="INTENT_DELIVERY_PROBE",
+            validation_plan_id=runtime_plan_id,
+            validation_type=("WEBVIEW_FILE_ACCESS_VALIDATION" if file_access_fixture is not None
+                             else "INTENT_DELIVERY_PROBE"),
+            file_access_fixture=file_access_fixture,
         )).validation
 
     def request_approval(self, plan: WebViewValidationPlan, expires_at):
@@ -160,7 +175,9 @@ class WebViewValidationExecutor:
     def authorize(self, plan: WebViewValidationPlan, expires_at, approval_token: str) -> ActiveValidation:
         self._validate_current(plan)
         return self.active.authorize(plan.runtime_validation_id, ActiveAuthorizationRequest(
-            level="ACTIVE_VALIDATION", allowed_capabilities=["INTENT_DELIVERY_PROBE"],
+            level="ACTIVE_VALIDATION",
+            allowed_capabilities=["WEBVIEW_FILE_ACCESS_VALIDATION" if plan.file_access_fixture is not None
+                                  else "INTENT_DELIVERY_PROBE"],
             expires_at=expires_at, approval_token=approval_token,
         )).validation
 
@@ -190,3 +207,5 @@ class WebViewValidationExecutor:
         if (artifact.artifact_id != plan.registered_script_artifact.artifact_id
                 or artifact.script_hash != plan.registered_script_artifact.script_hash):
             raise ValueError("Plan Script Artifact changed")
+        if record.file_access_fixture != plan.file_access_fixture:
+            raise ValueError("Plan Canary Fixture changed")
