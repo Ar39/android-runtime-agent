@@ -1,49 +1,69 @@
 {
-  "schema_version": 1,
-  "generated_at": "2026-12-15T12:09:04.453161+00:00",
-  "unit_framework": {
-    "passed": 28,
-    "failed": 0,
-    "skipped": 0
+  "schema_version": 2,
+  "generated_at": "2026-12-16T02:27:37.436039+00:00",
+  "git_commit_sha": "81119aa6efc3087134a26fed7b79411943d4911e",
+  "git_branch": "main",
+  "git_worktree_dirty": true,
+  "staged_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "command": "/Users/leefz/Documents/iwhale/android-runtime-agent/.venv/bin/pytest -q --tb=short",
+  "passed": 898,
+  "failed": 3,
+  "skipped": 7,
+  "xfailed": 0,
+  "xpassed": 0,
+  "errors": 0,
+  "total": 908,
+  "exit_code": 1,
+  "test_scope": "pytest -q via pyproject testpaths=tests",
+  "recovery_fix_test_count": 23,
+  "recovery_fix_test_result": "PASS",
+  "recovery_fix_command": "/Users/leefz/Documents/iwhale/android-runtime-agent/.venv/bin/python -m pytest -q tests/integration/test_webview_correlation_recovery.py --tb=short",
+  "historical_results": {
+    "original_phase3f1": {
+      "git_commit_sha": "38ec25c3d66dec91ea6f10d8dbf3693eb9c83738",
+      "passed": 860
+    },
+    "evidence_recovery_fix_1": {
+      "git_commit_sha": "ba55996b16e7fd523ff495f3252f65ba125a9146",
+      "passed": 878
+    }
   },
-  "focused_including_hermes_and_phase3d4": {
-    "passed": 43,
-    "failed": 0,
-    "skipped": 0
+  "evidence_recovery_fix_2": {
+    "git_commit_sha": "81119aa6efc3087134a26fed7b79411943d4911e",
+    "passed": 898,
+    "failed": 3,
+    "skipped": 7,
+    "xfailed": 0,
+    "xpassed": 0,
+    "errors": 0,
+    "total": 908,
+    "exit_code": 1
   },
-  "full_regression": {
-    "command": ".venv/bin/pytest -q tests/unit tests/integration --tb=short",
-    "passed": 878,
-    "failed": 0,
-    "skipped": 0
-  },
-  "hermes_doctor": {
-    "exit_code": 1,
-    "android_runtime_available": true,
-    "note": "Existing API configuration and upstream npm audit warnings; no auto-fix applied"
-  },
-  "device_live": {
+  "device_test": {
+    "source": "DEVICE_PREFLIGHT",
     "device_live_completed": false,
-    "bridge_registration_status": "BLOCKED",
-    "evidence_status": "INSUFFICIENT_EVIDENCE",
-    "reason": "Real Task/Script timed out at the governed 5-second deadline; no completion evidence",
-    "validation_id": "VAL_58d613ba83284aff94e03d29f606defa",
-    "execution_id": "EXE_560d273316724b0bb7a873f95e94dc15",
-    "script_artifact_hash": "e96fba62dcaa99b3a249949e5c463a9b8b03b42f43c95eb3a5abc9c74e84bb32",
-    "runtime_correlation": "VERIFIED",
-    "task_result": "TIMED_OUT",
-    "script_status": "SCRIPT_TIMED_OUT",
-    "source_webview_instance_id": "90600643",
-    "current_webview_instance_id": "150091536"
+    "validation_result": "BLOCKED",
+    "webview_identity_correlation": {
+      "status": "VERIFIED",
+      "source_webview_instance_id": "90600643",
+      "source_activity_instance_id": "8502",
+      "current_webview_instance_id": "150091536",
+      "current_activity_instance_id": "255929927",
+      "execution_id": "EXE_560d273316724b0bb7a873f95e94dc15",
+      "dispatch_id": "DSP_0d1cca72522844838de025a935f95bac",
+      "candidate_instance_ids": [
+        "150091536"
+      ],
+      "reason": "Current WebView was independently re-discovered and bound to current Activity, Target, Dispatch and Execution; source IDs are provenance only"
+    },
+    "webview_bridge_registration_live": "BLOCKED",
+    "webview_validation_evidence_verified": "INSUFFICIENT_EVIDENCE"
   },
-  "security_outcome": "NOT_EVALUATED",
-  "vulnerability_verified": false,
-  "recovery_fix": {
-    "plan_verified_artifact_identity_binding": "enforced",
-    "source_runtime_identity_separated": true,
-    "repeated_bridge_lifecycle_supported": true,
-    "navigation_context_required": false,
-    "original_device_evidence_modified": false,
-    "device_reexecution_performed": true
-  }
+  "current_recovery_device_attempt": {
+    "status": "NOT_RUN",
+    "reason": "Controlling TTY unavailable for Operator Approval in this environment",
+    "historical_device_evidence_modified": false
+  },
+  "device_test_independent_from_pytest": true,
+  "stdout_tail": ".................... [ 55%]\n........................................................................ [ 63%]\n........................................................................ [ 71%]\n........................................................................ [ 79%]\n........................................................................ [ 87%]\n........................................................................ [ 95%]\n............................................                             [100%]\n=================================== FAILURES ===================================\n_____ test_attach_request_timeout_is_pending_and_final_state_is_queryable ______\ntests/integration/test_runtime_api.py:287: in test_attach_request_timeout_is_pending_and_final_state_is_queryable\n    with running_api(runtime) as base_url:\n         ^^^^^^^^^^^^^^^^^^^^\n../../../.local/share/uv/python/cpython-3.12.12-macos-x86_64-none/lib/python3.12/contextlib.py:137: in __enter__\n    return next(self.gen)\n           ^^^^^^^^^^^^^^\ntests/integration/test_runtime_api.py:151: in running_api\n    sock.bind((\"127.0.0.1\", 0))\nE   PermissionError: [Errno 1] Operation not permitted\n__________ test_detach_request_timeout_eventually_converges_to_closed __________\ntests/integration/test_runtime_api.py:332: in test_detach_request_timeout_eventually_converges_to_closed\n    with running_api(runtime) as base_url:\n         ^^^^^^^^^^^^^^^^^^^^\n../../../.local/share/uv/python/cpython-3.12.12-macos-x86_64-none/lib/python3.12/contextlib.py:137: in __enter__\n    return next(self.gen)\n           ^^^^^^^^^^^^^^\ntests/integration/test_runtime_api.py:151: in running_api\n    sock.bind((\"127.0.0.1\", 0))\nE   PermissionError: [Errno 1] Operation not permitted\n_____________________ test_real_uvicorn_startup_and_health _____________________\ntests/integration/test_runtime_api.py:1369: in test_real_uvicorn_startup_and_health\n    sock.bind((\"127.0.0.1\", 0))\nE   PermissionError: [Errno 1] Operation not permitted\n=============================== warnings summary ===============================\n.venv/lib/python3.12/site-packages/fastapi/testclient.py:1\n  /Users/leefz/Documents/iwhale/android-runtime-agent/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nSKIPPED [1] tests/live/test_intent_observation.py:111: NOT RUN: an explicit authorized Android device is required for passive Intent observation\nSKIPPED [1] tests/live/test_intent_observation.py:262: NOT RUN: an explicit authorized Android device is required for passive Intent observation\nSKIPPED [1] tests/live/test_intent_surface_discovery.py:23: NOT RUN: an explicit authorized Android device is required for read-only Intent discovery\nSKIPPED [1] tests/live/test_live_device_smoke.py:27: SKIPPED: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for a real authorized device/app\nSKIPPED [1] tests/live/test_phase2_frida_scripts.py:84: NOT RUN: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for real Frida Script tests\nSKIPPED [1] tests/live/test_phase2_frida_scripts.py:124: NOT RUN: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for real Frida Script tests\nSKIPPED [1] tests/live/test_webview_runtime.py:144: NOT RUN: an explicit authorized Android device is required for WebView runtime testing\nFAILED tests/integration/test_runtime_api.py::test_attach_request_timeout_is_pending_and_final_state_is_queryable\nFAILED tests/integration/test_runtime_api.py::test_detach_request_timeout_eventually_converges_to_closed\nFAILED tests/integration/test_runtime_api.py::test_real_uvicorn_startup_and_health\n3 failed, 898 passed, 7 skipped, 1 warning in 60.32s (0:01:00)\n\n"
 }

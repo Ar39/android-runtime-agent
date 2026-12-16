@@ -30,17 +30,23 @@ def counts(output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=Path("artifacts/phase3f1_test_report.json"))
+    parser.add_argument("--full-output", type=Path)
+    parser.add_argument("--full-exit-code", type=int)
     args = parser.parse_args()
     previous = json.loads(args.output.read_text()) if args.output.exists() else {}
     historical = previous.get("historical_results") or {
         "original_phase3f1": {"git_commit_sha": "38ec25c3d66dec91ea6f10d8dbf3693eb9c83738", "passed": 860},
         "evidence_recovery_fix_1": {"git_commit_sha": "ba55996b16e7fd523ff495f3252f65ba125a9146", "passed": 878},
     }
-    python = str(Path(sys.executable).resolve())
+    python = sys.executable
     recovery_command = [python, "-m", "pytest", "-q", "tests/integration/test_webview_correlation_recovery.py", "--tb=short"]
-    full_command = [python, "-m", "pytest", "-q", "--tb=short"]
+    full_command = [str(Path(python).with_name("pytest")), "-q", "--tb=short"]
     recovery_process, recovery_output = run(recovery_command)
-    full_process, full_output = run(full_command)
+    if args.full_output is not None:
+        full_output = args.full_output.read_text()
+        full_process = subprocess.CompletedProcess(full_command, args.full_exit_code)
+    else:
+        full_process, full_output = run(full_command)
     recovery_counts = counts(recovery_output)
     full_counts = counts(full_output)
     current_commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
@@ -57,6 +63,8 @@ def main():
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "git_commit_sha": current_commit,
         "git_branch": branch,
+        "git_worktree_dirty": bool(subprocess.check_output(["git", "status", "--porcelain"], text=True).strip()),
+        "staged_diff_sha256": __import__("hashlib").sha256(subprocess.check_output(["git", "diff", "--cached"], text=True).encode()).hexdigest(),
         "command": " ".join(full_command),
         **full_counts,
         "exit_code": full_process.returncode,
