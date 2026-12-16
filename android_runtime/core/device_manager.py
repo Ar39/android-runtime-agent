@@ -117,8 +117,12 @@ class DeviceManager:
     def get_frida_session_status(self, attachment_id: str) -> FridaAttachmentStatus:
         return self.frida.get_session_status(attachment_id)
 
-    def create_script(self, attachment_id: str, execution_id: str, source: str, message_handler: Callable[..., Any]):
-        return self.frida.create_script(attachment_id, execution_id, source, message_handler)
+    def create_script(self, attachment_id: str, execution_id: str, source: str, message_handler: Callable[..., Any],
+                      cleanup_callback: str | None = None):
+        if cleanup_callback is None:
+            return self.frida.create_script(attachment_id, execution_id, source, message_handler)
+        return self.frida.create_script(attachment_id, execution_id, source, message_handler,
+                                        cleanup_callback=cleanup_callback)
 
     def load_script(self, execution_id: str):
         return self.frida.load_script(execution_id)

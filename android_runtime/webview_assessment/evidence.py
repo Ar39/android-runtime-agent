@@ -152,6 +152,7 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
     runtime_complete_boundary = None
     file_access_events = []
     file_access_errors = []
+    file_access_unsupported = []
     raw_valid = True
 
     def target_receipt(payload, index, wall):
@@ -353,7 +354,12 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
             if target_instance is not None:
                 target_instance["interfaces"].append(item)
         elif kind in {"file_access_attempt", "file_access_native_observation", "file_access_callback",
-                      "file_access_fixture_complete"}:
+                      "file_access_request_observation", "file_access_renderer_observation",
+                      "file_access_fixture_complete", "file_access_cleanup"}:
+            if kind == "file_access_cleanup" and payload.get("webview_instance_id") is None:
+                file_access_events.append({**payload, "evidence_ref": ref,
+                                           "timestamp": wall.isoformat() if wall else None, "message_index": index})
+                continue
             wid, aid = payload.get("webview_instance_id"), payload.get("activity_instance_id")
             anchor = webview_anchors.get((dispatch_id, wid, aid))
             mono = payload.get("event_monotonic_ms")
@@ -361,11 +367,18 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
             hook = payload.get("hook")
             native_hook_valid = (
                 kind != "file_access_native_observation"
-                or hook in {"java.io.FileInputStream", "android.content.ContentResolver.openInputStream"}
-                and hook in installed
+                or hook == "java.io.FileInputStream" and hook in installed
+            )
+            renderer_hook_valid = (
+                kind != "file_access_renderer_observation"
+                or hook == "chromium.renderer.CanaryAccess" and hook in installed
+            )
+            request_hook_valid = (
+                kind != "file_access_request_observation"
+                or "WebViewClient.shouldInterceptRequest" in installed
             )
             valid = (
-                target_receipt(payload, index, wall) and anchor is not None
+                (kind == "file_access_cleanup" or target_receipt(payload, index, wall)) and anchor is not None
                 and type(mono) is int and mono > anchor["mono"] and index > anchor["index"]
                 and wall is not None and wall >= anchor["wall"]
                 and payload.get("fixture_id") == fixture.get("fixture_id")
@@ -374,6 +387,9 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
                 and (kind != "file_access_attempt" or "WebView.evaluateJavascript" in installed)
                 and (kind != "file_access_callback" or "WebView.evaluateJavascript" in installed)
                 and native_hook_valid
+                and renderer_hook_valid and request_hook_valid
+                and isinstance(payload.get("request_id"), str) and payload["request_id"]
+                and isinstance(payload.get("canary_id"), str) and payload["canary_id"]
             )
             if not valid:
                 instance_errors.append(f"Invalid File Access Fixture Evidence at message {index}")
@@ -384,6 +400,15 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
             file_access_events.append({
                 **payload, "evidence_ref": ref, "timestamp": wall.isoformat(), "message_index": index,
             })
+        elif kind == "file_access_unsupported":
+            fixture = validation.get("file_access_fixture") or {}
+            if (payload.get("fixture_id") != fixture.get("fixture_id")
+                    or payload.get("scenario") != fixture.get("scenario")
+                    or payload.get("support_status") != "UNSUPPORTED"):
+                instance_errors.append(f"Invalid File Access Unsupported Evidence at message {index}")
+                continue
+            file_access_unsupported.append({**payload, "evidence_ref": ref, "timestamp": wall.isoformat() if wall else None,
+                                            "message_index": index})
         elif kind == "file_access_error":
             fixture = validation.get("file_access_fixture") or {}
             if payload.get("fixture_id") != fixture.get("fixture_id") or not isinstance(payload.get("detail"), str):
@@ -402,7 +427,8 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
     checks["raw_activity_received_valid"] = bool(receipts)
     if validation.get("file_access_fixture") is not None:
         checks["file_access_fixture_completed_without_error"] = bool(
-            not file_access_errors and any(item["type"] == "file_access_fixture_complete" for item in file_access_events)
+            not file_access_errors and (file_access_unsupported or any(
+                item["type"] == "file_access_fixture_complete" for item in file_access_events))
         )
     identity = {
         "task_id": task_document["task"]["task_id"], "validation_id": validation["validation_id"],
@@ -450,6 +476,7 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
         "activity_bindings": activity_bindings,
         "file_access_events": file_access_events,
         "file_access_errors": file_access_errors,
+        "file_access_unsupported": file_access_unsupported,
         "validated_at": datetime.now(timezone.utc),
         "files": {name: _file(path) for name, path in {
             "validation": validation_path, "task_result": task_path, "script_evidence": evidence_path,

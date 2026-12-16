@@ -584,6 +584,8 @@ class ActiveValidationEngine:
             "script_hash": artifact.script_hash,
             "capability": record.validation_type.value,
         }
+        if record.file_access_fixture is not None:
+            metadata["controlled_file_access_fixture"] = True
         parameters = FridaScriptInput(
             script_id=artifact.script_id,
             script_version=1,

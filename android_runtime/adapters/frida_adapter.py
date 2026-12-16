@@ -56,6 +56,7 @@ class _ScriptHandle:
     execution_id: str
     loaded: bool = False
     destroyed: bool = False
+    cleanup_callback: str | None = None
 
 
 class FridaAdapter:
@@ -420,6 +421,7 @@ class FridaAdapter:
         execution_id: str,
         source: str,
         message_handler: Callable[..., None],
+        cleanup_callback: str | None = None,
     ) -> FridaScriptRuntimeStatus:
         """Compile and register a governed Script without loading it."""
         try:
@@ -457,6 +459,7 @@ class FridaAdapter:
             script=script,
             attachment_id=attachment_id,
             execution_id=execution_id,
+            cleanup_callback=cleanup_callback,
         )
 
         def on_destroyed(*args: Any) -> None:
@@ -554,6 +557,16 @@ class FridaAdapter:
                 )
             script = handle.script
         if script is not None:
+            if handle.cleanup_callback:
+                try:
+                    exports = getattr(script, "exports_sync", None)
+                    cleanup = getattr(exports, handle.cleanup_callback, None) if exports is not None else None
+                    if callable(cleanup):
+                        self._call_with_deadline(cleanup)
+                except Exception:
+                    # Cleanup Evidence is emitted by the fixed Fixture when possible.
+                    # A cleanup failure must not replace the original execution result.
+                    pass
             try:
                 self._call_with_deadline(script.unload)
             except Exception as exc:

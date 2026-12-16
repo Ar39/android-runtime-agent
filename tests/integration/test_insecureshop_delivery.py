@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+import hashlib
 import json
 import re
 
@@ -9,7 +10,7 @@ from android_runtime.active.store import ActiveValidationStore
 from android_runtime.installed_apps import DEFAULT_INSECURESHOP_PACKAGE as PACKAGE
 from android_runtime.models import FridaScriptRuntimeStatus, ProcessInfo, utc_now
 from android_runtime.scripts.models import compute_script_hash
-from android_runtime.webview_validation.file_access import CANARY_SHA256
+from android_runtime.webview_validation.file_access import CANARY_ID, CANARY_SHA256
 from tests.integration.test_active_validation_api import (
     authorize_validation, issue_operator_token, wait_validation,
 )
@@ -96,7 +97,7 @@ def installed_case(request, client, runtime, monkeypatch):
     options = {"receive": True, "webview": True, "complete": True}
     scripts = {}
 
-    def create(attachment, execution, source, handler):
+    def create(attachment, execution, source, handler, cleanup_callback=None):
         match = re.search(r"^const binding = (.+);$", source, re.MULTILINE)
         assert match
         binding = json.loads(match.group(1))
@@ -121,8 +122,8 @@ def installed_case(request, client, runtime, monkeypatch):
         if options.get("posture"):
             installed_hooks += ["WebView.$init", "WebView.addJavascriptInterface", "WebView.removeJavascriptInterface"]
         if file_fixture:
-            installed_hooks += ["WebView.evaluateJavascript", "java.io.FileInputStream",
-                                "android.content.ContentResolver.openInputStream"]
+            installed_hooks += ["WebView.evaluateJavascript", "WebViewClient.shouldInterceptRequest",
+                                "java.io.FileInputStream"]
         emit("hooks_installed", installed=installed_hooks, unavailable=[])
         if binding["intent_type"] == "DEEP_LINK":
             resolver = options.get("resolver", "RESOLVER_MATCHED")
@@ -164,7 +165,7 @@ def installed_case(request, client, runtime, monkeypatch):
                  attribution_hint=hint, event_monotonic_ms=monotonic,
                  hook="WebView.loadUrl", method="loadUrl",
                  observed_url=(f"file:///data/user/0/{PACKAGE}/cache/phase3f2/{file_fixture['fixture_id']}/source/page.html"
-                               if file_fixture and file_fixture["scenario"] != "CONTENT_URI" else
+                               if file_fixture and file_fixture["scenario"] not in {"CONTENT_URI", "FILE_ORIGIN"} else
                                "https://phase3f2.invalid" if file_fixture else binding["data_uri"] or "about:blank"))
         if options.get("webview_before_dispatch"):
             webview_event(before=True)
@@ -192,9 +193,9 @@ def installed_case(request, client, runtime, monkeypatch):
                     scenario = file_fixture["scenario"]
                     property_values.update(
                         javaScriptEnabled=True,
-                        allowFileAccess=scenario not in {"CONTENT_URI", "CONFIG_DISABLED_DENIED"},
-                        allowContentAccess=scenario in {"CONTENT_URI", "CONFIG_ENABLED_NO_ACCESS"},
-                        allowFileAccessFromFileURLs=scenario in {"SAME_ORIGIN", "CONFIG_ENABLED_NO_ACCESS"},
+                        allowFileAccess=scenario != "CONFIG_DISABLED_DENIED",
+                        allowContentAccess=scenario == "CONFIG_ENABLED_NO_ACCESS",
+                        allowFileAccessFromFileURLs=scenario in {"SAME_ORIGIN", "RISKY_FILE_ORIGIN_ACCESS", "CONFIG_ENABLED_NO_ACCESS"},
                         allowUniversalAccessFromFileURLs=scenario == "CONFIG_ENABLED_NO_ACCESS",
                     )
                 methods = {
@@ -231,28 +232,45 @@ def installed_case(request, client, runtime, monkeypatch):
                         root = f"file:///data/user/0/{PACKAGE}/cache/phase3f2/{fixture_id}"
                         directory = "source" if scenario == "SAME_ORIGIN" else "target"
                         resource = f"{root}/{directory}/canary.txt"
-                        source_origin, target_origin = f"{root}/source", f"{root}/{directory}"
+                        source_origin = "https://phase3f2.invalid" if scenario == "FILE_ORIGIN" else f"{root}/source"
+                        target_origin = f"{root}/{directory}"
                         access_type, native_hook, native_method = "FILE", "java.io.FileInputStream", "$init"
                     file_common = dict((key, value) for key, value in common.items() if key != "activity_class")
+                    request_id = "RFA_" + hashlib.sha256("\0".join([
+                        binding["validation_id"], binding["task_id"], binding["dispatch_id"], fixture_id,
+                        scenario, "wv-1", CANARY_ID,
+                    ]).encode()).hexdigest()[:32]
                     file_common.update(fixture_id=fixture_id, scenario=scenario, resource_uri=resource,
-                                       source_origin=source_origin, target_origin=target_origin, access_type=access_type)
-                    if scenario == "CONFIG_ENABLED_NO_ACCESS":
-                        file_common.update(resource_uri=None, source_origin=None, target_origin=None)
+                                       request_id=request_id, canary_id=CANARY_ID,
+                                       request_uri=f"{resource}?request_id={request_id}",
+                                       source_origin=source_origin, target_origin=target_origin, access_type="FILE")
+                    if scenario == "CONTENT_URI":
+                        emit("file_access_unsupported", fixture_id=fixture_id, scenario=scenario,
+                             support_status="UNSUPPORTED", detail="No real dedicated ContentProvider Fixture is registered",
+                             event_monotonic_ms=1105)
+                        emit("file_access_cleanup", fixture_id=fixture_id, cleanup_status="COMPLETE", cleanup_errors=[],
+                             event_monotonic_ms=1106)
+                    elif scenario == "CONFIG_ENABLED_NO_ACCESS":
+                        file_common.update(resource_uri=None, request_uri=None, source_origin=None, target_origin=None)
                         emit("file_access_fixture_complete", **file_common, event_monotonic_ms=1105)
+                        emit("file_access_cleanup", **file_common, cleanup_status="COMPLETE", cleanup_errors=[], event_monotonic_ms=1106)
                     else:
                         emit("file_access_attempt", **file_common, access_attempted=True, event_monotonic_ms=1105)
+                        emit("file_access_request_observation", **file_common, request_observed=True, event_monotonic_ms=1106)
                         behavior = options.get("file_access_behavior", "ALLOWED")
                         if behavior != "ATTEMPT_ONLY":
                             emit("file_access_native_observation", **file_common,
                                  native_result="DENIED" if behavior == "DENIED" else "ALLOWED",
                                  native_error="java.io.FileNotFoundException" if behavior == "DENIED" else None,
-                                 hook=native_hook, method=native_method, event_monotonic_ms=1106)
+                                 process_scope="APP_PROCESS_ONLY", hook="java.io.FileInputStream", method="$init",
+                                 event_monotonic_ms=1107)
                         if behavior != "ATTEMPT_ONLY":
                             emit("file_access_callback", **file_common,
                                  callback_status="DENIED" if behavior == "DENIED" else "LOADED",
                                  observed_content_hash=None if behavior == "DENIED" else CANARY_SHA256,
-                                 event_monotonic_ms=1107)
-                        emit("file_access_fixture_complete", **file_common, event_monotonic_ms=1108)
+                                 event_monotonic_ms=1108)
+                        emit("file_access_fixture_complete", **file_common, event_monotonic_ms=1109)
+                        emit("file_access_cleanup", **file_common, cleanup_status="COMPLETE", cleanup_errors=[], event_monotonic_ms=1110)
             if options["webview"] and not options.get("webview_before_receive") and not options.get("posture"):
                 if options.get("activity_instances"):
                     for event_index, instance in enumerate(options["activity_instances"], 1):

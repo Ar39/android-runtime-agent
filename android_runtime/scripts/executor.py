@@ -338,11 +338,16 @@ class ScriptExecutor:
             with runtime.stop_lock:
                 if cancel_event and cancel_event.is_set():
                     raise self._error("SCRIPT_CANCELLED", "Script was cancelled before compilation", execution_id)
+                create_options = (
+                    {"cleanup_callback": "cleanup"}
+                    if contract.metadata.get("controlled_file_access_fixture") is True else {}
+                )
                 self.devices.create_script(
                     attachment_id,
                     execution_id,
                     execution_source,
                     lambda message, data=None: self._on_message(execution_id, message),
+                    **create_options,
                 )
                 runtime.script_created = True
                 with self._lock:

@@ -9,7 +9,7 @@ import pytest
 from android_runtime.active.models import FileAccessFixtureBinding
 from android_runtime.webview_assessment.models import PostureObservation
 from android_runtime.webview_validation import verify_file_access_boundary
-from android_runtime.webview_validation.file_access import CANARY_SHA256
+from android_runtime.webview_validation.file_access import CANARY_ID, CANARY_SHA256, request_identity
 from android_runtime.webview_validation.models import RuntimeWebViewCorrelation
 from tests.integration.test_webview_candidate_identity_recovery import valid_candidate
 from tests.unit.test_webview_validation_framework import IDENTITY, NOW, PLAN, verified as base_verified
@@ -56,9 +56,9 @@ def setting(name, value, status="OBSERVED"):
 def settings(scenario):
     values = {
         "javaScriptEnabled": True,
-        "allowFileAccess": scenario not in {"CONTENT_URI", "CONFIG_DISABLED_DENIED"},
-        "allowContentAccess": scenario in {"CONTENT_URI", "CONFIG_ENABLED_NO_ACCESS"},
-        "allowFileAccessFromFileURLs": scenario in {"SAME_ORIGIN", "CONFIG_ENABLED_NO_ACCESS"},
+        "allowFileAccess": scenario != "CONFIG_DISABLED_DENIED",
+        "allowContentAccess": scenario == "CONFIG_ENABLED_NO_ACCESS",
+        "allowFileAccessFromFileURLs": scenario in {"SAME_ORIGIN", "RISKY_FILE_ORIGIN_ACCESS", "CONFIG_ENABLED_NO_ACCESS"},
         "allowUniversalAccessFromFileURLs": scenario == "CONFIG_ENABLED_NO_ACCESS",
     }
     return [setting(name, value) for name, value in values.items()]
@@ -69,34 +69,50 @@ def origins(scenario):
         return (f"content://com.insecureshop.phase3f2.fixture/{FIXTURE_ID}/canary.txt",
                 "https://phase3f2.invalid", "content://com.insecureshop.phase3f2.fixture")
     directory = "source" if scenario == "SAME_ORIGIN" else "target"
-    return f"{ROOT}/{directory}/canary.txt", f"{ROOT}/source", f"{ROOT}/{directory}"
+    source_origin = "https://phase3f2.invalid" if scenario == "FILE_ORIGIN" else f"{ROOT}/source"
+    return f"{ROOT}/{directory}/canary.txt", source_origin, f"{ROOT}/{directory}"
 
 
 def event(kind, scenario="SAME_ORIGIN", mono=100, index=5, **changes):
     resource, source_origin, target_origin = origins(scenario)
+    current_plan = plan(scenario)
+    request_id = request_identity(IDENTITY, current_plan, fixture(scenario), "wv-1")
     value = dict(
         type=kind, fixture_id=FIXTURE_ID, scenario=scenario, dispatch_id=IDENTITY["dispatch_id"],
         webview_instance_id="wv-1", activity_instance_id="activity-1", activity_lifecycle_state="RESUMED",
-        resource_uri=resource, source_origin=source_origin, target_origin=target_origin,
-        access_type="CONTENT" if scenario == "CONTENT_URI" else "FILE",
+        resource_uri=resource, request_uri=f"{resource}?request_id={request_id}" if resource else None,
+        source_origin=source_origin, target_origin=target_origin, access_type="FILE",
+        request_id=request_id, canary_id=CANARY_ID,
         event_monotonic_ms=mono, message_index=index, timestamp=(NOW + timedelta(milliseconds=mono)).isoformat(),
         evidence_ref=f"script://{IDENTITY['execution_id']}/message/{index}",
     )
     if kind == "file_access_attempt":
         value["access_attempted"] = True
+    elif kind == "file_access_request_observation":
+        value["request_observed"] = True
     elif kind == "file_access_native_observation":
-        value.update(native_result="ALLOWED", native_error=None,
-                     hook="android.content.ContentResolver.openInputStream" if scenario == "CONTENT_URI" else "java.io.FileInputStream",
-                     method="openInputStream" if scenario == "CONTENT_URI" else "$init")
+        value.update(native_result="ALLOWED", native_error=None, process_scope="APP_PROCESS_ONLY",
+                     hook="java.io.FileInputStream", method="$init")
+    elif kind == "file_access_renderer_observation":
+        value.update(renderer_result="ALLOWED", renderer_evidence=True,
+                     hook="chromium.renderer.CanaryAccess", method="observe")
     elif kind == "file_access_callback":
         value.update(callback_status="LOADED", observed_content_hash=CANARY_SHA256)
+    elif kind == "file_access_cleanup":
+        value.update(cleanup_status="COMPLETE", cleanup_errors=[])
     value.update(changes)
     return value
 
 
-def evidence(scenario="SAME_ORIGIN", kinds=("attempt", "native", "callback", "complete")):
-    names = {"attempt": "file_access_attempt", "native": "file_access_native_observation",
-             "callback": "file_access_callback", "complete": "file_access_fixture_complete"}
+def event_of(data, kind):
+    return next(item for item in data["file_access_events"] if item["type"] == kind)
+
+
+def evidence(scenario="SAME_ORIGIN", kinds=("attempt", "request", "native", "renderer", "callback", "complete", "cleanup")):
+    names = {"attempt": "file_access_attempt", "request": "file_access_request_observation",
+             "native": "file_access_native_observation", "renderer": "file_access_renderer_observation",
+             "callback": "file_access_callback", "complete": "file_access_fixture_complete",
+             "cleanup": "file_access_cleanup"}
     events = [event(names[kind], scenario, mono=100 + offset, index=5 + offset)
               for offset, kind in enumerate(kinds)]
     data = base_verified([])
@@ -105,9 +121,12 @@ def evidence(scenario="SAME_ORIGIN", kinds=("attempt", "native", "callback", "co
         file_access_fixture=fixture(scenario).model_dump(mode="json"),
     )
     data["file_access_errors"] = []
+    data["file_access_unsupported"] = []
     data["file_access_events"] = events
+    data["installed_hooks"].extend(["WebView.evaluateJavascript", "WebViewClient.shouldInterceptRequest",
+                                    "java.io.FileInputStream", "chromium.renderer.CanaryAccess"])
     data["instances"][0]["properties"] = settings(scenario)
-    source_url = "https://phase3f2.invalid" if scenario == "CONTENT_URI" else f"{ROOT}/source/page.html"
+    source_url = "https://phase3f2.invalid" if scenario in {"CONTENT_URI", "FILE_ORIGIN"} else f"{ROOT}/source/page.html"
     data["instances"][0]["navigations"] = [PostureObservation(
         observation_type="NAVIGATION", property="navigationUrl", observed_value=source_url,
         collection_status="OBSERVED", source_method="loadUrl", webview_instance_id="wv-1",
@@ -117,7 +136,12 @@ def evidence(scenario="SAME_ORIGIN", kinds=("attempt", "native", "callback", "co
     )]
     if scenario == "CONFIG_ENABLED_NO_ACCESS":
         data["file_access_events"] = [event("file_access_fixture_complete", scenario, resource_uri=None,
-                                            source_origin=None, target_origin=None)]
+                                            source_origin=None, target_origin=None, request_uri=None),
+                                      event("file_access_cleanup", scenario, mono=101, index=6, resource_uri=None,
+                                            source_origin=None, target_origin=None, request_uri=None)]
+    if scenario == "CONTENT_URI":
+        data["file_access_unsupported"] = [{"support_status": "UNSUPPORTED"}]
+        data["file_access_events"] = []
     return data
 
 
@@ -134,22 +158,23 @@ def verify(data, scenario="SAME_ORIGIN", candidate_value=None, plan_value=None, 
     )
 
 
-def test_same_origin_allowed_and_cross_origin_violation_are_independently_distinguished():
+def test_synthetic_same_and_cross_origin_reconstruction_never_creates_a_real_finding():
     allowed = verify(evidence())
     assert allowed.status == "ACCESS_ALLOWED" and not allowed.boundary_violation
-    assert allowed.security_outcome == "NO_BOUNDARY_VIOLATION_OBSERVED"
-    violation = verify(evidence("CROSS_ORIGIN"), "CROSS_ORIGIN")
-    assert violation.status == "ACCESS_ALLOWED" and violation.boundary_violation
-    assert violation.security_outcome == "BOUNDARY_VIOLATION_VERIFIED"
-    assert violation.vulnerability_verified is False
+    assert allowed.security_outcome == "NOT_EVALUATED"
+    synthetic = verify(evidence("CROSS_ORIGIN_DENIED"), "CROSS_ORIGIN_DENIED")
+    assert synthetic.status == "ACCESS_ALLOWED"
+    assert not synthetic.boundary_violation and synthetic.security_outcome == "NOT_EVALUATED"
+    assert synthetic.vulnerability_verified is False
 
 
-def test_controlled_content_access_and_native_denial_are_verified():
+def test_content_is_unsupported_and_renderer_denial_is_reconstructed():
     content = verify(evidence("CONTENT_URI"), "CONTENT_URI")
-    assert content.status == "ACCESS_ALLOWED" and not content.boundary_violation
+    assert content.status == "UNSUPPORTED" and not content.boundary_violation
     denied_data = evidence("CONFIG_DISABLED_DENIED")
-    denied_data["file_access_events"][1]["native_result"] = "DENIED"
-    denied_data["file_access_events"][2].update(callback_status="DENIED", observed_content_hash=None)
+    event_of(denied_data, "file_access_native_observation")["native_result"] = "DENIED"
+    event_of(denied_data, "file_access_renderer_observation")["renderer_result"] = "DENIED"
+    event_of(denied_data, "file_access_callback").update(callback_status="DENIED", observed_content_hash=None)
     denied = verify(denied_data, "CONFIG_DISABLED_DENIED")
     assert denied.status == "ACCESS_DENIED" and denied.access_observed
     assert not denied.boundary_violation
@@ -163,13 +188,13 @@ def test_configuration_enabled_without_access_is_not_a_vulnerability():
 
 
 def test_attempt_or_javascript_success_without_native_proof_is_not_allowed():
-    attempted = verify(evidence(kinds=("attempt", "complete")))
-    assert attempted.status == "ACCESS_ATTEMPTED" and not attempted.boundary_violation
-    callback_only = verify(evidence(kinds=("attempt", "callback", "complete")))
-    assert callback_only.status == "ACCESS_ATTEMPTED" and not callback_only.boundary_violation
-    forged = evidence(kinds=("attempt", "callback", "complete"))
+    attempted = verify(evidence(kinds=("attempt", "request", "callback", "complete", "cleanup")))
+    assert attempted.status == "INSUFFICIENT_EVIDENCE" and not attempted.boundary_violation
+    callback_only = verify(evidence(kinds=("attempt", "request", "callback", "complete", "cleanup")))
+    assert callback_only.status == "INSUFFICIENT_EVIDENCE" and not callback_only.boundary_violation
+    forged = evidence(kinds=("attempt", "request", "callback", "complete", "cleanup"))
     forged.update(verified=True, vulnerability_detected=True, security_outcome="VERIFIED")
-    assert verify(forged).status == "ACCESS_ATTEMPTED"
+    assert verify(forged).status == "INSUFFICIENT_EVIDENCE"
 
 
 def test_unknown_current_setting_is_unsupported_and_wrong_fixture_configuration_is_blocked():
@@ -264,8 +289,9 @@ def test_timeout_injection_failure_and_fixture_permission_failure_are_fail_close
     injection["checks"]["artifact_hash_valid"] = False
     assert verify(injection).status == "BLOCKED"
     permission = evidence("CONFIG_DISABLED_DENIED")
-    permission["file_access_events"][1].update(native_result="DENIED", native_error="java.io.FileNotFoundException")
-    permission["file_access_events"][2].update(callback_status="ERROR", observed_content_hash=None)
+    event_of(permission, "file_access_native_observation").update(native_result="DENIED", native_error="java.io.FileNotFoundException")
+    event_of(permission, "file_access_renderer_observation")["renderer_result"] = "DENIED"
+    event_of(permission, "file_access_callback").update(callback_status="ERROR", observed_content_hash=None)
     result = verify(permission, "CONFIG_DISABLED_DENIED")
     assert result.status == "INSUFFICIENT_EVIDENCE" and not result.boundary_violation
 
@@ -273,17 +299,17 @@ def test_timeout_injection_failure_and_fixture_permission_failure_are_fail_close
 def test_tampered_or_missing_canary_hash_cannot_prove_allowed_access():
     for value in ("0" * 64, None, "not-a-hash"):
         data = evidence()
-        data["file_access_events"][2]["observed_content_hash"] = value
+        event_of(data, "file_access_callback")["observed_content_hash"] = value
         result = verify(data)
         assert result.status != "ACCESS_ALLOWED" and not result.boundary_violation
 
 
 def test_invalid_event_order_and_cross_webview_native_event_are_blocked():
     ordered = evidence()
-    ordered["file_access_events"][1]["message_index"] = 4
+    event_of(ordered, "file_access_request_observation")["message_index"] = 4
     assert verify(ordered).status == "BLOCKED"
     cross = evidence()
-    cross["file_access_events"][1]["webview_instance_id"] = "wv-other"
+    event_of(cross, "file_access_native_observation")["webview_instance_id"] = "wv-other"
     assert verify(cross).status == "BLOCKED"
 
 
@@ -309,9 +335,101 @@ def test_fixture_creation_error_and_missing_active_attempt_have_no_boundary_conc
 
 
 def test_file_access_result_and_evidence_match_exported_schemas():
-    result = verify(evidence("CONTENT_URI"), "CONTENT_URI")
+    result = verify(evidence())
     root = Path(__file__).resolve().parents[2]
     jsonschema.validate(result.model_dump(mode="json"), json.loads((root / "contracts/webview_file_access_result.schema.json").read_text()))
     jsonschema.validate(result.fixture.model_dump(mode="json"), json.loads((root / "contracts/webview_file_access_fixture.schema.json").read_text()))
     for item in result.observations:
         jsonschema.validate(item.model_dump(mode="json"), json.loads((root / "contracts/webview_file_access_evidence.schema.json").read_text()))
+
+
+def test_request_id_canary_and_cross_request_callback_mismatch_are_blocked():
+    for kind, field, value in (
+        ("file_access_request_observation", "request_id", "RFA_" + "0" * 32),
+        ("file_access_renderer_observation", "request_id", "RFA_" + "0" * 32),
+        ("file_access_callback", "request_id", "RFA_" + "0" * 32),
+        ("file_access_callback", "canary_id", "CAN_" + "0" * 24),
+    ):
+        data = evidence()
+        event_of(data, kind)[field] = value
+        result = verify(data)
+        assert result.status == "BLOCKED" and not result.boundary_violation
+        assert not result.verification_checks["request_identity_valid"]
+
+
+def test_unrelated_app_file_read_is_not_attributed_to_the_webview_request():
+    data = evidence()
+    unrelated = event_of(data, "file_access_native_observation")
+    unrelated["resource_uri"] = "file:///data/user/0/com.insecureshop/cache/other.txt"
+    unrelated["request_uri"] = unrelated["resource_uri"] + "?request_id=" + unrelated["request_id"]
+    result = verify(data)
+    assert result.status == "BLOCKED" and not result.boundary_violation
+
+
+def test_app_process_hook_and_callback_without_renderer_are_insufficient():
+    data = evidence(kinds=("attempt", "request", "native", "callback", "complete", "cleanup"))
+    result = verify(data)
+    assert result.status == "INSUFFICIENT_EVIDENCE"
+    assert result.renderer_evidence_status == "UNAVAILABLE"
+    assert not result.boundary_violation
+
+
+def test_renderer_hook_registration_failure_cannot_create_access_verdict():
+    data = evidence()
+    data["installed_hooks"].remove("chromium.renderer.CanaryAccess")
+    result = verify(data)
+    assert result.status == "BLOCKED"
+    assert not result.verification_checks["renderer_evidence_valid"]
+    assert not result.boundary_violation
+
+
+def test_cleanup_destroy_and_canary_failures_preserve_original_synthetic_reconstruction():
+    data = evidence()
+    cleanup = event_of(data, "file_access_cleanup")
+    cleanup.update(cleanup_status="FAILED", cleanup_errors=["WEBVIEW:destroy failed", "CANARY:delete failed"])
+    result = verify(data)
+    assert result.status == "ACCESS_ALLOWED"  # Synthetic reconstruction only.
+    assert result.cleanup_status == "FAILED"
+    assert not result.boundary_violation and result.security_outcome == "NOT_EVALUATED"
+    assert any("cleanup failed" in item for item in result.limitations)
+
+
+def test_timeout_cancel_and_evidence_finalization_failure_remain_fail_closed():
+    for detail in ("request timed out", "user cancellation", "Evidence finalization failed"):
+        data = evidence()
+        data["chain_complete"] = False
+        data["file_access_errors"] = [{"detail": detail}]
+        result = verify(data)
+        assert result.status == "BLOCKED" and not result.boundary_violation
+
+
+def test_risky_file_origin_executes_request_but_synthetic_success_is_not_a_real_finding():
+    allowed = verify(evidence("RISKY_FILE_ORIGIN_ACCESS"), "RISKY_FILE_ORIGIN_ACCESS")
+    assert allowed.status == "ACCESS_ALLOWED" and allowed.access_attempted
+    assert allowed.configuration_risk == "CONFIGURATION_RISK"
+    assert not allowed.boundary_violation and allowed.security_outcome == "NOT_EVALUATED"
+    denied_data = evidence("RISKY_FILE_ORIGIN_ACCESS")
+    event_of(denied_data, "file_access_renderer_observation")["renderer_result"] = "DENIED"
+    event_of(denied_data, "file_access_callback").update(callback_status="DENIED", observed_content_hash=None)
+    denied = verify(denied_data, "RISKY_FILE_ORIGIN_ACCESS")
+    assert denied.status == "ACCESS_DENIED" and denied.configuration_risk == "CONFIGURATION_RISK"
+    assert not denied.boundary_violation
+
+
+def test_file_origin_uses_non_file_source_and_is_distinct_from_cross_origin():
+    result = verify(evidence("FILE_ORIGIN"), "FILE_ORIGIN")
+    assert result.status == "ACCESS_ALLOWED"
+    observation = event_of(evidence("FILE_ORIGIN"), "file_access_request_observation")
+    assert observation["source_origin"] == "https://phase3f2.invalid"
+    assert observation["target_origin"].startswith("file://")
+    assert observation["source_origin"] != observation["target_origin"]
+
+
+def test_content_provider_registration_claims_and_authority_mismatch_remain_unsupported():
+    for detail in ("provider_registered=true", "authority mismatch", "provider missing"):
+        data = evidence("CONTENT_URI")
+        data["file_access_unsupported"][0]["detail"] = detail
+        data["provider_registered"] = True
+        result = verify(data, "CONTENT_URI")
+        assert result.status == "UNSUPPORTED" and not result.boundary_violation
+        assert result.security_outcome == "NOT_EVALUATED"

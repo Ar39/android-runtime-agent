@@ -34,6 +34,10 @@
       "title": "Apk Sha256",
       "type": "string"
     },
+    "canary_id": {
+      "title": "Canary Id",
+      "type": "string"
+    },
     "candidate_id": {
       "title": "Candidate Id",
       "type": "string"
@@ -89,6 +93,17 @@
       "title": "Limitations",
       "type": "array"
     },
+    "observation_scope": {
+      "enum": [
+        "WEBVIEW_REQUEST",
+        "APP_PROCESS_ONLY",
+        "RENDERER",
+        "CALLBACK",
+        "LIFECYCLE"
+      ],
+      "title": "Observation Scope",
+      "type": "string"
+    },
     "observed_content_hash": {
       "anyOf": [
         {
@@ -117,6 +132,21 @@
     "process_identity": {
       "title": "Process Identity",
       "type": "string"
+    },
+    "request_id": {
+      "title": "Request Id",
+      "type": "string"
+    },
+    "request_uri": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Request Uri"
     },
     "resource_uri": {
       "anyOf": [
@@ -205,13 +235,17 @@
     "runtime_activity_instance_id",
     "fixture_id",
     "scenario",
+    "request_id",
+    "canary_id",
     "resource_uri",
+    "request_uri",
     "source_origin",
     "target_origin",
     "access_type",
     "access_attempted",
     "access_observed",
     "access_result",
+    "observation_scope",
     "timestamp",
     "event_monotonic_ms",
     "confidence"

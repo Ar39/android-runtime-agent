@@ -68,10 +68,12 @@ def execute(client, installed_case, runtime, scenario="SAME_ORIGIN", behavior="A
 
 
 @pytest.mark.parametrize(("scenario", "behavior", "expected", "violation"), [
-    ("SAME_ORIGIN", "ALLOWED", "ACCESS_ALLOWED", False),
-    ("SAME_ORIGIN", "DENIED", "ACCESS_DENIED", False),
-    ("CROSS_ORIGIN", "ALLOWED", "ACCESS_ALLOWED", True),
-    ("CONTENT_URI", "ALLOWED", "ACCESS_ALLOWED", False),
+    ("SAME_ORIGIN", "ALLOWED", "INSUFFICIENT_EVIDENCE", False),
+    ("SAME_ORIGIN", "DENIED", "INSUFFICIENT_EVIDENCE", False),
+    ("CROSS_ORIGIN_DENIED", "ALLOWED", "INSUFFICIENT_EVIDENCE", False),
+    ("RISKY_FILE_ORIGIN_ACCESS", "ALLOWED", "INSUFFICIENT_EVIDENCE", False),
+    ("FILE_ORIGIN", "ALLOWED", "INSUFFICIENT_EVIDENCE", False),
+    ("CONTENT_URI", "ALLOWED", "UNSUPPORTED", False),
     ("CONFIG_ENABLED_NO_ACCESS", "ALLOWED", "ACCESS_NOT_OBSERVED", False),
 ])
 def test_prepare_approve_submit_raw_evidence_and_file_access_verification(
@@ -81,7 +83,9 @@ def test_prepare_approve_submit_raw_evidence_and_file_access_verification(
     assert result.boundary_violation is violation
     assert result.vulnerability_verified is False
     assert result.source == "INTEGRATION_TEST" and result.source != "DEVICE_LIVE"
-    assert all(result.verification_checks.values())
+    assert result.verification_checks["request_identity_valid"]
+    assert result.verification_checks["file_event_identity_valid"]
+    assert result.verification_checks["renderer_evidence_valid"] is False
     assert len(sent) == 1
     assert verified["file_access_events"]
     for observation in result.observations:
@@ -99,7 +103,7 @@ def test_prepare_approve_submit_raw_evidence_and_file_access_verification(
 
 def test_attempt_and_script_success_without_native_access_is_not_allowed(client, installed_case, runtime):
     result, verified, _, _ = execute(client, installed_case, runtime, behavior="ATTEMPT_ONLY")
-    assert result.status == "ACCESS_ATTEMPTED"
+    assert result.status == "INSUFFICIENT_EVIDENCE"
     assert not result.access_observed and not result.boundary_violation
     verified["verified"] = True
     verified["vulnerability_detected"] = True
@@ -108,7 +112,7 @@ def test_attempt_and_script_success_without_native_access_is_not_allowed(client,
 
 def test_tampered_raw_resource_evidence_is_blocked(client, installed_case, runtime, tmp_path):
     result, _, paths, _ = execute(client, installed_case, runtime)
-    assert result.status == "ACCESS_ALLOWED"
+    assert result.status == "INSUFFICIENT_EVIDENCE"
     evidence_path = Path(paths[2])
     document = json.loads(evidence_path.read_text())
     for message in document["frida_messages"]:

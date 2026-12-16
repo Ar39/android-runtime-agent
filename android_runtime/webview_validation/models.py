@@ -148,13 +148,17 @@ class FileAccessEvidence(ContractModel):
     runtime_activity_instance_id: str
     fixture_id: str
     scenario: str
+    request_id: str
+    canary_id: str
     resource_uri: str | None
+    request_uri: str | None
     source_origin: str | None
     target_origin: str | None
     access_type: Literal["FILE", "CONTENT"]
     access_attempted: bool
     access_observed: bool
     access_result: Literal["ATTEMPTED", "ALLOWED", "DENIED", "NOT_OBSERVED", "ERROR"]
+    observation_scope: Literal["WEBVIEW_REQUEST", "APP_PROCESS_ONLY", "RENDERER", "CALLBACK", "LIFECYCLE"]
     observed_content_hash: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     timestamp: datetime
     event_monotonic_ms: int = Field(ge=0)
@@ -177,6 +181,11 @@ class FileAccessBoundaryResult(ContractModel):
     access_observed: bool = False
     boundary_violation: bool = False
     configuration_posture: dict[str, bool | None]
+    configuration_risk: Literal["NONE", "CONFIGURATION_RISK"]
+    renderer_evidence_status: Literal["VERIFIED", "UNAVAILABLE"]
+    request_id: str | None
+    cleanup_status: Literal["NOT_REQUIRED", "PENDING", "COMPLETE", "FAILED"]
+    platform_behavior_only: Literal[True] = True
     target: ValidationTargetBinding
     script_artifact: ArtifactBinding
     fixture: FileAccessFixtureBinding | None

@@ -65,6 +65,10 @@
           "title": "Apk Sha256",
           "type": "string"
         },
+        "canary_id": {
+          "title": "Canary Id",
+          "type": "string"
+        },
         "candidate_id": {
           "title": "Candidate Id",
           "type": "string"
@@ -120,6 +124,17 @@
           "title": "Limitations",
           "type": "array"
         },
+        "observation_scope": {
+          "enum": [
+            "WEBVIEW_REQUEST",
+            "APP_PROCESS_ONLY",
+            "RENDERER",
+            "CALLBACK",
+            "LIFECYCLE"
+          ],
+          "title": "Observation Scope",
+          "type": "string"
+        },
         "observed_content_hash": {
           "anyOf": [
             {
@@ -148,6 +163,21 @@
         "process_identity": {
           "title": "Process Identity",
           "type": "string"
+        },
+        "request_id": {
+          "title": "Request Id",
+          "type": "string"
+        },
+        "request_uri": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Request Uri"
         },
         "resource_uri": {
           "anyOf": [
@@ -236,13 +266,17 @@
         "runtime_activity_instance_id",
         "fixture_id",
         "scenario",
+        "request_id",
+        "canary_id",
         "resource_uri",
+        "request_uri",
         "source_origin",
         "target_origin",
         "access_type",
         "access_attempted",
         "access_observed",
         "access_result",
+        "observation_scope",
         "timestamp",
         "event_monotonic_ms",
         "confidence"
@@ -273,7 +307,8 @@
     "FileAccessScenario": {
       "enum": [
         "SAME_ORIGIN",
-        "CROSS_ORIGIN",
+        "CROSS_ORIGIN_DENIED",
+        "RISKY_FILE_ORIGIN_ACCESS",
         "FILE_ORIGIN",
         "CONTENT_URI",
         "CONFIG_ENABLED_NO_ACCESS",
@@ -349,6 +384,16 @@
       "title": "Candidate Id",
       "type": "string"
     },
+    "cleanup_status": {
+      "enum": [
+        "NOT_REQUIRED",
+        "PENDING",
+        "COMPLETE",
+        "FAILED"
+      ],
+      "title": "Cleanup Status",
+      "type": "string"
+    },
     "configuration_posture": {
       "additionalProperties": {
         "anyOf": [
@@ -362,6 +407,14 @@
       },
       "title": "Configuration Posture",
       "type": "object"
+    },
+    "configuration_risk": {
+      "enum": [
+        "NONE",
+        "CONFIGURATION_RISK"
+      ],
+      "title": "Configuration Risk",
+      "type": "string"
     },
     "created_at": {
       "format": "date-time",
@@ -411,6 +464,31 @@
     "plan_id": {
       "title": "Plan Id",
       "type": "string"
+    },
+    "platform_behavior_only": {
+      "const": true,
+      "default": true,
+      "title": "Platform Behavior Only",
+      "type": "boolean"
+    },
+    "renderer_evidence_status": {
+      "enum": [
+        "VERIFIED",
+        "UNAVAILABLE"
+      ],
+      "title": "Renderer Evidence Status",
+      "type": "string"
+    },
+    "request_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Request Id"
     },
     "script_artifact": {
       "$ref": "#/$defs/ArtifactBinding"
@@ -479,6 +557,10 @@
     "status",
     "expected_access",
     "configuration_posture",
+    "configuration_risk",
+    "renderer_evidence_status",
+    "request_id",
+    "cleanup_status",
     "target",
     "script_artifact",
     "fixture",

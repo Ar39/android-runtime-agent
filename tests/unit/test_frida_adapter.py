@@ -321,3 +321,69 @@ def test_frida_server_failure_is_structured_not_raised_from_status():
     status = adapter_for(device).get_device_frida_version("serial")
     assert status.server_reachable is False
     assert status.error.error_code == "FRIDA_SERVER_UNAVAILABLE"
+
+
+def test_fixed_file_access_fixture_cleanup_runs_before_unload():
+    events = []
+
+    class FakeScript:
+        def __init__(self):
+            self.exports_sync = SimpleNamespace(cleanup=lambda: events.append("cleanup"))
+
+        def on(self, signal, callback):
+            pass
+
+        def unload(self):
+            events.append("unload")
+
+    class ScriptSession(FakeSession):
+        def create_script(self, source):
+            return FakeScript()
+
+    class ScriptDevice(FakeDevice):
+        def attach(self, pid, **kwargs):
+            session = ScriptSession()
+            self.sessions.append(session)
+            return session
+
+    adapter = adapter_for(ScriptDevice())
+    attachment = adapter.attach_process("serial", 1234, expected_process_name="com.example.app")
+    execution_id = "EXE_" + "a" * 32
+    adapter.create_script(attachment.attachment_id, execution_id,
+                          "rpc.exports.cleanup = function () {};", lambda *args: None, cleanup_callback="cleanup")
+    adapter.unload_script(execution_id)
+    assert events == ["cleanup", "unload"]
+
+
+def test_fixture_cleanup_exception_does_not_replace_unload_result():
+    unloaded = []
+
+    class FakeScript:
+        def __init__(self):
+            def fail():
+                raise RuntimeError("cleanup failed")
+            self.exports_sync = SimpleNamespace(cleanup=fail)
+
+        def on(self, signal, callback):
+            pass
+
+        def unload(self):
+            unloaded.append(True)
+
+    class ScriptSession(FakeSession):
+        def create_script(self, source):
+            return FakeScript()
+
+    class ScriptDevice(FakeDevice):
+        def attach(self, pid, **kwargs):
+            session = ScriptSession()
+            self.sessions.append(session)
+            return session
+
+    adapter = adapter_for(ScriptDevice())
+    attachment = adapter.attach_process("serial", 1234, expected_process_name="com.example.app")
+    execution_id = "EXE_" + "b" * 32
+    adapter.create_script(attachment.attachment_id, execution_id,
+                          "rpc.exports.cleanup = function () {};", lambda *args: None, cleanup_callback="cleanup")
+    status = adapter.unload_script(execution_id)
+    assert status.destroyed is True and unloaded == [True]

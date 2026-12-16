@@ -1,19 +1,33 @@
 # Phase 3F-2 — WebView File Access Boundary Validation
 
-## Scope and governance
+## Governance and scope
 
-Phase 3F-2 adds one fixed `WEBVIEW_FILE_ACCESS_VALIDATION` ActiveValidation capability. It uses the existing Python Runtime Engine for Target/Session/Process/Execution/Dispatch binding, Operator Approval, one-time Tokens, 600-second maximum Authorization TTL, Worker reauthorization, registered Artifact source and SHA-256 verification. No parallel executor, arbitrary Frida Script, arbitrary JavaScript, Shell, ADB, network capture or file path input is introduced.
+Phase 3F-2 uses the existing Python Runtime Engine, ActiveValidation authorization, Operator Approval, one-time Tokens, Worker reauthorization, Target/Session/Process/Execution/Dispatch binding and registered Artifact hashes. The fixed `WEBVIEW_FILE_ACCESS_VALIDATION` capability accepts only a Fixture ID and registered scenario; it does not accept file paths, Provider authorities, JavaScript, Frida source or Shell commands.
 
-The six fixed scenarios are SAME_ORIGIN, CROSS_ORIGIN, FILE_ORIGIN, CONTENT_URI, CONFIG_ENABLED_NO_ACCESS and CONFIG_DISABLED_DENIED. File resources are limited to the current authorized application's `cache/phase3f2/<fixture_id>` Canary directory. Content access is limited to `com.insecureshop.phase3f2.fixture`. Configuration changes apply only to a newly created, tagged test WebView.
+The Agent-created WebView is a controlled Platform Behavior Fixture. Results do not prove that an original InsecureShop WebView is vulnerable.
 
-## Evidence and independent decision
+## Request-correlated Evidence
 
-Raw messages remain in the existing Script Evidence and Task Result. `verify_posture_execution()` verifies Artifact/source identity, message sequence/ref integrity, Activity Receipt, WebView Anchor, current instance settings and File Access event timing. `verify_file_access_boundary()` then independently validates the complete Candidate/Runtime Plan chain and recomputes the unique current WebView.
+Every active Canary request has a deterministic `request_id` derived from Validation, Task, Dispatch, Fixture, scenario, current WebView instance and fixed `canary_id`. Attempt, WebResourceRequest, App-process observation, Renderer observation, Callback and Cleanup carry that identity. The Python Verifier recomputes the ID and checks exact resource URI, `request_uri`, Origin and original message ordering.
 
-An ACCESS_ALLOWED result requires a governed Attempt, an exact native FileInputStream/ContentResolver observation and a callback containing the expected Canary SHA-256. ACCESS_DENIED requires native denial plus a matching denial callback. Attempt, configuration, HTTP state or JavaScript callback alone cannot prove access. Missing evidence produces ACCESS_ATTEMPTED, INSUFFICIENT_EVIDENCE, BLOCKED or UNSUPPORTED as appropriate.
+App-process FileInputStream observations are explicitly `APP_PROCESS_ONLY` and are not sufficient to prove WebView Renderer access. ACCESS_ALLOWED or ACCESS_DENIED requires matching trusted Renderer Evidence and Callback evidence. Without Renderer Evidence the result is INSUFFICIENT_EVIDENCE. JavaScript callback hashes and script-reported SUCCESS are not independently sufficient.
 
-`boundary_violation=true` is limited to an independently proven allowed access where the fixed scenario expects denial. It does not assert arbitrary file readability, sensitive-data exposure or host exploitability.
+Synthetic and Mock tests exercise this logic but never produce a real BOUNDARY_VIOLATION_VERIFIED Finding.
+
+## Scenarios
+
+- SAME_ORIGIN: controlled same-File-Origin request.
+- CROSS_ORIGIN_DENIED: File Origin A to B with safe file-origin settings.
+- RISKY_FILE_ORIGIN_ACCESS: File Origin A to B with file-from-file access enabled and an actual request.
+- FILE_ORIGIN: controlled non-File Source to a File Canary, distinct from File-to-File cross-origin.
+- CONFIG_ENABLED_NO_ACCESS: configuration-risk observation only; no request and no boundary Finding.
+- CONFIG_DISABLED_DENIED: disabled configuration with an actual request.
+- CONTENT_URI: UNSUPPORTED because no real dedicated ContentProvider Fixture is registered. No mock Provider success is emitted.
+
+## Lifecycle
+
+Evidence messages are emitted before cleanup. Normal completion, Fixture errors and the internal watchdog invoke cleanup; Runtime unload invokes the fixed RPC cleanup before unloading. Cleanup restores Hooks, destroys only the Fixture WebView, clears global references and deletes only fixed Canary paths. Cleanup failure is reported separately and does not overwrite the original access result. Missing cleanup confirmation remains a limitation.
 
 ## Live status
 
-No DEVICE_LIVE result is inferred from unit/integration fixtures. Live execution requires an explicitly selected authorized device and the trusted Operator TTY. Renderer-only accesses that cannot produce native evidence are reported as insufficient rather than assumed allowed or denied.
+No DEVICE_LIVE result is inferred from synthetic or integration tests. Live execution requires an explicitly selected authorized device and trusted Operator TTY. Renderer-side evidence is currently unavailable in the governed Runtime, so active file access cannot produce a verified real-device boundary Finding under that limitation.
