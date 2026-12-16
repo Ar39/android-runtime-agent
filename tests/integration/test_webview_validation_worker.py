@@ -6,7 +6,7 @@ import pytest
 
 from android_runtime.webview_assessment import assess_execution, verify_posture_execution
 from android_runtime.webview_assessment.models import WebViewPostureAssessment
-from android_runtime.webview_validation import WebViewValidationExecutor, verify_bridge_registration
+from android_runtime.webview_validation import WebViewValidationExecutor, correlate_runtime_webview, verify_bridge_registration
 from android_runtime.webview_validation.workflow import build_validation_plan, candidate_from_assessment
 from android_runtime.models import utc_now
 from tests.integration.test_insecureshop_delivery import installed_case
@@ -48,8 +48,11 @@ def test_prepare_approve_submit_and_independent_bridge_verification(client, inst
     assert response["execution"]["execution_status"] == "COMPLETED"
     verified = verify_posture_execution(*execution_paths(service, prepared.validation_id))
     assert verified["chain_complete"]
+    correlation = correlate_runtime_webview(candidate, plan, verified)
+    assert correlation.status == "VERIFIED"
     result = verify_bridge_registration(verified, assessment_id=assessment.assessment_id,
-                                        candidate_id=candidate.candidate_id, plan=plan, source="INTEGRATION_TEST")
+                                        candidate_id=candidate.candidate_id, plan=plan,
+                                        source="INTEGRATION_TEST", correlation=correlation)
     assert result.status == "VERIFIED", (result.verification_checks, result.limitations, verified["limitations"], verified["checks"])
     assert result.source == "INTEGRATION_TEST" and result.source != "DEVICE_LIVE"
     assert result.vulnerability_verified is False and result.security_outcome == "NOT_EVALUATED"

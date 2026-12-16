@@ -76,7 +76,7 @@ Verifier 使用 Phase 3E 已独立验证的原始 Evidence，不信任 `verified
 
 新增五个工具只转发现有 Active Validation API，不接受自定义 Target、Script、JavaScript 或 Bridge 方法。Phase 3A–3E 的 Identity、Target、Lifecycle、Anchor、Manifest 和 Independent Evidence 回归均保留。
 
-完整 pytest：`.venv/bin/pytest -q tests/unit tests/integration --tb=short`，**860 passed，0 failed，0 skipped**。Hermes Doctor 中 android_runtime 可用；既有 API/npm 警告未自动修复。设备超时属于当前 Live 限制，不影响模拟 Framework/Verifier 测试的真实结果分类。
+完整 pytest：`.venv/bin/pytest -q tests/unit tests/integration --tb=short`，**878 passed，0 failed，0 skipped**。Hermes Doctor 中 android_runtime 可用；既有 API/npm 警告未自动修复。设备超时属于当前 Live 限制，不影响模拟 Framework/Verifier 测试的真实结果分类。
 
 ## 限制
 
@@ -84,3 +84,66 @@ Verifier 使用 Phase 3E 已独立验证的原始 Evidence，不信任 `verified
 - 另外三个 Capability 仅注册，未实现。
 - 没有 Bridge 方法审计、JavaScript、文件访问、漏洞利用或业务影响验证。
 - 不宣布架构或独立 Review 通过。
+
+# Recovery Fix — Evidence Binding, Runtime WebView Correlation & Bridge Lifecycle
+
+日期：2026-12-16
+基线：`34be9f68e2625d3ffec66c815ea4c3e5b47d63c1`
+
+## P2-1：完整 Plan / Verified / Artifact 身份绑定
+
+Phase 3E Verifier 现在额外输出 Execution Context 与 Activity Bindings，包含真实 Execution/Task、Device/Package/APK、Session/Process/Dispatch、Script Artifact/Hash、Capability、Approval 和 Activity class/lifecycle。
+
+`verify_bridge_registration()` 不再通过 `model_copy` 给 Plan Artifact 补 Execution ID。现在分别验证：
+
+- Candidate / Runtime Candidate / Runtime Plan / Validation ID。
+- Device / Package / APK / Session / Process / Dispatch / Task / Execution ID。
+- Artifact ID / Hash / Execution ID 与实际 Execution Context 一致。
+- 实际 Script Artifact 与 Execution Source Hash 一致。
+- ACTIVE_VALIDATION、Trusted Operator、INTENT_DELIVERY_PROBE 和 JAVA_HOOK 权限范围。
+- 当前 WebView 与当前 Activity/Target/Dispatch 的关联。
+
+任何字段不一致、缺失、跨 Execution 或伪造 Artifact Identity 都返回 BLOCKED，不产生 VERIFIED。结果中的 Artifact 仅在上述比对后，按真实 Execution Context 输出。
+
+## P2-2：Source Assessment 与当前 Runtime Identity 分离
+
+`source_webview_instance_id/source_activity_instance_id` 只用于 Provenance，不再当作当前 Phase 3F Runtime Identity。
+
+Source Assessment 含多个 WebView 时禁止首元素选择。当前运行时由独立 Evidence 重新发现 Activity/WebView，并要求：
+
+- 当前实例唯一，或明确报告 NEED_MORE_EVIDENCE。
+- 当前 Activity class 与 Plan 一致。
+- Device/Package/APK/Session/Process/Dispatch/Execution 与 Plan/Target 一致。
+- 当前实例具有有效 Activity Receipt 和生命周期。
+
+Source `90600643` 与本次真实当前 `150091536` 不同，但当前 Runtime Correlation 为 VERIFIED，证明跨执行身份可以正确重建而不是复用旧 ID。
+
+Navigation Context 对 Bridge 注册归属不是必要条件，Plan 中 `navigation_context_required=false`。仅当真实 Navigation 存在时才附加上下文；不通过补造 URL 满足字段数量。
+
+## P2-3：Bridge Lifecycle State Machine
+
+Registration 按可信 monotonic 时间排序并维护活动状态：
+
+- 重复活动 Registration 被拒绝。
+- Removal 必须对应同实例、同名、同 Dispatch 的先前 Registration，且 monotonic 严格更晚。
+- 成功 Removal 会移除活动 Registration，但保留全部审计 Observation。
+- Removal 后可以重新 Registration；两轮 REGISTERED → REMOVED → REGISTERED → REMOVED 均可验证。
+- 连续重复 Removal、跨实例/Activity/Dispatch/Execution、倒序或相等时间均 BLOCKED。
+
+测试覆盖两轮合法生命周期、重复注册、无注册移除、重复移除、跨实例和乱序事件。
+
+## 超时诊断与真实结果
+
+当前预算保持 5 秒，不无限延长。真实最新执行：
+
+- Validation：`VAL_58d613ba83284aff94e03d29f606defa`
+- Execution：`EXE_560d273316724b0bb7a873f95e94dc15`
+- Artifact SHA-256：`e96fba62dcaa99b3a249949e5c463a9b8b03b42f43c95eb3a5abc9c74e84bb32`
+
+Hook 安装成功，Activity RECEIVED 与当前 WebView 均出现，但 Script/Task 在 5 秒截止时仍未产生 `runtime_task_complete`，TaskResult/Script 未完成。Bridge Validation 仍为 BLOCKED / INSUFFICIENT_EVIDENCE。
+
+这是执行完成度不足，不是 Hook 安装失败或 Runtime WebView 关联失败。没有足够依据将问题简单归因于预算过短，因此没有修改 Timeout、Worker Reauthorization、Cancellation 或 Approval TTL。
+
+## 新增测试
+
+新增 Artifact/Target/Candidate/Validation 错配、跨 Execution、缺失字段、Source/Current 不同 ID、多实例、缺失 Runtime Identity、Dispatch/Activity/Target 错配、两轮注册移除和乱序生命周期测试。原 Phase 3D-4 Evidence Verification 回归保留。模拟测试不标为 DEVICE_LIVE。

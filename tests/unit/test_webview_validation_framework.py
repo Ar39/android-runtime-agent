@@ -1,9 +1,14 @@
+from copy import deepcopy
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import pytest
 
 from android_runtime.webview_assessment.models import PostureObservation
-from android_runtime.webview_validation import capability_registry, require_capability, verify_bridge_registration
+from android_runtime.webview_validation import (
+    candidate_from_assessment, capability_registry, correlate_runtime_webview,
+    require_capability, verify_bridge_registration,
+)
 from android_runtime.webview_validation.models import ArtifactBinding, AuthorizationRequirement, ValidationTargetBinding, WebViewValidationPlan
 
 NOW = datetime.now(timezone.utc)
@@ -25,6 +30,7 @@ PLAN = WebViewValidationPlan(
     evidence_requirements=["RAW"], success_criteria=["lifecycle"], failure_criteria=["invalid"],
     stop_conditions=["cancel"], runtime_validation_id=IDENTITY["validation_id"],
     runtime_candidate_id=IDENTITY["candidate_id"], runtime_plan_id=IDENTITY["plan_id"],
+    activity_class="com.insecureshop.WebViewActivity",
 )
 
 
@@ -41,8 +47,23 @@ def interface(event, *, name="bridge", wid="wv-1", aid="activity-1", mono=100, r
 
 
 def verified(events, *, hooks=True):
-    return {"identity": IDENTITY, "chain_complete": True, "installed_hooks": list([
+    context = {
+        "execution_id": IDENTITY["execution_id"], "task_id": IDENTITY["task_id"],
+        "apk_sha256": IDENTITY["apk_sha256"],
+        "script_artifact_id": IDENTITY["script_artifact_id"], "script_hash": IDENTITY["script_hash"],
+        "device_id": IDENTITY["device_id"], "package_name": IDENTITY["package_name"],
+        "session_id": IDENTITY["session_id"], "process_identity": TARGET.process_identity,
+        "dispatch_id": IDENTITY["dispatch_id"], "authorization_level": "ACTIVE_VALIDATION",
+        "approval_provenance": "TRUSTED_OPERATOR_CONSOLE", "runtime_capabilities": ["INTENT_DELIVERY_PROBE"],
+        "evidence_capabilities": ["JAVA_HOOK"],
+    }
+    activity_binding = {"dispatch_id": IDENTITY["dispatch_id"], "activity_instance_id": "activity-1",
+                        "activity_class": PLAN.activity_class, "lifecycle": "CREATED", "received_monotonic_time": 99}
+    return {"identity": deepcopy(IDENTITY), "chain_complete": True, "execution_context": context,
+        "checks": {"artifact_hash_valid": True, "execution_source_hash_valid": True},
+        "installed_hooks": list([
         "WebView.addJavascriptInterface", "WebView.removeJavascriptInterface"] if hooks else []),
+        "activity_bindings": [activity_binding],
         "instances": [{"webview_instance_id": "wv-1", "activity_instance_id": "activity-1",
                        "interfaces": events, "navigations": [], "properties": []}]}
 
@@ -117,3 +138,132 @@ def test_llm_style_forged_flags_do_not_create_verified_result_or_vulnerability()
     value = verify_bridge_registration(data, assessment_id="WPA_a", candidate_id=PLAN.candidate_id,
                                        plan=PLAN, source="UNIT_TEST")
     assert value.status == "NOT_REPRODUCED" and not value.vulnerability_verified
+
+
+@pytest.mark.parametrize(("field", "value"), [
+    ("artifact_id", "mismatch"), ("script_hash", "f" * 64), ("execution_id", "mismatch"),
+    ("package_name", "com.other.app"), ("apk_sha256", "f" * 64), ("device_id", "other-device"),
+    ("candidate_id", "mismatch"), ("validation_id", "mismatch"),
+])
+def test_plan_artifact_target_identity_mismatch_is_blocked(field, value):
+    data = verified([interface("REGISTERED"), interface("REMOVED", mono=101, ref=2)])
+    if field in {"artifact_id", "script_hash"}:
+        plan = PLAN.model_copy(update={"registered_script_artifact": getattr(PLAN.registered_script_artifact, field) and PLAN.registered_script_artifact.model_copy(update={field: value})})
+    else:
+        plan = PLAN
+    data["execution_context"][field] = value
+    if field not in {"artifact_id", "script_hash", "execution_id", "device_id"}:
+        data["identity"][field] = value
+    assert verify_bridge_registration(data, assessment_id="WPA_a", candidate_id=plan.candidate_id,
+                                      plan=plan, source="UNIT_TEST").status == "BLOCKED"
+
+
+def test_verified_identity_from_other_execution_and_missing_fields_fail_closed():
+    data = verified([interface("REGISTERED"), interface("REMOVED", mono=101, ref=2)])
+    data["identity"] = dict(IDENTITY, execution_id="EXE_" + "f" * 32)
+    assert verify_bridge_registration(data, assessment_id="WPA_a", candidate_id=PLAN.candidate_id,
+                                      plan=PLAN, source="UNIT_TEST").status == "BLOCKED"
+    data = verified([])
+    data["execution_context"].pop("script_hash")
+    assert verify_bridge_registration(data, assessment_id="WPA_a", candidate_id=PLAN.candidate_id,
+                                      plan=PLAN, source="UNIT_TEST").status == "BLOCKED"
+    data = verified([])
+    data["identity"] = dict(IDENTITY)
+    data["identity"].pop("validation_id")
+    assert verify_bridge_registration(data, assessment_id="WPA_a", candidate_id=PLAN.candidate_id,
+                                      plan=PLAN, source="UNIT_TEST").status == "BLOCKED"
+
+
+def test_plan_runtime_validation_mismatch_is_blocked():
+    data = verified([interface("REGISTERED"), interface("REMOVED", mono=101, ref=2)])
+    other = PLAN.model_copy(update={"runtime_validation_id": "VAL_" + "f" * 32})
+    assert verify_bridge_registration(data, assessment_id="WPA_a", candidate_id=PLAN.candidate_id,
+                                      plan=other, source="UNIT_TEST").status == "BLOCKED"
+
+
+def correlation_candidate(**changes):
+    return SimpleNamespace(
+        source_webview_instance_id="source-webview", source_activity_instance_id="source-activity",
+        device_id=IDENTITY["device_id"], package_name=IDENTITY["package_name"], apk_sha256=IDENTITY["apk_sha256"],
+        **changes,
+    )
+
+
+def test_source_and_current_webview_ids_can_differ_with_valid_runtime_correlation():
+    correlation = correlate_runtime_webview(correlation_candidate(), PLAN, verified([]))
+    assert correlation.status == "VERIFIED"
+    assert correlation.source_webview_instance_id == "source-webview"
+    assert correlation.current_webview_instance_id == "wv-1"
+    assert correlation.current_activity_instance_id == "activity-1"
+
+
+def test_multiple_current_webviews_require_explicit_unique_correlation():
+    data = verified([])
+    data["instances"].append(deepcopy(data["instances"][0]))
+    correlation = correlate_runtime_webview(correlation_candidate(), PLAN, data)
+    assert correlation.status == "NEED_MORE_EVIDENCE"
+    assert len(correlation.candidate_instance_ids) == 2
+    assert "first-instance" in correlation.reason
+
+
+def test_missing_runtime_webview_or_activity_binding_cannot_correlate():
+    data = verified([])
+    data["instances"] = []
+    assert correlate_runtime_webview(correlation_candidate(), PLAN, data).status == "NEED_MORE_EVIDENCE"
+    data = verified([])
+    data["activity_bindings"] = []
+    assert correlate_runtime_webview(correlation_candidate(), PLAN, data).status == "BLOCKED"
+
+
+def test_dispatch_activity_or_target_mismatch_cannot_correlate():
+    data = verified([])
+    data["execution_context"]["dispatch_id"] = "DSP_" + "f" * 32
+    assert correlate_runtime_webview(correlation_candidate(), PLAN, data).status == "BLOCKED"
+    data = verified([])
+    data["activity_bindings"][0]["activity_class"] = "com.other.Activity"
+    assert correlate_runtime_webview(correlation_candidate(), PLAN, data).status == "BLOCKED"
+    data = verified([])
+    data["execution_context"]["package_name"] = "com.other.app"
+    assert correlate_runtime_webview(correlation_candidate(), PLAN, data).status == "BLOCKED"
+
+
+def test_multiple_assessment_instances_reject_first_element_selection():
+    assessment = SimpleNamespace(
+        source="DEVICE_LIVE", independent_evidence_valid=True, identity_status="VERIFIED",
+        device_id=IDENTITY["device_id"], package_name=IDENTITY["package_name"], apk_sha256=IDENTITY["apk_sha256"],
+        assessment_id="WPA_a", execution_id=IDENTITY["execution_id"], observations=[], limitations=[],
+        instances=[SimpleNamespace(webview_instance_id="one", activity_instance_id="a1", evidence_refs=["ref"]),
+                   SimpleNamespace(webview_instance_id="two", activity_instance_id="a2", evidence_refs=["ref"])],
+    )
+    prepared = SimpleNamespace(device_id=IDENTITY["device_id"], target_package=IDENTITY["package_name"],
+                               intent=SimpleNamespace(apk_sha256=IDENTITY["apk_sha256"]),
+                               candidate_id=IDENTITY["candidate_id"], validation_plan_id=IDENTITY["plan_id"])
+    with pytest.raises(ValueError, match="ambiguous"):
+        candidate_from_assessment(assessment, prepared, "one")
+
+
+def test_two_complete_registration_removal_cycles_are_valid_and_preserved():
+    value = result([
+        interface("REGISTERED", mono=100, ref=1), interface("REMOVED", mono=101, ref=2),
+        interface("REGISTERED", mono=102, ref=3), interface("REMOVED", mono=103, ref=4),
+    ])
+    assert value.status == "VERIFIED"
+    assert len(value.observations) == 4
+    assert value.verification_checks["registration_removal_temporal_valid"]
+
+
+def test_duplicate_active_registration_and_duplicate_removal_are_blocked():
+    assert result([interface("REGISTERED", mono=100, ref=1), interface("REGISTERED", mono=101, ref=2)]).status == "BLOCKED"
+    assert result([
+        interface("REGISTERED", mono=100, ref=1), interface("REMOVED", mono=101, ref=2),
+        interface("REMOVED", mono=102, ref=3),
+    ]).status == "BLOCKED"
+
+
+def test_out_of_order_lifecycle_uses_trusted_monotonic_order():
+    value = result([
+        interface("REMOVED", mono=101, ref=1), interface("REGISTERED", mono=100, ref=2),
+        interface("REMOVED", mono=103, ref=3), interface("REGISTERED", mono=102, ref=4),
+    ])
+    assert value.status == "VERIFIED"
+    assert len(value.observations) == 4

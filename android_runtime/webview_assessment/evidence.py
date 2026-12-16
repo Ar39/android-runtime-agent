@@ -368,6 +368,26 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
     checks["verified_identity_complete"] = not identity_errors
     if identity_errors:
         instance_errors.extend(identity_errors)
+    execution_context = {
+        "execution_id": evidence.get("execution_id"), "task_id": evidence.get("task_id"),
+        "script_id": evidence.get("script_id"), "script_artifact_id": artifact.get("artifact_id"),
+        "script_hash": evidence.get("script_hash"), "device_id": evidence.get("device_serial"),
+        "package_name": evidence.get("package_name"), "apk_sha256": intent.get("apk_sha256"),
+        "process_identity": evidence.get("process_identity"),
+        "session_id": evidence.get("session_id"), "dispatch_id": dispatch_id,
+        "activity_class": intent.get("component"),
+        "evidence_capabilities": evidence.get("capabilities") or [],
+        "runtime_capabilities": [item.value for item in validation.get("allowed_capabilities", [])]
+            if validation.get("allowed_capabilities") and hasattr(validation.get("allowed_capabilities")[0], "value")
+            else validation.get("allowed_capabilities") or [],
+        "authorization_level": (validation.get("authorization") or {}).get("level"),
+        "approval_provenance": (validation.get("authorization") or {}).get("approval_provenance"),
+    }
+    activity_bindings = [
+        {"dispatch_id": key[0], "activity_instance_id": key[1], "activity_class": intent.get("component"),
+         "lifecycle": value.get("lifecycle"), "received_monotonic_time": value.get("mono")}
+        for key, value in receipts.items()
+    ]
     all_observations = [item for value in instances.values() for key in ("properties", "interfaces", "navigations") for item in value[key]]
     if debugging is not None:
         all_observations.append(debugging)
@@ -375,7 +395,8 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
         "identity": identity, "instances": list(instances.values()), "debugging": debugging,
         "checks": checks, "chain_complete": all(checks.values()), "limitations": instance_errors,
         "evidence_refs": [item.evidence_ref for item in all_observations],
-        "installed_hooks": sorted(installed),
+        "installed_hooks": sorted(installed), "execution_context": execution_context,
+        "activity_bindings": activity_bindings,
         "validated_at": datetime.now(timezone.utc),
         "files": {name: _file(path) for name, path in {
             "validation": validation_path, "task_result": task_path, "script_evidence": evidence_path,

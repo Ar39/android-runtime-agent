@@ -1,6 +1,6 @@
 {
   "result": {
-    "completed_at": "2026-12-15T12:04:17.584608Z",
+    "completed_at": null,
     "duration_ms": 5072,
     "errors": [
       {
@@ -10,6 +10,14 @@
         "error_code": "TASK_TIMEOUT",
         "error_message": "Task deadline expired; underlying work may still be running and cleanup was requested",
         "retryable": true
+      },
+      {
+        "context": {
+          "task_id": "TASK_2d9134f5b6186e3f0869d521701560a5"
+        },
+        "error_code": "TASK_RUNTIME_RESTARTED",
+        "error_message": "Runtime restarted while this Task was active; no stale execution is claimed as running successfully",
+        "retryable": false
       }
     ],
     "evidence_refs": [
@@ -177,7 +185,7 @@
         "timestamp": "2026-12-15T12:04:17.093883Z"
       }
     ],
-    "operation_may_still_be_running": false,
+    "operation_may_still_be_running": true,
     "result": {
       "dropped_message_count": 0,
       "execution_id": "EXE_af1b23306e3d48019f4d08b1f4cb1ece",
@@ -193,7 +201,7 @@
     },
     "script_execution_id": "EXE_af1b23306e3d48019f4d08b1f4cb1ece",
     "started_at": "2026-12-15T12:04:12.516844Z",
-    "status": "TIMED_OUT",
+    "status": "STOP_UNCONFIRMED",
     "task_id": "TASK_2d9134f5b6186e3f0869d521701560a5",
     "task_type": "FRIDA_SCRIPT_EXECUTE"
   },

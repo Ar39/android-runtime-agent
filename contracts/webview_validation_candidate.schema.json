@@ -339,6 +339,30 @@
       "title": "Runtime Plan Id",
       "type": "string"
     },
+    "source_activity_instance_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Activity Instance Id"
+    },
+    "source_webview_instance_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Webview Instance Id"
+    },
     "validation_category": {
       "enum": [
         "WEBVIEW_BRIDGE_REGISTRATION_VALIDATION",
