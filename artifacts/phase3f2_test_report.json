@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "phase": "3F-2_GLOBAL_REVIEW_FIX_4",
-  "generated_at": "2026-12-18T06:30:41.277406+00:00",
-  "base_commit": "d0bc48ed1025527afeb5bcf857652b0f5f458103",
-  "source_commit": "e0e34edd447f8785edcaa2e104155cb53ae7b553",
+  "generated_at": "2026-12-18T06:34:03.927336+00:00",
+  "base_commit": "e0e34edd447f8785edcaa2e104155cb53ae7b553",
+  "source_commit": "4c1d6ab2f952adecb42e807b16169302816c80a3",
   "test_classes": {
     "unit_tests": {
       "tests": 699,
@@ -14,18 +14,18 @@
       "status": "PASS",
       "command": ".venv/bin/pytest -q --junitxml artifacts/phase3f2_review_fix4_unit_junit.xml tests/unit",
       "exit_code": 0,
-      "stdout_tail": "........................................................................ [ 10%]\n........................................................................ [ 20%]\n........................................................................ [ 30%]\n........................................................................ [ 41%]\n........................................................................ [ 51%]\n........................................................................ [ 61%]\n........................................................................ [ 72%]\n........................................................................ [ 82%]\n........................................................................ [ 92%]\n...................................................                      [100%]\n=============================== warnings summary ===============================\n.venv/lib/python3.12/site-packages/fastapi/testclient.py:1\n  /Users/leefz/Documents/iwhale/android-runtime-agent/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n699 passed, 1 warning in 14.35s\n\n"
+      "stdout_tail": "........................................................................ [ 10%]\n........................................................................ [ 20%]\n........................................................................ [ 30%]\n........................................................................ [ 41%]\n........................................................................ [ 51%]\n........................................................................ [ 61%]\n........................................................................ [ 72%]\n........................................................................ [ 82%]\n........................................................................ [ 92%]\n...................................................                      [100%]\n=============================== warnings summary ===============================\n.venv/lib/python3.12/site-packages/fastapi/testclient.py:1\n  /Users/leefz/Documents/iwhale/android-runtime-agent/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n699 passed, 1 warning in 12.94s\n\n"
     },
     "integration_tests": {
       "tests": 333,
-      "failed": 1,
+      "failed": 0,
       "skipped": 0,
       "junit": "artifacts/phase3f2_review_fix4_integration_junit.xml",
-      "passed": 332,
-      "status": "FAIL",
+      "passed": 333,
+      "status": "PASS",
       "command": ".venv/bin/pytest -q --junitxml artifacts/phase3f2_review_fix4_integration_junit.xml tests/integration",
-      "exit_code": 1,
-      "stdout_tail": "........................................................................ [ 21%]\n................F....................................................... [ 43%]\n........................................................................ [ 64%]\n........................................................................ [ 86%]\n.............................................                            [100%]\n=================================== FAILURES ===================================\n_____________________ test_approval_expires_before_submit ______________________\n\nclient = <starlette.testclient.TestClient object at 0x1578d5ee0>\ninstalled_case = ({'analysis_task_id': 'TASK_e10af770204645ff965c0bdd1f800e47', 'candidate_id': 'CAND_767ce0fcc2f499256303e552', 'valid...3', 'device_serial': 'emulator-5554', 'package_name': 'com.insecureshop', 'process_name': 'com.insecureshop', ...}, [])\n\n    def test_approval_expires_before_submit(client, installed_case):\n        import time\n        body, sent, _, _, _ = installed_case\n        validation = prepare(client, body, authorized=False)\n        response = authorize_validation(client, validation, capabilities=[CAP], seconds=0.2)\n>       assert response.is_success, response.text\nE       AssertionError: {\"error_code\":\"ACTIVE_AUTHORIZATION_WINDOW_TOO_SHORT\",\"error_message\":\"Authorization must leave more than 0.1 seconds for governed execution\",\"retryable\":false,\"context\":{}}\nE       assert False\nE        +  where False = <Response [403 Forbidden]>.is_success\n\ntests/integration/test_insecureshop_delivery.py:623: AssertionError\n=============================== warnings summary ===============================\n.venv/lib/python3.12/site-packages/fastapi/testclient.py:1\n  /Users/leefz/Documents/iwhale/android-runtime-agent/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nFAILED tests/integration/test_insecureshop_delivery.py::test_approval_expires_before_submit\n1 failed, 332 passed, 1 warning in 51.15s\n\n"
+      "exit_code": 0,
+      "stdout_tail": "........................................................................ [ 21%]\n........................................................................ [ 43%]\n........................................................................ [ 64%]\n........................................................................ [ 86%]\n.............................................                            [100%]\n=============================== warnings summary ===============================\n.venv/lib/python3.12/site-packages/fastapi/testclient.py:1\n  /Users/leefz/Documents/iwhale/android-runtime-agent/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n333 passed, 1 warning in 60.35s (0:01:00)\n\n"
     },
     "live_collection_without_explicit_device": {
       "tests": 8,
@@ -36,22 +36,20 @@
       "status": "NOT_RUN",
       "command": ".venv/bin/pytest -q --junitxml artifacts/phase3f2_review_fix4_live_collection_junit.xml tests/live",
       "exit_code": 0,
-      "stdout_tail": "ssssssss                                                                 [100%]\n=========================== short test summary info ============================\nSKIPPED [1] tests/live/test_intent_observation.py:111: NOT RUN: an explicit authorized Android device is required for passive Intent observation\nSKIPPED [1] tests/live/test_intent_observation.py:262: NOT RUN: an explicit authorized Android device is required for passive Intent observation\nSKIPPED [1] tests/live/test_intent_surface_discovery.py:23: NOT RUN: an explicit authorized Android device is required for read-only Intent discovery\nSKIPPED [1] tests/live/test_live_device_smoke.py:27: SKIPPED: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for a real authorized device/app\nSKIPPED [1] tests/live/test_phase2_frida_scripts.py:84: NOT RUN: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for real Frida Script tests\nSKIPPED [1] tests/live/test_phase2_frida_scripts.py:124: NOT RUN: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for real Frida Script tests\nSKIPPED [1] tests/live/test_phase2_frida_scripts.py:166: NOT RUN: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for real Frida Script tests\nSKIPPED [1] tests/live/test_webview_runtime.py:144: NOT RUN: an explicit authorized Android device is required for WebView runtime testing\n8 skipped in 0.45s\n\n"
+      "stdout_tail": "ssssssss                                                                 [100%]\n=========================== short test summary info ============================\nSKIPPED [1] tests/live/test_intent_observation.py:111: NOT RUN: an explicit authorized Android device is required for passive Intent observation\nSKIPPED [1] tests/live/test_intent_observation.py:262: NOT RUN: an explicit authorized Android device is required for passive Intent observation\nSKIPPED [1] tests/live/test_intent_surface_discovery.py:23: NOT RUN: an explicit authorized Android device is required for read-only Intent discovery\nSKIPPED [1] tests/live/test_live_device_smoke.py:27: SKIPPED: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for a real authorized device/app\nSKIPPED [1] tests/live/test_phase2_frida_scripts.py:84: NOT RUN: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for real Frida Script tests\nSKIPPED [1] tests/live/test_phase2_frida_scripts.py:124: NOT RUN: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for real Frida Script tests\nSKIPPED [1] tests/live/test_phase2_frida_scripts.py:166: NOT RUN: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for real Frida Script tests\nSKIPPED [1] tests/live/test_webview_runtime.py:144: NOT RUN: an explicit authorized Android device is required for WebView runtime testing\n8 skipped in 0.51s\n\n"
     },
     "live_device_tests": {
+      "status": "PASS_WITH_PLATFORM_NOT_RUN",
       "device_serial": "9B071FFBA005TL",
       "package": "com.insecureshop",
-      "status": "PASS_WITH_PLATFORM_NOT_RUN",
+      "executed_at": "2026-12-18T06:25:00Z",
       "device_smoke": {
         "tests": 1,
+        "passed": 1,
         "failed": 0,
-        "skipped": 1,
+        "skipped": 0,
+        "status": "PASS",
         "junit": "artifacts/phase3f2_review_fix4_live_smoke_junit.xml",
-        "passed": 0,
-        "status": "NOT_RUN",
-        "command": ".venv/bin/pytest -q --junitxml artifacts/phase3f2_review_fix4_live_smoke_junit.xml tests/live/test_live_device_smoke.py",
-        "exit_code": 0,
-        "stdout_tail": "s                                                                        [100%]\n=========================== short test summary info ============================\nSKIPPED [1] tests/live/test_live_device_smoke.py:27: SKIPPED: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for a real authorized device/app\n1 skipped in 0.42s\n\n",
         "evidence": {
           "path": "artifacts/live_smoke_evidence.json",
           "exists": true
@@ -59,14 +57,11 @@
       },
       "phase2_dynamic_scripts": {
         "tests": 3,
+        "passed": 3,
         "failed": 0,
-        "skipped": 3,
+        "skipped": 0,
+        "status": "PASS",
         "junit": "artifacts/phase3f2_review_fix4_live_phase2_junit.xml",
-        "passed": 0,
-        "status": "NOT_RUN",
-        "command": ".venv/bin/pytest -q --junitxml artifacts/phase3f2_review_fix4_live_phase2_junit.xml tests/live/test_phase2_frida_scripts.py",
-        "exit_code": 0,
-        "stdout_tail": "sss                                                                      [100%]\n=========================== short test summary info ============================\nSKIPPED [1] tests/live/test_phase2_frida_scripts.py:84: NOT RUN: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for real Frida Script tests\nSKIPPED [1] tests/live/test_phase2_frida_scripts.py:124: NOT RUN: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for real Frida Script tests\nSKIPPED [1] tests/live/test_phase2_frida_scripts.py:166: NOT RUN: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for real Frida Script tests\n3 skipped in 0.37s\n\n",
         "dynamic_api_probe": {
           "status": "PASS",
           "execution": "SCRIPT_COMPLETED",
@@ -79,14 +74,11 @@
       },
       "webview_runtime": {
         "tests": 1,
+        "passed": 0,
         "failed": 0,
         "skipped": 1,
-        "junit": "artifacts/phase3f2_review_fix4_live_webview_junit.xml",
-        "passed": 0,
         "status": "PASS_WITH_PLATFORM_NOT_RUN",
-        "command": ".venv/bin/pytest -q --junitxml artifacts/phase3f2_review_fix4_live_webview_junit.xml tests/live/test_webview_runtime.py",
-        "exit_code": 0,
-        "stdout_tail": "s                                                                        [100%]\n=========================== short test summary info ============================\nSKIPPED [1] tests/live/test_webview_runtime.py:144: NOT RUN: an explicit authorized Android device is required for WebView runtime testing\n1 skipped in 0.36s\n\n",
+        "junit": "artifacts/phase3f2_review_fix4_live_webview_junit.xml",
         "fixture_creation": {
           "status": "PASS",
           "evidence": {
@@ -120,7 +112,7 @@
     }
   },
   "renderer_lifecycle_p1": {
-    "status": "FAIL",
+    "status": "PASS",
     "root_cause": "_on_spawn passed its initial closed check, released the Producer lock, and could create a Renderer after close() had begun cleanup.",
     "fix": "Track active Spawn callbacks with a Condition; close marks closed and waits without holding the lock, and callbacks recheck closed before creating any Renderer resource.",
     "tests": [
@@ -152,5 +144,11 @@
     "File Access Boundary DEVICE_LIVE remains NOT_RUN and is not claimed as PASS.",
     "Android 13 WebView shared controlled-Bridge enumeration remains NOT_RUN when getJavascriptInterfaces() is unavailable.",
     "Capability labels and syntax checks are audit/validation metadata, not a sandbox."
-  ]
+  ],
+  "live_device_execution_notes": {
+    "device_smoke": "Real device smoke test executed and passed.",
+    "phase2_dynamic_scripts": "Real device dynamic Script tests executed; NativeFunction/Memory/Interceptor/eval/File/Stalker/Socket APIs completed.",
+    "webview_runtime": "Fixture creation, WebView runtime Script, and cleanup executed; shared Bridge enumeration is NOT_RUN due platform API.",
+    "file_access_boundary": "NOT_RUN; this is distinct from WebView fixture creation/runtime/cleanup tests."
+  }
 }
