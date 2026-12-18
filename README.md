@@ -49,7 +49,7 @@ Active Validation additionally requires a one-time, context-bound Operator Appro
 - Fixed read-only ADB operations; no Root or device configuration changes.
 - Frida Client/Server protocol check and exact version comparison **when a Server version is exposed**.
 - No Frida Server download/install/start/upgrade, no automatic Root, no anti-debug/Root/pinning bypass.
-- Dynamic JavaScript requires exact Session/start-time identity, declared capabilities, syntax/policy checks, and Frida compilation; static checks are not a sandbox.
+- Dynamic JavaScript requires exact Session/start-time identity, JavaScript syntax validation, Frida compilation, and durable Evidence; capability labels are optional audit metadata and static checks are not a sandbox.
 - Output byte/rate caps and execution deadlines are governance controls, not CPU or memory isolation.
 - Original LLM source and composed Frida 17 execution bundle have separate hashes, Evidence references, and mode-`0600` persistence.
 - PID/process/package identity checks before and after Attach and during Observation collection.
@@ -183,7 +183,7 @@ android_execute_frida_script(
   target=session_target,
   source=complete_frida_javascript,
   purpose="Observe an authorized method",
-  capabilities=["JAVA_HOOK"],
+  capabilities=[],
   script_version=1,
   timeout=30
 )

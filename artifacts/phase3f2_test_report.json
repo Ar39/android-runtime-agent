@@ -1,55 +1,56 @@
 {
   "schema_version": 1,
-  "phase": "3F-2_GLOBAL_REVIEW_FIX_4",
-  "generated_at": "2026-12-18T06:34:03.927336+00:00",
-  "base_commit": "e0e34edd447f8785edcaa2e104155cb53ae7b553",
-  "source_commit": "4c1d6ab2f952adecb42e807b16169302816c80a3",
+  "phase": "3F-2_GLOBAL_REVIEW_FIX_5",
+  "generated_at": "2026-12-18T07:06:06.265629+00:00",
+  "base_commit": "a20fe507babd141957efccf03095922ab22fc537",
+  "source_commit": "PENDING_FINAL_COMMIT",
   "test_classes": {
     "unit_tests": {
-      "tests": 699,
+      "tests": 706,
       "failed": 0,
       "skipped": 0,
-      "junit": "artifacts/phase3f2_review_fix4_unit_junit.xml",
-      "passed": 699,
+      "junit": "artifacts/phase3f2_review_fix5_unit_junit.xml",
+      "passed": 706,
       "status": "PASS",
-      "command": ".venv/bin/pytest -q --junitxml artifacts/phase3f2_review_fix4_unit_junit.xml tests/unit",
+      "command": ".venv/bin/pytest -q --junitxml artifacts/phase3f2_review_fix5_unit_junit.xml tests/unit",
       "exit_code": 0,
-      "stdout_tail": "........................................................................ [ 10%]\n........................................................................ [ 20%]\n........................................................................ [ 30%]\n........................................................................ [ 41%]\n........................................................................ [ 51%]\n........................................................................ [ 61%]\n........................................................................ [ 72%]\n........................................................................ [ 82%]\n........................................................................ [ 92%]\n...................................................                      [100%]\n=============================== warnings summary ===============================\n.venv/lib/python3.12/site-packages/fastapi/testclient.py:1\n  /Users/leefz/Documents/iwhale/android-runtime-agent/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n699 passed, 1 warning in 12.94s\n\n"
+      "stdout_tail": "706 passed, 1 warning in 15.91s\n"
     },
     "integration_tests": {
-      "tests": 333,
+      "tests": 334,
       "failed": 0,
       "skipped": 0,
-      "junit": "artifacts/phase3f2_review_fix4_integration_junit.xml",
-      "passed": 333,
+      "junit": "artifacts/phase3f2_review_fix5_integration_junit.xml",
+      "passed": 334,
       "status": "PASS",
-      "command": ".venv/bin/pytest -q --junitxml artifacts/phase3f2_review_fix4_integration_junit.xml tests/integration",
+      "command": ".venv/bin/pytest -q --junitxml artifacts/phase3f2_review_fix5_integration_junit.xml tests/integration",
       "exit_code": 0,
-      "stdout_tail": "........................................................................ [ 21%]\n........................................................................ [ 43%]\n........................................................................ [ 64%]\n........................................................................ [ 86%]\n.............................................                            [100%]\n=============================== warnings summary ===============================\n.venv/lib/python3.12/site-packages/fastapi/testclient.py:1\n  /Users/leefz/Documents/iwhale/android-runtime-agent/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n333 passed, 1 warning in 60.35s (0:01:00)\n\n"
+      "stdout_tail": "334 passed, 1 warning in 61.51s\n"
     },
     "live_collection_without_explicit_device": {
       "tests": 8,
       "failed": 0,
       "skipped": 8,
-      "junit": "artifacts/phase3f2_review_fix4_live_collection_junit.xml",
+      "junit": "artifacts/phase3f2_review_fix5_live_collection_junit.xml",
       "passed": 0,
       "status": "NOT_RUN",
-      "command": ".venv/bin/pytest -q --junitxml artifacts/phase3f2_review_fix4_live_collection_junit.xml tests/live",
+      "command": ".venv/bin/pytest -q --junitxml artifacts/phase3f2_review_fix5_live_collection_junit.xml tests/live",
       "exit_code": 0,
-      "stdout_tail": "ssssssss                                                                 [100%]\n=========================== short test summary info ============================\nSKIPPED [1] tests/live/test_intent_observation.py:111: NOT RUN: an explicit authorized Android device is required for passive Intent observation\nSKIPPED [1] tests/live/test_intent_observation.py:262: NOT RUN: an explicit authorized Android device is required for passive Intent observation\nSKIPPED [1] tests/live/test_intent_surface_discovery.py:23: NOT RUN: an explicit authorized Android device is required for read-only Intent discovery\nSKIPPED [1] tests/live/test_live_device_smoke.py:27: SKIPPED: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for a real authorized device/app\nSKIPPED [1] tests/live/test_phase2_frida_scripts.py:84: NOT RUN: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for real Frida Script tests\nSKIPPED [1] tests/live/test_phase2_frida_scripts.py:124: NOT RUN: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for real Frida Script tests\nSKIPPED [1] tests/live/test_phase2_frida_scripts.py:166: NOT RUN: set ANDROID_RUNTIME_LIVE_SERIAL and ANDROID_RUNTIME_LIVE_PACKAGE for real Frida Script tests\nSKIPPED [1] tests/live/test_webview_runtime.py:144: NOT RUN: an explicit authorized Android device is required for WebView runtime testing\n8 skipped in 0.51s\n\n"
+      "stdout_tail": "8 skipped in 0.54s\n"
     },
     "live_device_tests": {
-      "status": "PASS_WITH_PLATFORM_NOT_RUN",
+      "status": "PASS_WITH_NOT_RUN",
       "device_serial": "9B071FFBA005TL",
       "package": "com.insecureshop",
-      "executed_at": "2026-12-18T06:25:00Z",
+      "executed_at": "2026-12-18T07:02:00Z",
       "device_smoke": {
         "tests": 1,
         "passed": 1,
         "failed": 0,
         "skipped": 0,
         "status": "PASS",
-        "junit": "artifacts/phase3f2_review_fix4_live_smoke_junit.xml",
+        "exit_code": 0,
+        "junit": "artifacts/phase3f2_review_fix5_live_smoke_junit.xml",
         "evidence": {
           "path": "artifacts/live_smoke_evidence.json",
           "exists": true
@@ -61,7 +62,8 @@
         "failed": 0,
         "skipped": 0,
         "status": "PASS",
-        "junit": "artifacts/phase3f2_review_fix4_live_phase2_junit.xml",
+        "exit_code": 0,
+        "junit": "artifacts/phase3f2_review_fix5_live_phase2_junit.xml",
         "dynamic_api_probe": {
           "status": "PASS",
           "execution": "SCRIPT_COMPLETED",
@@ -77,30 +79,31 @@
         "passed": 0,
         "failed": 0,
         "skipped": 1,
-        "status": "PASS_WITH_PLATFORM_NOT_RUN",
-        "junit": "artifacts/phase3f2_review_fix4_live_webview_junit.xml",
+        "status": "PASS_WITH_NOT_RUN",
+        "exit_code": 0,
+        "junit": "artifacts/phase3f2_review_fix5_live_webview_junit.xml",
         "fixture_creation": {
           "status": "PASS",
           "evidence": {
-            "path": "artifacts/phase3f2_review_fix4_live/fixture_creation_evidence.json",
+            "path": "artifacts/phase3f2_review_fix5_live/fixture_creation_evidence.json",
             "exists": true
           }
         },
         "webview_runtime_script": {
           "status": "PASS",
           "evidence": {
-            "path": "artifacts/phase3f2_review_fix4_live/webview_runtime_evidence.json",
+            "path": "artifacts/phase3f2_review_fix5_live/webview_runtime_evidence.json",
             "exists": true
           },
           "report": {
-            "path": "artifacts/phase3f2_review_fix4_live/webview_report.json",
+            "path": "artifacts/phase3f2_review_fix5_live/webview_report.json",
             "exists": true
           }
         },
         "fixture_cleanup": {
           "status": "PASS",
           "evidence": {
-            "path": "artifacts/phase3f2_review_fix4_live/fixture_cleanup_evidence.json",
+            "path": "artifacts/phase3f2_review_fix5_live/fixture_cleanup_evidence.json",
             "exists": true
           }
         },
@@ -111,21 +114,23 @@
       }
     }
   },
-  "renderer_lifecycle_p1": {
-    "status": "PASS",
-    "root_cause": "_on_spawn passed its initial closed check, released the Producer lock, and could create a Renderer after close() had begun cleanup.",
-    "fix": "Track active Spawn callbacks with a Condition; close marks closed and waits without holding the lock, and callbacks recheck closed before creating any Renderer resource.",
-    "tests": [
-      "tests/unit/test_active_renderer.py::test_close_before_spawn_callback_starts_prevents_resource_creation_and_is_idempotent",
-      "tests/unit/test_active_renderer.py::test_close_waits_for_active_spawn_callback_and_prevents_late_resource_creation",
-      "tests/unit/test_active_renderer.py::test_close_waits_for_failing_spawn_callback_and_still_cleans_resources",
-      "tests/unit/test_active_renderer.py::test_repeated_close_does_not_release_another_producer_spawn_gating_lease"
-    ]
+  "renderer_lifecycle": {
+    "multi_renderer_request_binding": {
+      "status": "PASS",
+      "root_cause": "bind_request selected exactly one Renderer and returned False when one App had multiple Renderer PIDs.",
+      "fix": "Bind the exact controlled Request in every candidate Renderer; only the Renderer that opens the Canary emits bound and native Observation evidence."
+    },
+    "concurrent_close_notification": {
+      "status": "PASS",
+      "root_cause": "The first close set _close_done without notifying other close callers waiting on the shared Condition.",
+      "fix": "Set _close_done and notify all waiters under the Producer lock after cleanup completes."
+    }
   },
   "script_policy": {
     "status": "UNCHANGED",
     "capabilities_required": false,
     "undeclared_capability_result": "WARN",
+    "webview_custom_script_capabilities_are_audit_metadata": true,
     "api_allowlist_or_blocklist": false,
     "package_specific_restrictions": false,
     "pre_registration_required": false
@@ -144,11 +149,5 @@
     "File Access Boundary DEVICE_LIVE remains NOT_RUN and is not claimed as PASS.",
     "Android 13 WebView shared controlled-Bridge enumeration remains NOT_RUN when getJavascriptInterfaces() is unavailable.",
     "Capability labels and syntax checks are audit/validation metadata, not a sandbox."
-  ],
-  "live_device_execution_notes": {
-    "device_smoke": "Real device smoke test executed and passed.",
-    "phase2_dynamic_scripts": "Real device dynamic Script tests executed; NativeFunction/Memory/Interceptor/eval/File/Stalker/Socket APIs completed.",
-    "webview_runtime": "Fixture creation, WebView runtime Script, and cleanup executed; shared Bridge enumeration is NOT_RUN due platform API.",
-    "file_access_boundary": "NOT_RUN; this is distinct from WebView fixture creation/runtime/cleanup tests."
-  }
+  ]
 }

@@ -100,6 +100,15 @@ Java.perform(function () {
 '''
 
 
+def save_live_evidence(service, execution_id, name):
+    if not execution_id:
+        return
+    evidence = service.tasks.get_script_evidence(execution_id)
+    path = Path("artifacts/phase3f2_review_fix5_live") / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(evidence.model_dump_json(indent=2) + "\n", encoding="utf-8")
+
+
 def target_from(session):
     return TaskTarget(
         device_serial=session.device_serial,
@@ -163,6 +172,7 @@ def test_live_webview_runtime_security_fixture(tmp_path):
         )
         ready = wait_observation_type(service, fixture_task.task_id, "fixture_ready", timeout=15)
         assert ready is not None, "Controlled WebView fixture was not created; inspect Task Observations"
+        save_live_evidence(service, fixture_task.script_execution_id, "fixture_creation_evidence.json")
         stopped = service.tasks.stop_script_execution(fixture_task.script_execution_id)
         assert stopped.status.value == "SCRIPT_STOPPED"
 
@@ -188,6 +198,13 @@ def test_live_webview_runtime_security_fixture(tmp_path):
         report_path = Path("artifacts/phase3a_webview_report.json")
         report_path.parent.mkdir(parents=True, exist_ok=True)
         report_path.write_text(report.model_dump_json(indent=2) + "\n", encoding="utf-8")
+        live_report_path = Path("artifacts/phase3f2_review_fix5_live/webview_report.json")
+        live_report_path.parent.mkdir(parents=True, exist_ok=True)
+        live_report_path.write_text(report.model_dump_json(indent=2) + "\n", encoding="utf-8")
+        if report.executed_tests:
+            save_live_evidence(
+                service, report.executed_tests[0].execution_id, "webview_runtime_evidence.json",
+            )
 
         assert report.execution_summary.succeeded == 1
         fixture_instance_id = ready.data["payload"]["instance_id"]
@@ -292,6 +309,7 @@ def test_live_webview_runtime_security_fixture(tmp_path):
                     timeout=10,
                 )
                 service.tasks.wait_task(cleanup.task_id, timeout=15)
+                save_live_evidence(service, cleanup.script_execution_id, "fixture_cleanup_evidence.json")
             except Exception:
                 pass
         detached = service.sessions.detach_session(attached.session_id)

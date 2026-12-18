@@ -11,7 +11,7 @@ from typing import Any, Literal
 from pydantic import Field, field_validator
 
 from ..models import ContractModel, utc_now
-from ..scripts.models import ScriptCapability, ScriptExecutionStatus
+from ..scripts.models import ScriptExecutionStatus
 from ..tasks.models import TaskObservation, TaskStatus, TaskTarget
 from ..validation import validate_package_name, validate_pid, validate_process_name, validate_serial, validate_session_id
 
@@ -39,7 +39,7 @@ class WebViewCustomScript(ContractModel):
     script_version: int = Field(default=1, ge=1, le=1_000_000)
     source: str = Field(min_length=1, max_length=131_072)
     purpose: str = Field(min_length=1, max_length=500)
-    capabilities: list[ScriptCapability] = Field(min_length=1, max_length=7)
+    capabilities: list[str] = Field(default_factory=list)
     expected_observations: list[str] = Field(default_factory=list, max_length=32)
     timeout: float | None = Field(default=None, gt=0.1, le=300)
     metadata: dict[str, Any] = Field(default_factory=dict)
@@ -60,9 +60,10 @@ class WebViewCustomScript(ContractModel):
 
     @field_validator("capabilities")
     @classmethod
-    def _capabilities(cls, value: list[ScriptCapability]) -> list[ScriptCapability]:
-        if len(set(value)) != len(value):
-            raise ValueError("capabilities must be unique")
+    def _capabilities(cls, value: list[str]) -> list[str]:
+        for item in value:
+            if not isinstance(item, str) or not item.strip() or len(item) > 128:
+                raise ValueError("capabilities must contain non-empty labels of at most 128 characters")
         return value
 
 

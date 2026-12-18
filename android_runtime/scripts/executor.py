@@ -534,7 +534,12 @@ class ScriptExecutor:
                 from ..active.canary import controlled_request_identity
                 request_id = controlled_request_identity(binding, request["webview_instance_id"])
                 bound_request = self.devices.frida.bind_file_access_request(execution_id, request_id)
-                producer.bind_request(bound_request)
+                if not producer.bind_request(bound_request):
+                    self._on_message(execution_id, {"type": "send", "payload": {
+                        "type": "file_access_error", "binding": binding,
+                        "fixture_id": binding["file_access_fixture"]["fixture_id"],
+                        "detail": "Renderer Request binding failed",
+                    }})
         if message_type == "send" and isinstance(payload, dict) and payload.get("type") == "hooks_installed":
             if runtime.renderer_producer is not None:
                 runtime.renderer_producer.release()

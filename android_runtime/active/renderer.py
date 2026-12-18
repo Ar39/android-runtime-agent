@@ -65,6 +65,16 @@ function install(name, pathArgument) {
       try { result = retval.toInt32() >= 0 ? 'ALLOWED' : 'DENIED'; } catch (_) { return; }
       observed = true;
       const common = Object.assign({}, request.common);
+      common.type = 'file_access_renderer_bound';
+      common.binding = binding;
+      common.execution_id = executionId;
+      common.process_identity = processIdentity;
+      common.source_process = sourceProcess();
+      common.observation_timestamp = new Date().toISOString();
+      common.event_monotonic_ms = monotonicNow();
+      common.hook = 'chromium.renderer.CanaryAccess';
+      common.hook_identities = hooks;
+      send(common);
       common.type = 'file_access_renderer_observation';
       common.binding = binding;
       common.execution_id = executionId;
@@ -97,14 +107,12 @@ rpc.exports.bindRequest = function (value) {
       || value.common.scenario !== binding.file_access_fixture.scenario
       || value.common.dispatch_id !== binding.dispatch_id) throw Error('Renderer Request identity mismatch');
   request = value;
-  const common = Object.assign({}, value.common, {type:'file_access_renderer_bound', binding:binding,
-      execution_id:executionId, process_identity:processIdentity, source_process:sourceProcess(),
-      observation_timestamp:new Date().toISOString(), event_monotonic_ms:monotonicNow(),
-      hook:'chromium.renderer.CanaryAccess', hook_identities:hooks});
-  send(common);
+  // One App can have several Renderer PIDs. Bind every candidate; only the
+  // Renderer that actually opens the Canary emits the bound Observation below.
   return true;
 };
 """
+
 
 
 class RendererEvidenceProducer:
@@ -313,19 +321,28 @@ class RendererEvidenceProducer:
         self.emit(message)
 
     def bind_request(self, common: dict) -> bool:
-        """Bind only the exact controlled Request and fixed Canary path."""
+        """Bind the exact Request in every candidate Renderer for this App."""
         with self._lock:
             candidates = list(self._renderers.items())
-        if len(candidates) != 1:
-            self.diagnostics["status"] = "RENDERER_UNAVAILABLE" if not candidates else "AMBIGUOUS_RENDERER"
+        if not candidates:
+            self.diagnostics["status"] = "RENDERER_UNAVAILABLE"
+            self.diagnostics["errors"].append({
+                "stage": "bind", "detail": "No controlled Renderer is available for this Request",
+            })
             return False
         try:
             parsed = urlsplit(str(common.get("resource_uri")))
             path = unquote(parsed.path)
             if parsed.scheme != "file" or parsed.netloc or not path.endswith("/canary.txt"):
                 raise ValueError("Renderer Request is not the fixed file Canary")
-            script = self.adapter._scripts[candidates[0][0]].script
-            script.exports_sync.bind_request({"common": common, "canary_path": path})
+            bound_count = 0
+            for auxiliary_id, _renderer in candidates:
+                script = self.adapter._scripts[auxiliary_id].script
+                script.exports_sync.bind_request({"common": common, "canary_path": path})
+                bound_count += 1
+            self.diagnostics["renderer_request_binding"] = {
+                "candidate_count": len(candidates), "bound_count": bound_count,
+            }
             return True
         except Exception as exc:
             self._error("bind", exc)
@@ -390,4 +407,6 @@ class RendererEvidenceProducer:
             item["stage"] in {"unload", "detach", "renderer_lease_cleanup", "renderer_task_lock_cleanup", "listener_cleanup", "spawn_gating_cleanup"}
             for item in self.diagnostics["errors"]
         )
-        self._close_done.set()
+        with self._lock:
+            self._close_done.set()
+            self._spawn_condition.notify_all()

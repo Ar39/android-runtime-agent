@@ -105,20 +105,53 @@ def test_missing_required_input_and_unknown_scope_are_rejected():
         WebViewTestInput.model_validate(input_payload(test_scope=["DISCOVERY", "DISCOVERY"]))
 
 
+def test_custom_script_capabilities_are_optional_arbitrary_audit_labels():
+    model = WebViewCustomScript(
+        script_version=1,
+        source="send({ok: true})",
+        purpose="custom script",
+        capabilities=[],
+    )
+    assert model.capabilities == []
+    custom = WebViewCustomScript(
+        script_version=1,
+        source="send({ok: true})",
+        purpose="custom script",
+        capabilities=["ARBITRARY_DEVICE_CONTROL"],
+    )
+    assert custom.capabilities == ["ARBITRARY_DEVICE_CONTROL"]
+    payload = input_payload(custom_scripts=[{
+        "script_version": 1,
+        "source": "send({type: 'custom_webview'});",
+        "purpose": "Observe one custom WebView behavior",
+        "expected_observations": ["custom_webview"],
+        "metadata": {},
+    }])
+    model = WebViewTestInput.model_validate(payload)
+    assert model.custom_scripts[0].capabilities == []
+
+
 def test_invalid_custom_script_fields_are_rejected():
     with pytest.raises(ValidationError):
         WebViewCustomScript(
             script_version=1,
             source="   ",
             purpose="blank",
-            capabilities=["JAVA_HOOK"],
+            capabilities=[],
         )
     with pytest.raises(ValidationError):
         WebViewCustomScript(
             script_version=1,
             source="send({ok: true})",
-            purpose="unknown capability",
-            capabilities=["ARBITRARY_DEVICE_CONTROL"],
+            purpose="blank capability",
+            capabilities=[""],
+        )
+    with pytest.raises(ValidationError):
+        WebViewCustomScript(
+            script_version=1,
+            source="send({ok: true})",
+            purpose="oversized capability",
+            capabilities=["x" * 129],
         )
     with pytest.raises(ValidationError):
         WebViewCustomScript(

@@ -32,7 +32,14 @@ class FakeScript:
         self.callbacks = {}
         self.loaded = False
         self.destroyed = False
-        self.exports_sync = SimpleNamespace(bind_request=lambda value: True)
+        self.bound_value = None
+        self.exports_sync = SimpleNamespace(bind_request=self._bind_request)
+
+    def _bind_request(self, value):
+        if self.bound_value is not None:
+            raise RuntimeError("Renderer Request is already bound")
+        self.bound_value = value
+        return True
 
     def on(self, signal, callback):
         self.callbacks[signal] = callback
@@ -552,3 +559,96 @@ def test_single_app_producer_handles_multiple_renderer_pids_and_closes_all():
     assert adapter._spawn_listeners == {}
     assert all(handle.destroyed and not handle.loaded for handle in adapter._scripts.values())
     assert all(attachment.status == FridaSessionState.CLOSED for attachment in adapter._attachments.values())
+
+
+def test_multi_renderer_request_binding_and_single_actual_observation():
+    device = FakeDevice()
+    device.processes.append(SimpleNamespace(
+        pid=4322, name="com.google.android.webview:sandboxed_process0",
+        parameters={"applications": ["com.insecureshop"]},
+    ))
+    adapter = FridaAdapter(timeout_seconds=0.2, frida_module=FakeFrida(device))
+    producer = producer_for(device, adapter, "EXE_" + "a" * 32)
+    producer.start()
+    assert producer._on_spawn(spawn_for(4321)) is True
+    assert producer._on_spawn(spawn_for(4322)) is True
+
+    common = {
+        "fixture_id": producer.binding["file_access_fixture"]["fixture_id"],
+        "scenario": "SAME_ORIGIN",
+        "dispatch_id": producer.binding["dispatch_id"],
+        "resource_uri": "file:///data/user/0/com.insecureshop/cache/phase3f2/fixture/canary.txt",
+    }
+    assert producer.bind_request(common) is True
+    scripts = list(adapter._scripts.values())
+    assert len(scripts) == 2
+    # The actual Renderer emits a bound event only when it opens the Canary.
+    actual = scripts[0].script
+    actual.callbacks["message"]({"type": "send", "payload": {
+        "type": "file_access_renderer_bound", "binding": producer.binding,
+        "fixture_id": common["fixture_id"], "request_id": "RFA_" + "a" * 32,
+    }}, None)
+    actual.callbacks["message"]({"type": "send", "payload": {
+        "type": "file_access_renderer_observation", "binding": producer.binding,
+        "fixture_id": common["fixture_id"], "renderer_result": "ALLOWED",
+        "renderer_evidence": True, "request_id": "RFA_" + "a" * 32,
+    }}, None)
+    assert sum(renderer["bound"] for renderer in producer._renderers.values()) == 1
+    assert producer.bind_request(common) is False
+    assert any(item["stage"] == "bind" for item in producer.diagnostics["errors"])
+    producer.close()
+    assert adapter._renderer_process_leases == {}
+    assert all(handle.destroyed and not handle.loaded for handle in adapter._scripts.values())
+
+
+def test_concurrent_close_waits_for_first_close_and_is_notified():
+    device = FakeDevice()
+    adapter = FridaAdapter(timeout_seconds=0.2, frida_module=FakeFrida(device))
+    producer = producer_for(device, adapter, "EXE_" + "a" * 32)
+    producer.start()
+    unregister_entered = threading.Event()
+    release_unregister = threading.Event()
+    original_unregister = adapter.unregister_spawn_listener
+
+    def delayed_unregister(serial, callback):
+        unregister_entered.set()
+        assert release_unregister.wait(3), "listener cleanup was not released"
+        return original_unregister(serial, callback)
+
+    adapter.unregister_spawn_listener = delayed_unregister
+    first_done = threading.Event()
+    first_error = []
+
+    def first_close():
+        try:
+            producer.close()
+        except Exception as exc:
+            first_error.append(exc)
+        finally:
+            first_done.set()
+
+    first = threading.Thread(target=first_close)
+    first.start()
+    assert unregister_entered.wait(3)
+    second_started = time.monotonic()
+    second_returned = threading.Event()
+
+    def second_close():
+        producer.close()
+        second_returned.set()
+
+    second = threading.Thread(target=second_close)
+    second.start()
+    time.sleep(0.1)
+    assert not second_returned.is_set()
+
+    release_unregister.set()
+    first.join(timeout=3)
+    second.join(timeout=3)
+    assert first_done.is_set()
+    assert second_returned.is_set()
+    assert not first_error, first_error
+    assert time.monotonic() - second_started < 2
+    assert adapter._spawn_listeners == {}
+    assert adapter._spawn_gating_leases == {}
+    assert not adapter._renderer_task_states.get(("serial", "com.insecureshop"), False)

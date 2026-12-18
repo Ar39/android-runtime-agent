@@ -97,7 +97,7 @@ Required submission fields:
 
 - exact `session_id` and Session `target`, including `process_identity`;
 - complete `source` and a bounded, factual `purpose`;
-- a positive `script_version` and accurate `capabilities`;
+- a positive `script_version`; capability labels are optional audit metadata;
 - a reasonable `timeout` and optional `expected_observations`/`metadata`.
 
 Capability labels are for authorization, audit, and risk classification only. They do not restrict actual JavaScript privileges. Static checks and Frida compilation are not a sandbox, and output limits do not provide CPU or memory isolation.

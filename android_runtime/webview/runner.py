@@ -141,7 +141,7 @@ class WebViewTestRunner:
                         "script_version": custom.script_version,
                         "source": custom.source,
                         "purpose": custom.purpose,
-                        "capabilities": [item.value for item in custom.capabilities],
+                        "capabilities": list(custom.capabilities),
                         "expected_observations": custom.expected_observations,
                         "metadata": custom.metadata,
                     },

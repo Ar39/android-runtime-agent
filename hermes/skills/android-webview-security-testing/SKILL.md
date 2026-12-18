@@ -19,7 +19,7 @@ Every test requires:
 - `device_serial`, `session_id`, `package_name`, `process_name`, `pid`, and the current start-time `process_identity` returned by Session creation.
 - `test_scope`, selecting one or more of `DISCOVERY`, `CONFIGURATION`, `JAVASCRIPT_BRIDGE`, `NAVIGATION`, `SSL`, and `FILE_ACCESS`.
 - `test_constraints`, normally with `observe_only=true`, `allow_network=false`, and `allow_file_reads=false`.
-- Optional `custom_scripts` containing complete Frida JavaScript, factual purpose, capabilities, version, expected observations, and timeout.
+- Optional `custom_scripts` containing complete Frida JavaScript, factual purpose, version, expected observations, timeout, and optional capability labels used only for audit metadata.
 
 Never infer target identity from a package name alone or reuse an old PID after an App restart. If identity changes, create and attach a new Session first. `allow_runtime_fixture=true` is reserved for a controlled runtime fixture and is not evidence that the host App naturally uses WebView.
 

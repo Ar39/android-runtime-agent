@@ -40,7 +40,13 @@ class MainScript:
         self.callbacks = {}
         self.loaded = False
         self.destroyed = False
-        self.exports_sync = SimpleNamespace()
+        self.exports_sync = SimpleNamespace(bind_request=self._bind_request)
+
+    def _bind_request(self, request_id):
+        request = dict(self.controller["fixture_request"])
+        request["request_id"] = request_id
+        request["request_uri"] = request["resource_uri"] + "?request_id=" + request_id
+        return request
 
     def on(self, signal, callback):
         self.callbacks[signal] = callback
@@ -60,6 +66,13 @@ class MainScript:
                 self.device.emit_spawn(pid)
         self.controller["started"][self.marker].set()
         self._send({"type": "hooks_installed"})
+        fixture_request = self.controller.get("fixture_request")
+        if fixture_request is not None:
+            def send_fixture_and_complete():
+                self._send({"type": "file_access_fixture_ready", "fixture_id": fixture_request["fixture_id"], "request": fixture_request})
+                self._send({"type": "runtime_task_complete"})
+            threading.Timer(0.1, send_fixture_and_complete).start()
+            return
         waiter = self.controller["waiters"].get(self.marker)
         if waiter is not None:
             assert waiter.wait(3), f"main script {self.marker} was not released"
@@ -81,7 +94,12 @@ class RendererScript:
         self.callbacks = {}
         self.loaded = False
         self.destroyed = False
-        self.exports_sync = SimpleNamespace(bind_request=lambda value: True)
+        self.exports_sync = SimpleNamespace(bind_request=self._bind_request)
+
+    def _bind_request(self, value):
+        if self.device.controller.get("renderer_bind_failure"):
+            raise RuntimeError("injected renderer bind failure")
+        return True
 
     def on(self, signal, callback):
         self.callbacks[signal] = callback
@@ -517,4 +535,44 @@ def test_one_renderer_hook_failure_does_not_break_the_next_task(tmp_path):
     assert adapter._spawn_gating_leases == {}
     assert adapter._renderer_process_leases == {}
     assert not adapter._renderer_task_states.get(("serial", package), False)
+    manager.shutdown()
+
+
+
+def test_renderer_request_binding_failure_is_recorded_and_does_not_continue_silently(tmp_path):
+    package = "com.bind.failure.app"
+    device, adapter, sessions, executor, manager, targets = build_harness(tmp_path, [package])
+    target = targets[package]
+    task = make_task(package, target, "first", timeout=10)
+    fixture_request = {
+        "fixture_id": "FXF_firstaaaaaaaaaaaaaaaaaaaa",
+        "scenario": "SAME_ORIGIN",
+        "webview_instance_id": "wv-1",
+        "resource_uri": f"file:///data/user/0/{package}/cache/phase3f2/FXF_first/canary.txt",
+    }
+    task.parameters["source"] = (
+        "/* first */\n"
+        "send({type: 'hooks_installed'});\n"
+        f"send({{type: 'file_access_fixture_ready', fixture_id: {json.dumps(fixture_request['fixture_id'])}, "
+        f"request: {json.dumps(fixture_request)}}});\n"
+        "send({type: 'runtime_task_complete'});"
+    )
+    device.controller = {
+        "spawn_pid": {"first": target["renderer_pid"]},
+        "created": {},
+        "started": {"first": threading.Event()},
+        "waiters": {},
+        "fixture_request": fixture_request,
+        "renderer_bind_failure": True,
+    }
+    result = manager.submit_task(task)
+    final = manager.wait_task(result.task_id, timeout=5)
+    assert final.status == TaskStatus.SUCCEEDED, final.model_dump(mode="json")
+    types = evidence_types(manager, final)
+    assert "file_access_renderer_ready" in types
+    assert "file_access_error" in types
+    diagnostics = executor.get_renderer_diagnostics(final.script_execution_id)
+    assert any(item["stage"] == "bind" for item in diagnostics["errors"])
+    assert adapter._renderer_process_leases == {}
+    assert adapter._spawn_gating_leases == {}
     manager.shutdown()

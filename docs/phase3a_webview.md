@@ -46,7 +46,7 @@ Required fields:
 - `device_serial`, `session_id`, `package_name`, `process_name`, `pid`, `process_identity`
 - `test_scope`: `DISCOVERY`, `CONFIGURATION`, `JAVASCRIPT_BRIDGE`, `NAVIGATION`, `SSL`, `FILE_ACCESS`
 - `test_constraints`: observation-only behavior, network/file-read controls, runtime-fixture permission, timeout and Finding limits
-- Optional complete `custom_scripts` and `metadata`
+- Optional complete `custom_scripts`; capability labels are optional audit metadata
 
 Example:
 

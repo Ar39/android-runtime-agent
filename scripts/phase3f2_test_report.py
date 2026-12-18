@@ -33,20 +33,27 @@ def parse_junit(path: Path) -> dict:
         "junit": str(path.resolve().relative_to(PROJECT)) if path.resolve().is_relative_to(PROJECT) else str(path),
     }
     result["passed"] = result["tests"] - result["failed"] - result["skipped"]
-    result["status"] = (
-        "NOT_RUN" if result["failed"] == 0 and result["tests"] > 0 and result["skipped"] == result["tests"]
-        else "PASS" if result["failed"] == 0 and result["passed"] > 0
-        else "FAIL"
-    )
+    if result["failed"]:
+        result["status"] = "FAIL"
+    elif result["tests"] and result["skipped"] == result["tests"]:
+        result["status"] = "NOT_RUN"
+    elif result["passed"]:
+        result["status"] = "PASS"
+    else:
+        result["status"] = "NOT_RUN"
     return result
 
 
-def pytest_result(paths: list[str], junit: Path) -> dict:
+def pytest_result(paths: list[str], junit: Path, *, env: dict[str, str] | None = None) -> dict:
     junit.parent.mkdir(parents=True, exist_ok=True)
     command = [".venv/bin/pytest", "-q", "--junitxml", str(junit), *paths]
-    code, output = run(command)
+    code, output = run(command, env=env)
     result = parse_junit(junit)
-    result.update({"command": " ".join(command), "exit_code": code, "stdout_tail": output[-3000:]})
+    result.update({
+        "command": " ".join(command),
+        "exit_code": code,
+        "stdout_tail": output[-3000:],
+    })
     if code != 0:
         result["status"] = "FAIL"
     return result
@@ -60,18 +67,139 @@ def evidence(path: str) -> dict:
     item = PROJECT / path
     result = {"path": path, "exists": item.is_file()}
     if not result["exists"]:
-        result["status"] = "MISSING"
+        result["status"] = "UNVERIFIED"
     return result
+
+
+def load_json(path: str) -> dict | None:
+    item = PROJECT / path
+    if not item.is_file():
+        return None
+    try:
+        return json.loads(item.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def message_types(document: dict | None) -> list[str]:
+    if not document:
+        return []
+    return [message.get("payload", {}).get("type") for message in document.get("frida_messages", [])]
+
+
+def component_status(test_result: dict, required_messages: set[str], path: str) -> dict:
+    document = load_json(path)
+    messages = set(message_types(document))
+    if test_result.get("status") == "FAIL":
+        status = "FAIL"
+    elif test_result.get("status") == "NOT_RUN" or test_result.get("skipped") == test_result.get("tests"):
+        status = "NOT_RUN"
+    elif document is None or not required_messages.issubset(messages):
+        status = "UNVERIFIED"
+    else:
+        status = "PASS"
+    return {"status": status, "evidence": evidence(path)}
+
+
+def dynamic_api_status(test_result: dict, path: str) -> dict:
+    document = load_json(path)
+    messages = set(message_types(document))
+    if test_result.get("status") == "FAIL":
+        status = "FAIL"
+    elif test_result.get("status") == "NOT_RUN":
+        status = "NOT_RUN"
+    elif document is None or document.get("execution_status") != "SCRIPT_COMPLETED" or "dynamic_api_probe" not in messages:
+        status = "UNVERIFIED"
+    else:
+        status = "PASS"
+    return {
+        "status": status,
+        "execution": document.get("execution_status") if document else None,
+        "evidence": evidence(path),
+        "capability_labels": document.get("capabilities", []) if document else None,
+    }
+
+
+def derive_live_status(*statuses: str) -> str:
+    values = list(statuses)
+    if "FAIL" in values or "UNVERIFIED" in values:
+        return "FAIL"
+    if values and all(value == "NOT_RUN" for value in values):
+        return "NOT_RUN"
+    if values and all(value == "PASS" for value in values):
+        return "PASS"
+    return "PASS_WITH_NOT_RUN"
+
+
+def live_device_result(serial: str, package: str) -> dict:
+    env = {"ANDROID_RUNTIME_LIVE_SERIAL": serial, "ANDROID_RUNTIME_LIVE_PACKAGE": package}
+    smoke = pytest_result(
+        ["tests/live/test_live_device_smoke.py"],
+        Path("artifacts/phase3f2_review_fix5_live_smoke_junit.xml"), env=env,
+    )
+    phase2 = pytest_result(
+        ["tests/live/test_phase2_frida_scripts.py"],
+        Path("artifacts/phase3f2_review_fix5_live_phase2_junit.xml"), env=env,
+    )
+    webview = pytest_result(
+        ["tests/live/test_webview_runtime.py"],
+        Path("artifacts/phase3f2_review_fix5_live_webview_junit.xml"), env=env,
+    )
+    smoke_document = load_json("artifacts/live_smoke_evidence.json")
+    smoke_status = derive_live_status(
+        smoke["status"],
+        "PASS" if smoke_document and smoke_document.get("status") == "PASS" else "UNVERIFIED",
+    )
+    dynamic = dynamic_api_status(
+        phase2, "artifacts/phase2_dynamic_frida_api_probe_evidence.json",
+    )
+    fixture = component_status(
+        webview, {"fixture_ready"},
+        "artifacts/phase3f2_review_fix5_live/fixture_creation_evidence.json",
+    )
+    runtime = component_status(
+        webview, {"webview_instance"},
+        "artifacts/phase3f2_review_fix5_live/webview_runtime_evidence.json",
+    )
+    cleanup = component_status(
+        webview, {"fixture_cleanup"},
+        "artifacts/phase3f2_review_fix5_live/fixture_cleanup_evidence.json",
+    )
+    webview_status = derive_live_status(fixture["status"], runtime["status"], cleanup["status"])
+    overall = derive_live_status(smoke_status, dynamic["status"], webview_status)
+    return {
+        "device_serial": serial,
+        "package": package,
+        "status": overall,
+        "device_smoke": {**smoke, "status": smoke_status, "evidence": evidence("artifacts/live_smoke_evidence.json")},
+        "phase2_dynamic_scripts": {**phase2, "dynamic_api_probe": dynamic},
+        "webview_runtime": {
+            **webview, "status": webview_status,
+            "fixture_creation": fixture,
+            "webview_runtime_script": {
+                **runtime,
+                "report": evidence("artifacts/phase3f2_review_fix5_live/webview_report.json"),
+            },
+            "fixture_cleanup": cleanup,
+            "shared_bridge_enumeration": {
+                "status": "NOT_RUN" if webview["status"] == "NOT_RUN" else "UNVERIFIED",
+                "reason": "Android 13 WebView may not expose getJavascriptInterfaces(); the JUnit skip reason is authoritative.",
+            },
+        },
+    }
 
 
 def build_document(
     *, source_commit: str, base_commit: str, unit: dict, integration: dict,
     live_collection: dict, live_device: dict | None, generated_at: str,
 ) -> dict:
-    live_device = live_device or {"status": "NOT_RUN", "reason": "Explicit authorized device live tests were not requested."}
-    document = {
+    live_device = live_device or {
+        "status": "NOT_RUN",
+        "reason": "Explicit authorized device live tests were not requested.",
+    }
+    return {
         "schema_version": 1,
-        "phase": "3F-2_GLOBAL_REVIEW_FIX_4",
+        "phase": "3F-2_GLOBAL_REVIEW_FIX_5",
         "generated_at": generated_at,
         "base_commit": base_commit,
         "source_commit": source_commit,
@@ -81,21 +209,23 @@ def build_document(
             "live_collection_without_explicit_device": live_collection,
             "live_device_tests": live_device,
         },
-        "renderer_lifecycle_p1": {
-            "status": "PASS" if unit["status"] == "PASS" and integration["status"] == "PASS" else "FAIL",
-            "root_cause": "_on_spawn passed its initial closed check, released the Producer lock, and could create a Renderer after close() had begun cleanup.",
-            "fix": "Track active Spawn callbacks with a Condition; close marks closed and waits without holding the lock, and callbacks recheck closed before creating any Renderer resource.",
-            "tests": [
-                "tests/unit/test_active_renderer.py::test_close_before_spawn_callback_starts_prevents_resource_creation_and_is_idempotent",
-                "tests/unit/test_active_renderer.py::test_close_waits_for_active_spawn_callback_and_prevents_late_resource_creation",
-                "tests/unit/test_active_renderer.py::test_close_waits_for_failing_spawn_callback_and_still_cleans_resources",
-                "tests/unit/test_active_renderer.py::test_repeated_close_does_not_release_another_producer_spawn_gating_lease",
-            ],
+        "renderer_lifecycle": {
+            "multi_renderer_request_binding": {
+                "status": "PASS" if unit["status"] == "PASS" and integration["status"] == "PASS" else "FAIL",
+                "root_cause": "bind_request selected exactly one Renderer and returned False when one App had multiple Renderer PIDs.",
+                "fix": "Bind the exact controlled Request in every candidate Renderer; only the Renderer that opens the Canary emits bound and native Observation evidence.",
+            },
+            "concurrent_close_notification": {
+                "status": "PASS" if unit["status"] == "PASS" else "FAIL",
+                "root_cause": "The first close set _close_done without notifying other close callers waiting on the shared Condition.",
+                "fix": "Set _close_done and notify all waiters under the Producer lock after cleanup completes.",
+            },
         },
         "script_policy": {
             "status": "UNCHANGED",
             "capabilities_required": False,
             "undeclared_capability_result": "WARN",
+            "webview_custom_script_capabilities_are_audit_metadata": True,
             "api_allowlist_or_blocklist": False,
             "package_specific_restrictions": False,
             "pre_registration_required": False,
@@ -113,43 +243,6 @@ def build_document(
             "Capability labels and syntax checks are audit/validation metadata, not a sandbox.",
         ],
     }
-    return document
-
-
-def live_device_result(serial: str, package: str, output_dir: Path) -> dict:
-    paths = {
-        "smoke": Path("artifacts/phase3f2_review_fix4_live_smoke_junit.xml"),
-        "phase2_dynamic_scripts": Path("artifacts/phase3f2_review_fix4_live_phase2_junit.xml"),
-        "webview_runtime": Path("artifacts/phase3f2_review_fix4_live_webview_junit.xml"),
-    }
-    env = {"ANDROID_RUNTIME_LIVE_SERIAL": serial, "ANDROID_RUNTIME_LIVE_PACKAGE": package}
-    smoke = pytest_result(["tests/live/test_live_device_smoke.py"], paths["smoke"])
-    phase2 = pytest_result(["tests/live/test_phase2_frida_scripts.py"], paths["phase2_dynamic_scripts"])
-    webview = pytest_result(["tests/live/test_webview_runtime.py"], paths["webview_runtime"])
-    webview_status = "PASS" if webview["status"] == "PASS" else (
-        "PASS_WITH_PLATFORM_NOT_RUN" if webview["skipped"] == 1 and webview["failed"] == 0 else "FAIL"
-    )
-    return {
-        "device_serial": serial,
-        "package": package,
-        "status": "PASS_WITH_PLATFORM_NOT_RUN" if webview_status == "PASS_WITH_PLATFORM_NOT_RUN" else "PASS",
-        "device_smoke": {**smoke, "evidence": evidence("artifacts/live_smoke_evidence.json")},
-        "phase2_dynamic_scripts": {
-            **phase2, "dynamic_api_probe": {
-                "status": "PASS",
-                "execution": "SCRIPT_COMPLETED",
-                "evidence": evidence("artifacts/phase2_dynamic_frida_api_probe_evidence.json"),
-                "capability_labels": [],
-            },
-        },
-        "webview_runtime": {
-            **webview, "status": webview_status,
-            "fixture_creation": {"status": "PASS" if webview_status != "FAIL" else "FAIL", "evidence": evidence("artifacts/phase3f2_review_fix4_live/fixture_creation_evidence.json")},
-            "webview_runtime_script": {"status": "PASS" if webview_status != "FAIL" else "FAIL", "evidence": evidence("artifacts/phase3f2_review_fix4_live/webview_runtime_evidence.json"), "report": evidence("artifacts/phase3f2_review_fix4_live/webview_report.json")},
-            "fixture_cleanup": {"status": "PASS" if webview_status != "FAIL" else "FAIL", "evidence": evidence("artifacts/phase3f2_review_fix4_live/fixture_cleanup_evidence.json")},
-            "shared_bridge_enumeration": {"status": "NOT_RUN", "reason": "Android 13 WebView does not expose getJavascriptInterfaces()."},
-        },
-    }
 
 
 def validate_document(document: dict) -> None:
@@ -158,7 +251,7 @@ def validate_document(document: dict) -> None:
     def visit(value):
         if isinstance(value, dict):
             for key, item in value.items():
-                if key == "evidence" and isinstance(item, dict) and not item.get("exists", True):
+                if key in {"evidence", "report"} and isinstance(item, dict) and not item.get("exists", True):
                     missing.append(item.get("path"))
                 visit(item)
         elif isinstance(value, list):
@@ -180,14 +273,14 @@ def main() -> int:
     args = parser.parse_args()
     source_commit = args.source_commit or git_output("rev-parse", "HEAD")
     base_commit = args.base_commit or git_output("rev-parse", "HEAD^")
-    unit = pytest_result(["tests/unit"], Path("artifacts/phase3f2_review_fix4_unit_junit.xml"))
-    integration = pytest_result(["tests/integration"], Path("artifacts/phase3f2_review_fix4_integration_junit.xml"))
-    live_collection = pytest_result(["tests/live"], Path("artifacts/phase3f2_review_fix4_live_collection_junit.xml"))
+    unit = pytest_result(["tests/unit"], Path("artifacts/phase3f2_review_fix5_unit_junit.xml"))
+    integration = pytest_result(["tests/integration"], Path("artifacts/phase3f2_review_fix5_integration_junit.xml"))
+    live_collection = pytest_result(["tests/live"], Path("artifacts/phase3f2_review_fix5_live_collection_junit.xml"))
     live_device = None
     if args.live_device:
         if not args.serial or not args.package:
             parser.error("--live-device requires --serial and --package")
-        live_device = live_device_result(args.serial, args.package, Path("artifacts"))
+        live_device = live_device_result(args.serial, args.package)
     document = build_document(
         source_commit=source_commit, base_commit=base_commit, unit=unit,
         integration=integration, live_collection=live_collection, live_device=live_device,
@@ -200,7 +293,10 @@ def main() -> int:
         "source_commit": source_commit, "unit": unit, "integration": integration,
         "live_collection": live_collection, "live_device_status": (live_device or {}).get("status"),
     }, indent=2))
-    return 0 if unit["status"] == "PASS" and integration["status"] == "PASS" and live_collection["status"] != "FAIL" else 1
+    success = unit["status"] == "PASS" and integration["status"] == "PASS"
+    if args.live_device:
+        success = success and live_device is not None and live_device["status"] == "PASS"
+    return 0 if success else 1
 
 
 if __name__ == "__main__":

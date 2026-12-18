@@ -1,28 +1,12 @@
 {
   "$defs": {
-    "ScriptCapability": {
-      "enum": [
-        "JAVA_HOOK",
-        "NATIVE_HOOK",
-        "METHOD_TRACE",
-        "ARGUMENT_INSPECTION",
-        "RETURN_VALUE_INSPECTION",
-        "STACK_TRACE",
-        "MEMORY_INSPECTION",
-        "RUNTIME_PROBE"
-      ],
-      "title": "ScriptCapability",
-      "type": "string"
-    },
     "WebViewCustomScript": {
       "additionalProperties": false,
       "properties": {
         "capabilities": {
           "items": {
-            "$ref": "#/$defs/ScriptCapability"
+            "type": "string"
           },
-          "maxItems": 7,
-          "minItems": 1,
           "title": "Capabilities",
           "type": "array"
         },
@@ -80,8 +64,7 @@
       },
       "required": [
         "source",
-        "purpose",
-        "capabilities"
+        "purpose"
       ],
       "title": "WebViewCustomScript",
       "type": "object"
