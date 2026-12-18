@@ -3,7 +3,7 @@
   "phase": "3F-2_GLOBAL_REVIEW_FIX_5",
   "generated_at": "2026-12-18T07:06:06.265629+00:00",
   "base_commit": "a20fe507babd141957efccf03095922ab22fc537",
-  "source_commit": "PENDING_FINAL_COMMIT",
+  "source_commit": "ff5b63b",
   "test_classes": {
     "unit_tests": {
       "tests": 706,
