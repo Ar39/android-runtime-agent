@@ -438,24 +438,24 @@ def android_submit_runtime_task(args: dict, **kwargs: Any) -> str:
 def android_execute_frida_script(args: dict, **kwargs: Any) -> str:
     def action() -> dict[str, Any]:
         allowed = {"session_id", "target", "source", "purpose", "capabilities", "script_version", "script_id", "expected_observations", "timeout", "metadata"}
-        required = {"session_id", "target", "source", "purpose", "capabilities", "script_version"}
+        required = {"session_id", "target", "source", "purpose", "script_version"}
         _validate_keys(args, allowed, required)
         target = _task_target(args)
         source = args.get("source")
         purpose = args.get("purpose")
         version = args.get("script_version")
-        capabilities = args.get("capabilities")
+        capabilities = args.get("capabilities", [])
         metadata = args.get("metadata", {})
         expected = args.get("expected_observations", [])
-        known = {"JAVA_HOOK", "NATIVE_HOOK", "METHOD_TRACE", "ARGUMENT_INSPECTION", "RETURN_VALUE_INSPECTION", "STACK_TRACE", "MEMORY_INSPECTION", "RUNTIME_PROBE"}
         if not isinstance(source, str) or not source.strip() or len(source) > 131_072:
             raise ToolFailure("INVALID_TOOL_ARGUMENTS", "source must be non-empty Frida JavaScript within 128 KiB")
         if not isinstance(purpose, str) or not purpose.strip() or len(purpose) > 500:
             raise ToolFailure("INVALID_TOOL_ARGUMENTS", "purpose must be non-empty and at most 500 characters")
         if isinstance(version, bool) or not isinstance(version, int) or not 1 <= version <= 1_000_000:
             raise ToolFailure("INVALID_TOOL_ARGUMENTS", "script_version is invalid")
-        if not isinstance(capabilities, list) or not capabilities or len(set(capabilities)) != len(capabilities) or any(item not in known for item in capabilities):
-            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "capabilities contains an unknown or duplicate capability")
+        if (not isinstance(capabilities, list)
+                or any(not isinstance(item, str) or not item.strip() or len(item) > 128 for item in capabilities)):
+            raise ToolFailure("INVALID_TOOL_ARGUMENTS", "capabilities must contain bounded non-empty audit labels")
         if not isinstance(metadata, dict) or not isinstance(expected, list) or any(not isinstance(item, str) or len(item) > 200 for item in expected):
             raise ToolFailure("INVALID_TOOL_ARGUMENTS", "metadata or expected_observations is invalid")
         parameters = {
@@ -534,22 +534,22 @@ def android_get_script_evidence(args: dict, **kwargs: Any) -> str:
 
 def _webview_custom_script(value: Any) -> dict[str, Any]:
     allowed = {"script_id", "script_version", "source", "purpose", "capabilities", "expected_observations", "timeout", "metadata"}
-    _validate_keys(value, allowed, {"source", "purpose", "capabilities", "script_version"})
+    _validate_keys(value, allowed, {"source", "purpose", "script_version"})
     source = value.get("source")
     purpose = value.get("purpose")
-    capabilities = value.get("capabilities")
+    capabilities = value.get("capabilities", [])
     version = value.get("script_version")
     expected = value.get("expected_observations", [])
     metadata = value.get("metadata", {})
-    known = {"JAVA_HOOK", "NATIVE_HOOK", "METHOD_TRACE", "ARGUMENT_INSPECTION", "RETURN_VALUE_INSPECTION", "STACK_TRACE", "MEMORY_INSPECTION", "RUNTIME_PROBE"}
     if not isinstance(source, str) or not source.strip() or len(source) > 131_072:
         raise ToolFailure("INVALID_TOOL_ARGUMENTS", "custom script source must be non-empty and at most 128 KiB")
     if not isinstance(purpose, str) or not purpose.strip() or len(purpose) > 500:
         raise ToolFailure("INVALID_TOOL_ARGUMENTS", "custom script purpose is invalid")
     if isinstance(version, bool) or not isinstance(version, int) or not 1 <= version <= 1_000_000:
         raise ToolFailure("INVALID_TOOL_ARGUMENTS", "custom script_version is invalid")
-    if not isinstance(capabilities, list) or not capabilities or len(set(capabilities)) != len(capabilities) or any(item not in known for item in capabilities):
-        raise ToolFailure("INVALID_TOOL_ARGUMENTS", "custom script capabilities are invalid")
+    if (not isinstance(capabilities, list)
+            or any(not isinstance(item, str) or not item.strip() or len(item) > 128 for item in capabilities)):
+        raise ToolFailure("INVALID_TOOL_ARGUMENTS", "custom script capabilities must contain bounded non-empty audit labels")
     if not isinstance(expected, list) or any(not isinstance(item, str) or not item.strip() or len(item) > 200 for item in expected):
         raise ToolFailure("INVALID_TOOL_ARGUMENTS", "custom expected_observations are invalid")
     if not isinstance(metadata, dict):

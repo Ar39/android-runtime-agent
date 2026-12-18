@@ -121,6 +121,7 @@ class RendererEvidenceProducer:
         self._renderers: dict[str, dict] = {}
         self._lock = threading.RLock()
         self._closed = False
+        self._renderer_task_locked = False
         self._main_ready = False
         self._pending_messages = []
         self.diagnostics: dict[str, Any] = {
@@ -130,6 +131,10 @@ class RendererEvidenceProducer:
     def start(self) -> None:
         if not isinstance(self.adapter, FridaAdapter):
             raise RuntimeError("Synthetic Frida Adapters cannot produce real Renderer Evidence")
+        self.adapter.acquire_renderer_task(
+            self.contract.target.device_serial, self.contract.target.package_name
+        )
+        self._renderer_task_locked = True
         self._device = self.adapter._get_device(self.contract.target.device_serial)
         self._spawn_callback = self._on_spawn
         self._device.on("spawn-added", self._spawn_callback)
@@ -138,6 +143,10 @@ class RendererEvidenceProducer:
         except Exception:
             self._device.off("spawn-added", self._spawn_callback)
             self._spawn_callback = None
+            self.adapter.release_renderer_task(
+                self.contract.target.device_serial, self.contract.target.package_name
+            )
+            self._renderer_task_locked = False
             raise
         self.diagnostics["status"] = "SPAWN_GATING_ENABLED"
         # Only a fresh, spawn-gated Renderer is hooked synchronously. Existing
@@ -202,6 +211,8 @@ class RendererEvidenceProducer:
                 self.contract.target.device_serial, pid, self.execution_id
             )
             if not owns_renderer:
+                # A duplicate Spawn Event for this Producer's exact auxiliary
+                # execution must not attach again or resume the held Renderer twice.
                 return
             attachment = self.adapter.attach_process(self.contract.target.device_serial, pid)
             if "sandboxed_process" not in attachment.process_name:
@@ -246,7 +257,7 @@ class RendererEvidenceProducer:
                     )
                 except Exception as cleanup_error:
                     self._error("renderer_lease_cleanup", cleanup_error)
-            if resume:
+            if resume and owns_renderer:
                 self._resume(pid)
 
     def _resume(self, pid: int) -> None:
@@ -317,6 +328,14 @@ class RendererEvidenceProducer:
                 )
             except Exception as exc:
                 self._error("renderer_lease_cleanup", exc)
+        if self._renderer_task_locked:
+            try:
+                self.adapter.release_renderer_task(
+                    self.contract.target.device_serial, self.contract.target.package_name
+                )
+            except Exception as exc:
+                self._error("renderer_task_lock_cleanup", exc)
+            self._renderer_task_locked = False
         if self._device is not None:
             if self._spawn_callback is not None:
                 try:
@@ -330,6 +349,6 @@ class RendererEvidenceProducer:
             except Exception as exc:
                 self._error("spawn_gating_cleanup", exc)
         self.diagnostics["cleanup_complete"] = not any(
-            item["stage"] in {"unload", "detach", "renderer_lease_cleanup", "listener_cleanup", "spawn_gating_cleanup"}
+            item["stage"] in {"unload", "detach", "renderer_lease_cleanup", "renderer_task_lock_cleanup", "listener_cleanup", "spawn_gating_cleanup"}
             for item in self.diagnostics["errors"]
         )

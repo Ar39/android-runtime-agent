@@ -173,6 +173,8 @@ def test_script_hash_mismatch_is_rejected():
         FridaScriptContract.model_validate(payload)
 
 
-def test_unknown_script_capability_is_rejected():
-    with pytest.raises(ValidationError):
-        make_task(TaskType.FRIDA_SCRIPT_EXECUTE, script_parameters(capabilities=["ARBITRARY_DEVICE_CONTROL"]))
+def test_capabilities_are_optional_arbitrary_audit_labels():
+    task = make_task(TaskType.FRIDA_SCRIPT_EXECUTE, script_parameters(capabilities=[]))
+    assert task.parameters["capabilities"] == []
+    custom = make_task(TaskType.FRIDA_SCRIPT_EXECUTE, script_parameters(capabilities=["ARBITRARY_DEVICE_CONTROL"]))
+    assert custom.parameters["capabilities"] == ["ARBITRARY_DEVICE_CONTROL"]

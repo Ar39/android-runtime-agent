@@ -149,6 +149,6 @@ def test_active_validation_json_schema_parity(filename, model):
 def test_frida_schema_includes_probe_and_server_computed_hash():
     exported = json.loads((PROJECT / "contracts/frida_script.schema.json").read_text(encoding="utf-8"))
     text = json.dumps(exported)
-    assert "RUNTIME_PROBE" in text
+    assert "capabilities" in exported["properties"]
     assert "script_hash" in exported["properties"]
     assert "script_hash" in exported["required"]

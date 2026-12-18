@@ -177,7 +177,7 @@ def test_plugin_webview_task_uses_governed_api_without_client_hash(monkeypatch):
 @pytest.mark.parametrize("mutation", [
     lambda args: args.update({"test_scope": ["STATIC_SCAN"]}),
     lambda args: args.update({"process_identity": ""}),
-    lambda args: args["custom_scripts"][0].update({"capabilities": ["ARBITRARY_DEVICE_CONTROL"]}),
+    lambda args: args["custom_scripts"][0].update({"capabilities": [""]}),
 ])
 def test_plugin_webview_input_validation(mutation, monkeypatch):
     client = Mock()
@@ -413,7 +413,7 @@ def test_plugin_dynamic_script_can_be_modified_without_registration(monkeypatch)
 
 
 @pytest.mark.parametrize("mutation", [
-    lambda args: args.update({"capabilities": ["ARBITRARY_DEVICE_CONTROL"]}),
+    lambda args: args.update({"capabilities": [""]}),
     lambda args: args.update({"source": "   "}),
     lambda args: args["target"].update({"pid": 0}),
     lambda args: args.update({"script_hash": "0" * 64}),

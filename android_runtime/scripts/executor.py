@@ -365,6 +365,7 @@ class ScriptExecutor:
                         runtime.renderer_producer.diagnostics["errors"].append({
                             "stage": "start", "detail": str(exc)[:500],
                         })
+                        runtime.renderer_producer.close()
                 with self._lock:
                     record.status = ScriptExecutionStatus.SCRIPT_READY
                     self._persist(execution_id)

@@ -1,19 +1,5 @@
 {
   "$defs": {
-    "ScriptCapability": {
-      "enum": [
-        "JAVA_HOOK",
-        "NATIVE_HOOK",
-        "METHOD_TRACE",
-        "ARGUMENT_INSPECTION",
-        "RETURN_VALUE_INSPECTION",
-        "STACK_TRACE",
-        "MEMORY_INSPECTION",
-        "RUNTIME_PROBE"
-      ],
-      "title": "ScriptCapability",
-      "type": "string"
-    },
     "TaskTarget": {
       "additionalProperties": false,
       "properties": {
@@ -63,10 +49,8 @@
   "properties": {
     "capabilities": {
       "items": {
-        "$ref": "#/$defs/ScriptCapability"
+        "type": "string"
       },
-      "maxItems": 8,
-      "minItems": 1,
       "title": "Capabilities",
       "type": "array"
     },
@@ -140,7 +124,6 @@
     "script_version",
     "source",
     "purpose",
-    "capabilities",
     "task_id",
     "session_id",
     "target",

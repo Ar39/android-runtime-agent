@@ -1,128 +1,115 @@
 {
   "schema_version": 1,
-  "phase": "3F-2_GLOBAL_REVIEW_FIX",
-  "generated_at": "2026-12-18T03:50:00Z",
-  "source_commit": "fd2a3176d7d789b4433c96847c74c803d70bffd3",
+  "phase": "3F-2_GLOBAL_REVIEW_FIX_2",
+  "generated_at": "2026-12-18T04:58:00Z",
   "test_classes": {
     "unit_tests": {
       "status": "PASS",
-      "command": ".venv/bin/pytest tests/unit -q --junitxml=artifacts/phase3f2_review_unit_junit.xml",
-      "passed": 683,
+      "command": ".venv/bin/pytest tests/unit -q --junitxml=artifacts/phase3f2_review_fix2_unit_junit.xml",
+      "tests": 688,
+      "passed": 688,
       "failed": 0,
       "errors": 0,
       "skipped": 0,
-      "total": 683,
-      "junit": "artifacts/phase3f2_review_unit_junit.xml"
+      "junit": "artifacts/phase3f2_review_fix2_unit_junit.xml"
     },
     "integration_tests": {
       "status": "PASS",
-      "command": ".venv/bin/pytest tests/integration -q --junitxml=artifacts/phase3f2_review_integration_junit.xml",
-      "passed": 329,
+      "command": ".venv/bin/pytest tests/integration -q --junitxml=artifacts/phase3f2_review_fix2_integration_junit.xml",
+      "tests": 333,
+      "passed": 333,
       "failed": 0,
       "errors": 0,
       "skipped": 0,
-      "total": 329,
-      "junit": "artifacts/phase3f2_review_integration_junit.xml"
+      "junit": "artifacts/phase3f2_review_fix2_integration_junit.xml"
     },
-    "live_test_collection_without_environment": {
+    "live_collection_without_explicit_device": {
       "status": "NOT_RUN",
-      "command": ".venv/bin/pytest tests/live -q --junitxml=artifacts/phase3f2_review_live_junit.xml",
+      "command": ".venv/bin/pytest tests/live -q --junitxml=artifacts/phase3f2_review_fix2_live_junit.xml",
+      "tests": 8,
       "passed": 0,
       "failed": 0,
       "errors": 0,
       "skipped": 8,
-      "total": 8,
-      "junit": "artifacts/phase3f2_review_live_junit.xml",
-      "reason": "Live tests are intentionally not run without an explicitly authorized device environment."
+      "junit": "artifacts/phase3f2_review_fix2_live_junit.xml",
+      "reason": "Live tests require an explicitly authorized device environment and are not reported as code-test passes."
+    },
+    "live_device_tests": {
+      "status": "PASS_WITH_NOT_RUN_PLATFORM_LIMITATION",
+      "device_serial": "9B071FFBA005TL",
+      "package": "com.insecureshop",
+      "pid": 8688,
+      "process_identity": "pi.v1.fd3f2ac39da523fa3cc337d0b1f10c54",
+      "device_smoke": {
+        "status": "PASS",
+        "tests": 1,
+        "passed": 1,
+        "evidence": "artifacts/live_smoke_evidence.json"
+      },
+      "phase2_dynamic_scripts": {
+        "status": "PASS",
+        "tests": 3,
+        "passed": 3,
+        "dynamic_api_probe": {
+          "status": "PASS",
+          "execution": "SCRIPT_COMPLETED",
+          "evidence": "artifacts/phase2_dynamic_frida_api_probe_evidence.json",
+          "capability_labels": []
+        }
+      },
+      "webview_runtime": {
+        "status": "PASS_WITH_PLATFORM_NOT_RUN",
+        "fixture_creation": {
+          "status": "PASS",
+          "evidence": "artifacts/phase3f2_review_fix2_live/EXE_fa64798f959b4023a9376a53d6b52015.evidence.json"
+        },
+        "webview_runtime_script": {
+          "status": "PASS",
+          "evidence": "artifacts/phase3f2_review_fix2_live/EXE_87992a336d7247df83bd7ada2f0a1284.evidence.json",
+          "report": "artifacts/phase3f2_review_fix2_live/webview_report.json"
+        },
+        "fixture_cleanup": {
+          "status": "PASS",
+          "evidence": "artifacts/phase3f2_review_fix2_live/EXE_8e3d822231354504a960b9f82f11ed0a.evidence.json"
+        },
+        "shared_bridge_enumeration": {
+          "status": "NOT_RUN",
+          "reason": "Android 13 WebView does not expose getJavascriptInterfaces()."
+        }
+      }
     }
+  },
+  "renderer_concurrency_model": {
+    "taskmanager": "Tasks are serialized per Session; different Sessions may run in parallel.",
+    "renderer_producer": "One auxiliary renderer attachment and hook per controlled fixture execution.",
+    "same_device_same_app": "Coordinated serially by a cross-thread renderer task condition; no task is silently dropped.",
+    "different_apps": "Run in parallel; application identity is checked from full process metadata before attach.",
+    "same_renderer_pid": "Only one auxiliary execution owns the PID; duplicate spawn events do not attach or resume again.",
+    "one_task_ends_early": "Its script/session/renderer PID lease and spawn-gating lease are released; another task can then acquire the renderer task lock.",
+    "hook_install_failure": "Degrades only that execution and releases the renderer task lock; the next task still installs its hook and produces evidence."
   },
   "script_policy": {
     "status": "UPDATED",
-    "source_rejection_removed": true,
-    "syntax_validation_retained": true,
-    "frida_compile_validation_retained": true,
-    "original_and_execution_script_evidence_retained": true,
-    "allowed_dynamic_apis": [
-      "eval",
-      "Function",
-      "NativeFunction",
-      "SystemFunction",
-      "NativeCallback",
-      "Interceptor.replace",
-      "Interceptor.revert",
-      "Interceptor.detachAll",
-      "Interceptor.flush",
-      "Memory.write*",
-      "Memory.alloc",
-      "Memory.patchCode",
-      "File",
-      "Socket",
-      "Stalker"
-    ],
-    "audit_capability_declarations_required": true
+    "capabilities_required": false,
+    "undeclared_capability_result": "WARN",
+    "capability_labels": "bounded audit/classification metadata, not an execution whitelist",
+    "syntax_and_frida_compile_validation_retained": true,
+    "source_and_execution_evidence_retained": true,
+    "package_specific_script_restrictions": false,
+    "pre_registration_required": false
   },
-  "renderer_spawn_gating": {
-    "status": "FIXED",
-    "mechanism": "FridaAdapter per-device reference-counted Spawn Gating lease",
-    "renderer_process_binding": "One (device,pid) Renderer is owned by exactly one auxiliary execution",
-    "failure_semantics": "A failed final disable retains one retry lease; no other producer lease is decremented"
-  },
-  "live_device_tests": {
-    "device_serial": "9B071FFBA005TL",
-    "package": "com.insecureshop",
-    "pid": 5459,
-    "process_identity": "pi.v1.161b56057fb5e3d6c42d120c56947922",
-    "smoke": {
-      "status": "PASS",
-      "evidence": "artifacts/live_smoke_evidence.json"
-    },
-    "phase2_dynamic_scripts": {
-      "status": "PASS",
-      "tests": 3,
-      "passed": 3,
-      "dynamic_api_probe": {
-        "status": "PASS",
-        "execution": "SCRIPT_COMPLETED",
-        "evidence": "artifacts/phase2_dynamic_frida_api_probe_evidence.json",
-        "verified_apis": [
-          "NativeFunction",
-          "NativeCallback",
-          "Interceptor.replace",
-          "Interceptor.revert",
-          "Interceptor.flush",
-          "Memory.writeByteArray",
-          "Memory.readU8",
-          "Memory.patchCode",
-          "eval",
-          "Function",
-          "File",
-          "Stalker.flush",
-          "Socket.connect"
-        ]
-      }
-    },
-    "webview_runtime": {
-      "status": "PASS_WITH_PLATFORM_SKIP",
-      "fixture_creation_and_cleanup": "PASS",
-      "shared_bridge_enumeration": {
-        "status": "NOT_RUN",
-        "reason": "Android 13 WebView does not expose getJavascriptInterfaces()."
-      }
-    }
-  },
-  "file_access_boundary_live": {
+  "file_access_boundary_device_live": {
     "status": "NOT_RUN",
-    "failure_stage": "AUTHORIZATION",
     "failure_code": "TTY_APPROVAL_UNAVAILABLE",
     "result": "artifacts/phase3f2_review_live_same_origin/android_live_test_result.json",
-    "reason": "The operator-controlled TTY required by Active Validation one-time approval was unavailable in this execution context.",
-    "mock_or_synthetic_evidence_used": false,
-    "claimed_pass": false
+    "reason": "Trusted Operator controlling-TTY approval is unavailable in this execution context.",
+    "mock_or_synthetic_evidence_used": false
   },
   "limitations": [
-    "File Access Boundary DEVICE_LIVE is NOT_RUN, not PASS, because trusted Operator TTY approval was unavailable.",
-    "The controlled WebView fixture does not prove an InsecureShop host vulnerability.",
-    "Capability labels are audit metadata, not a sandbox.",
-    "Static syntax and capability checks do not prove complete containment."
-  ]
+    "File Access Boundary DEVICE_LIVE remains NOT_RUN, not PASS, due to unavailable Operator TTY approval.",
+    "Android 13 WebView shared controlled-Bridge enumeration remains NOT_RUN because getJavascriptInterfaces() is unavailable.",
+    "Capability labels and static syntax checks are audit/validation metadata, not a sandbox."
+  ],
+  "base_commit": "794b83adb344da5bdfa437fd498c6061bfdaf516",
+  "source_commit": "394c1e71e9262f10512243c0959707f704e81b25"
 }

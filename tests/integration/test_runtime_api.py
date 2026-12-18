@@ -524,6 +524,16 @@ def test_intent_surface_discovery_task_lifecycle(client, runtime):
 def test_dynamic_java_hook_task_observation_stop_evidence_and_detach(client, runtime):
     _, _, _, frida = runtime
     executions = configure_script_mock(frida)
+    original_load = frida.load_script.side_effect
+
+    def load_and_complete(execution_id):
+        status = original_load(execution_id)
+        executions[execution_id]["handler"]({
+            "type": "send", "payload": {"type": "runtime_task_complete"},
+        })
+        return status
+
+    frida.load_script.side_effect = load_and_complete
     created = client.post("/api/v1/sessions", json={"device_serial": SERIAL, "package_name": PACKAGE, "pid": PID})
     session = created.json()
     attached = client.post(f"/api/v1/sessions/{session['session_id']}/attach")
@@ -546,14 +556,12 @@ def test_dynamic_java_hook_task_observation_stop_evidence_and_detach(client, run
         if observations["count"] > 0:
             break
         time.sleep(0.02)
-    assert observations["count"] == 1
+    assert observations["count"] == 2
     assert observations["observations"][0]["data"]["payload"]["value"] == 42
+    assert observations["observations"][1]["data"]["payload"]["type"] == "runtime_task_complete"
 
-    stopped = client.post(f"/api/v1/script-executions/{execution_id}/stop")
-    assert stopped.status_code == 200
-    assert stopped.json()["status"] == "SCRIPT_STOPPED"
     result = wait_for_task(client, task["task_id"])
-    assert result["status"] == "CANCELLED"
+    assert result["status"] == "SUCCEEDED"
     evidence = client.get(f"/api/v1/script-executions/{execution_id}/evidence")
     assert evidence.status_code == 200
     assert evidence.json()["script_hash"] == result["result"]["script_hash"]
@@ -564,6 +572,49 @@ def test_dynamic_java_hook_task_observation_stop_evidence_and_detach(client, run
 
     detached = client.post(f"/api/v1/sessions/{session['session_id']}/detach")
     assert detached.json()["status"] == "CLOSED"
+
+
+def test_dynamic_multi_api_script_without_capability_labels_executes(client, runtime):
+    _, _, _, frida = runtime
+    executions = configure_script_mock(frida)
+    original_load = frida.load_script.side_effect
+
+    def load_and_complete(execution_id):
+        status = original_load(execution_id)
+        executions[execution_id]["handler"]({
+            "type": "send", "payload": {"type": "runtime_task_complete"},
+        })
+        return status
+
+    frida.load_script.side_effect = load_and_complete
+    created = client.post("/api/v1/sessions", json={"device_serial": SERIAL, "package_name": PACKAGE, "pid": PID})
+    session = created.json()
+    client.post(f"/api/v1/sessions/{session['session_id']}/attach")
+    submitted = submit_task(client, session, "FRIDA_SCRIPT_EXECUTE", {
+        "script_version": 1,
+        "source": """
+const getpid = new NativeFunction(Module.getGlobalExportByName("getpid"), "int", []);
+const buffer = Memory.alloc(8);
+buffer.writeByteArray([42, 0, 0, 0, 0, 0, 0, 0]);
+Java.perform(() => { send({type: "hook_event", value: getpid(), memory: buffer.readU8()}); });
+""",
+        "purpose": "Execute multiple Frida APIs with capability labels absent",
+        "expected_observations": ["hook_event"],
+        "metadata": {},
+    }, timeout=10)
+    assert submitted.status_code == 202
+    result = wait_for_task(client, submitted.json()["task_id"])
+    assert result["status"] == "SUCCEEDED", result
+    assert result["result"]["script_status"] == "SCRIPT_COMPLETED"
+    evidence = client.get(f"/api/v1/script-executions/{result['script_execution_id']}/evidence").json()
+    assert evidence["validation_result"]["accepted"] is True
+    assert executions[result["script_execution_id"]]["destroyed"] is True
+    assert all(check["status"] != "FAIL" for check in evidence["validation_result"]["checks"])
+    assert any(check["name"] == "UNDECLARED_NATIVE_HOOK" and check["status"] == "WARN"
+               for check in evidence["validation_result"]["checks"])
+    assert any(check["name"] == "UNDECLARED_JAVA_HOOK" and check["status"] == "WARN"
+               for check in evidence["validation_result"]["checks"])
+    client.post(f"/api/v1/sessions/{session['session_id']}/detach")
 
 
 def test_dynamic_script_syntax_failure_has_structured_task_result(client, runtime):

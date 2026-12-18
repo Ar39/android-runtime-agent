@@ -460,7 +460,7 @@ def test_direct_task_still_requires_active_validation_but_dynamic_script_execute
         "source": "send({type: 'dynamic_insecureshop'});",
         "purpose": "Execute an unregistered caller-supplied InsecureShop Script",
         "script_version": 1,
-        "capabilities": ["JAVA_HOOK"],
+        "capabilities": [],
         "expected_observations": ["dynamic_insecureshop"],
     }, timeout=10)
     assert raw.status_code == 202

@@ -48,7 +48,7 @@ class FridaScriptInput(ContractModel):
     script_version: int = Field(ge=1, le=1_000_000)
     source: str = Field(min_length=1, max_length=131_072)
     purpose: str = Field(min_length=1, max_length=500)
-    capabilities: list[ScriptCapability] = Field(min_length=1, max_length=8)
+    capabilities: list[str] = Field(default_factory=list)
     expected_observations: list[str] = Field(default_factory=list, max_length=32)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
@@ -68,9 +68,10 @@ class FridaScriptInput(ContractModel):
 
     @field_validator("capabilities")
     @classmethod
-    def _unique_capabilities(cls, value: list[ScriptCapability]) -> list[ScriptCapability]:
-        if len(set(value)) != len(value):
-            raise ValueError("capabilities must not contain duplicates")
+    def _bounded_capability_labels(cls, value: list[str]) -> list[str]:
+        for item in value:
+            if not isinstance(item, str) or not item.strip() or len(item) > 128:
+                raise ValueError("capability labels must be non-empty strings of at most 128 characters")
         return value
 
     @field_validator("expected_observations")
@@ -168,7 +169,7 @@ class ScriptEvidence(ContractModel):
     execution_source_hash: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     execution_source_ref: str | None = None
     runtime_bridge: dict[str, Any] | None = None
-    capabilities: list[ScriptCapability]
+    capabilities: list[str]
     validation_result: ScriptValidationResult
     execution_started_at: datetime | None = None
     execution_completed_at: datetime | None = None

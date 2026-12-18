@@ -129,15 +129,7 @@ _EXECUTION_ID = {"type": "string", "pattern": "^EXE_[a-f0-9]{32}$"}
 _TIMEOUT = {"type": "number", "exclusiveMinimum": 0.1, "maximum": 300}
 _CAPABILITIES = {
     "type": "array",
-    "minItems": 1,
-    "uniqueItems": True,
-    "items": {
-        "type": "string",
-        "enum": [
-            "JAVA_HOOK", "NATIVE_HOOK", "METHOD_TRACE", "ARGUMENT_INSPECTION",
-            "RETURN_VALUE_INSPECTION", "STACK_TRACE", "MEMORY_INSPECTION", "RUNTIME_PROBE",
-        ],
-    },
+    "items": {"type": "string", "minLength": 1, "maxLength": 128},
 }
 
 ANDROID_SUBMIT_RUNTIME_TASK = _schema(
@@ -177,7 +169,7 @@ ANDROID_EXECUTE_FRIDA_SCRIPT = _schema(
             "timeout": _TIMEOUT,
             "metadata": {"type": "object"},
         },
-        "required": ["session_id", "target", "source", "purpose", "capabilities", "script_version"],
+        "required": ["session_id", "target", "source", "purpose", "script_version"],
         "additionalProperties": False,
     },
 )
@@ -254,7 +246,7 @@ _WEBVIEW_CUSTOM_SCRIPT = {
         "timeout": _TIMEOUT,
         "metadata": {"type": "object"},
     },
-    "required": ["source", "purpose", "capabilities", "script_version"],
+    "required": ["source", "purpose", "script_version"],
     "additionalProperties": False,
 }
 

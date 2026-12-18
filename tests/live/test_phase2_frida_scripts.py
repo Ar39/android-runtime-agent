@@ -221,7 +221,7 @@ try {{
 '''
     submitted = submit_script(
         service, session, source,
-        ["NATIVE_HOOK", "MEMORY_INSPECTION", "RUNTIME_PROBE"], timeout=20,
+        [], timeout=20,
     )
     result = service.tasks.wait_task(submitted.task_id, timeout=30)
     save_evidence(service, submitted, "phase2_dynamic_frida_api_probe_evidence.json")

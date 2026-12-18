@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import threading
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -9,9 +10,7 @@ from android_runtime.active.renderer import RendererEvidenceProducer
 from android_runtime.adapters.frida_adapter import FridaAdapter
 from android_runtime.errors import RuntimeEngineError
 from android_runtime.models import FridaSessionState
-from android_runtime.scripts.models import (
-    FridaScriptContract, ScriptCapability, compute_script_hash,
-)
+from android_runtime.scripts.models import FridaScriptContract, compute_script_hash
 from android_runtime.tasks.models import TaskTarget
 
 
@@ -143,7 +142,7 @@ def contract_for(execution_id):
     source = "send({type: 'renderer_fixture'});"
     return FridaScriptContract(
         script_id="SCR_" + "a" * 32, script_version=1, source=source,
-        purpose="test renderer producer", capabilities=[ScriptCapability.NATIVE_HOOK],
+        purpose="test renderer producer", capabilities=[],
         expected_observations=["renderer_fixture"], metadata={
             "active_delivery_binding": {
                 "validation_id": "VAL_" + "a" * 32,
@@ -168,47 +167,62 @@ def producer_for(device, adapter, execution_id):
     return RendererEvidenceProducer(devices, contract_for(execution_id), execution_id, lambda message: None)
 
 
-def test_concurrent_renderer_producers_share_spawn_gating_and_do_not_duplicate_renderer():
+def test_renderer_tasks_for_one_app_are_coordinated_and_duplicate_spawns_do_not_resume():
     device = FakeDevice()
     adapter = FridaAdapter(timeout_seconds=0.2, frida_module=FakeFrida(device))
     first = producer_for(device, adapter, "EXE_" + "a" * 32)
     second = producer_for(device, adapter, "EXE_" + "b" * 32)
     first.start()
-    second.start()
-    assert device.enable_calls == 1
-    assert adapter._spawn_gating_leases == {"serial": 2}
-
     spawn = SimpleNamespace(
         identifier="com.google.android.webview:sandboxed_process0",
         pid=4321, parent=1234,
     )
-    # Both Producers are concurrently active; the first Spawn listener binds the
-    # Renderer and the second must not create a conflicting auxiliary Session.
     first._on_spawn(spawn)
-    second._on_spawn(spawn)
+    first._on_spawn(spawn)
     assert len(adapter._attachments) == 1
     assert len(adapter._scripts) == 1
-    assert len(device.sessions) == 1
     assert len(adapter._renderer_process_leases) == 1
-    assert device.disable_calls == 0
+    assert device.resume_calls == [4321]
+
+    second_started = threading.Event()
+    second_error = []
+
+    def start_second():
+        try:
+            second.start()
+            second_started.set()
+        except Exception as exc:  # pragma: no cover - surfaced by assertions below
+            second_error.append(exc)
+
+    thread = threading.Thread(target=start_second)
+    thread.start()
+    time.sleep(0.1)
+    assert thread.is_alive()
+    assert not second_started.is_set()
+    assert len(adapter._attachments) == 1
 
     first.close()
-    assert device.disable_calls == 0
-    assert adapter._renderer_process_leases == {}
-    assert all(handle.destroyed and not handle.loaded for handle in adapter._scripts.values())
-    assert all(attachment.status == FridaSessionState.CLOSED for attachment in adapter._attachments.values())
+    thread.join(timeout=3)
+    assert not thread.is_alive()
+    assert not second_error, second_error
+    assert second_started.is_set()
+    second._on_spawn(spawn)
+    assert len(adapter._attachments) == 2
+    assert len(adapter._scripts) == 2
+    assert len(adapter._renderer_process_leases) == 1
 
     second.close()
-    assert device.disable_calls == 1
     assert adapter._spawn_gating_leases == {}
     assert adapter._renderer_process_leases == {}
     assert all(handle.destroyed and not handle.loaded for handle in adapter._scripts.values())
     assert all(attachment.status == FridaSessionState.CLOSED for attachment in adapter._attachments.values())
-    assert device.sessions[0].detached is True
-    assert 4321 in device.resume_calls
+    assert all(session.detached for session in device.sessions)
+    assert device.resume_calls == [4321, 4321]
+    assert device.enable_calls == 2
+    assert device.disable_calls == 2
 
 
-def test_renderer_producer_start_failure_does_not_leave_spawn_listener_or_gating():
+def test_renderer_producer_start_failure_does_not_leave_task_lock_listener_or_gating():
     class FailedEnableDevice(FakeDevice):
         def enable_spawn_gating(self, **kwargs):
             raise RuntimeError("enable failed")
@@ -221,3 +235,4 @@ def test_renderer_producer_start_failure_does_not_leave_spawn_listener_or_gating
     assert all(not listeners for listeners in device.callbacks.values())
     assert adapter._spawn_gating_leases == {}
     assert device.disable_calls == 0
+    assert not adapter._renderer_task_states.get(("serial", "com.insecureshop"), False)

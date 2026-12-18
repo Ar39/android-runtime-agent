@@ -262,7 +262,7 @@ def script_task(session, timeout=5):
             "script_version": contract.script_version,
             "source": contract.source,
             "purpose": contract.purpose,
-            "capabilities": [item.value for item in contract.capabilities],
+            "capabilities": list(contract.capabilities),
             "expected_observations": contract.expected_observations,
             "metadata": {},
         },

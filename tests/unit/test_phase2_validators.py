@@ -43,7 +43,7 @@ def script_task(session, **target_updates):
             "script_version": 1,
             "source": contract.source,
             "purpose": contract.purpose,
-            "capabilities": [item.value for item in contract.capabilities],
+            "capabilities": list(contract.capabilities),
             "expected_observations": [],
             "metadata": {},
         },
@@ -157,15 +157,30 @@ def test_script_policy_allows_dynamic_frida_testing_apis(source):
     assert any(check.name == "EXPLICIT_POLICY" and check.status == "PASS" for check in result.checks)
 
 
-def test_policy_requires_declared_java_capability():
+def test_policy_undeclared_java_capability_is_warning_not_rejection():
     contract = make_contract(
         make_session(ATTACHMENT_ID),
         source="Java.perform(() => { send({ok: true}); });",
         capabilities=[ScriptCapability.METHOD_TRACE],
     )
     result = ScriptValidator().validate(contract)
-    assert result.accepted is False
-    assert any(check.name == "UNDECLARED_JAVA_HOOK" for check in result.checks)
+    assert result.accepted is True
+    assert any(check.name == "UNDECLARED_JAVA_HOOK" and check.status == "WARN" for check in result.checks)
+
+
+@pytest.mark.parametrize("source", [
+    "Java.perform(() => { send({ok: true}); });",
+    "const getpid = new NativeFunction(Module.getGlobalExportByName('getpid'), 'int', []);",
+    "const value = Memory.alloc(16); value.writeByteArray([42]);",
+    "Interceptor.attach(Module.getGlobalExportByName('getpid'), { onEnter(args) { send({ok: true}); } });",
+    "Java.perform(() => { const p = new NativeFunction(Module.getGlobalExportByName('getpid'), 'int', []); Memory.alloc(8).writeByteArray([1]); send({ok: p()}); });",
+])
+def test_dynamic_script_executes_with_no_capability_labels(source):
+    contract = make_contract(make_session(ATTACHMENT_ID), source=source, capabilities=[])
+    result = ScriptValidator().validate(contract)
+    assert result.accepted is True, result.checks
+    assert all(check.status != "FAIL" for check in result.checks)
+    assert any(check.name == "CAPABILITY_LABELS" and check.status == "WARN" for check in result.checks)
 
 
 def test_native_observation_hook_is_allowed_with_declared_capability():

@@ -32,6 +32,7 @@ from ..validation import (
     frida_name_is_consistent_with_process,
     validate_attachment_id,
     validate_execution_id,
+    validate_package_name,
     validate_pid,
     validate_process_name,
     validate_serial,
@@ -69,6 +70,8 @@ class FridaAdapter:
         self._scripts: dict[str, _ScriptHandle] = {}
         self._spawn_gating_leases: dict[str, int] = {}
         self._renderer_process_leases: dict[tuple[str, int], str] = {}
+        self._renderer_task_locks: dict[tuple[str, str], threading.Condition] = {}
+        self._renderer_task_states: dict[tuple[str, str], bool] = {}
         self._lock = threading.RLock()
 
     def _require_client(self) -> Any:
@@ -93,6 +96,49 @@ class FridaAdapter:
 
     def get_frida_version(self) -> str:
         return str(self._require_client().__version__)
+
+    def acquire_renderer_task(self, serial: str, package_name: str, timeout: float = 30.0) -> None:
+        """Serialize controlled Renderer work for one device/App target.
+
+        TaskManager already serializes Tasks within one Session. Sessions for the
+        same App can still run concurrently, while a Renderer PID is process-global.
+        The existing evidence chain binds Renderer messages to one exact execution,
+        so conflicting tasks are coordinated rather than silently dropping one.
+        Cleanup may happen on Frida callback or stop threads, so ownership is not
+        tied to the acquiring Python thread.
+        """
+        serial = validate_serial(serial)
+        package_name = validate_package_name(package_name)
+        key = (serial, package_name)
+        with self._lock:
+            condition = self._renderer_task_locks.get(key)
+            if condition is None:
+                condition = threading.Condition(self._lock)
+                self._renderer_task_locks[key] = condition
+        with condition:
+            if not condition.wait_for(lambda: not self._renderer_task_states.get(key, False), timeout):
+                raise conflict(
+                    "RENDERER_TASK_TIMEOUT",
+                    "Timed out waiting for another controlled Renderer task on this device/App",
+                    {"device_serial": serial, "package_name": package_name},
+                    http_status=504,
+                )
+            self._renderer_task_states[key] = True
+
+    def release_renderer_task(self, serial: str, package_name: str) -> None:
+        serial = validate_serial(serial)
+        package_name = validate_package_name(package_name)
+        key = (serial, package_name)
+        with self._lock:
+            condition = self._renderer_task_locks.get(key)
+            if condition is None or not self._renderer_task_states.get(key, False):
+                raise conflict(
+                    "RENDERER_TASK_NOT_ACQUIRED",
+                    "No controlled Renderer task lock is active for this device/App",
+                    {"device_serial": serial, "package_name": package_name},
+                )
+            self._renderer_task_states[key] = False
+            condition.notify_all()
 
     def acquire_spawn_gating(self, serial: str) -> None:
         """Acquire one reference-counted device-level Spawn Gating lease."""
