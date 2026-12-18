@@ -88,6 +88,7 @@ class RendererScript:
 
     def load(self):
         self.loaded = True
+        self.device.log.append(f"renderer_load:{self.configuration['pid']}")
         config = self.configuration
         binding = config["binding"]
         self.callbacks["message"]({"type": "send", "payload": {
@@ -97,7 +98,7 @@ class RendererScript:
             "execution_id": config["execution_id"],
             "process_identity": config["process_identity"],
             "source_process": {
-                "pid": self.device.renderer_pid,
+                "pid": self.configuration["pid"],
                 "name": config["process_name"],
                 "arch": "arm64",
                 "platform": "linux",
@@ -105,7 +106,7 @@ class RendererScript:
             },
             "hook": "chromium.renderer.CanaryAccess",
             "hook_identities": {
-                "openat": f"native://openat@0x1234/pid/{self.device.renderer_pid}",
+                "openat": f"native://openat@0x1234/pid/{self.configuration['pid']}",
             },
             "observation_timestamp": datetime.now(timezone.utc).isoformat(),
         }}, None)
@@ -132,6 +133,10 @@ class FakeSession:
         marker = re.search(r"/\* (first|second|app-a|app-b|hook-fail) \*/", source)
         assert marker is not None, source
         marker = marker.group(1)
+        gate = self.device.controller.get("allow_second")
+        if marker == "second" and gate is not None:
+            assert gate.wait(3), "second Task was not allowed to enter Script creation"
+        self.device.controller.setdefault("created", {}).setdefault(marker, threading.Event()).set()
         return MainScript(marker, self.device.controller, self.device)
 
     def detach(self):
@@ -152,6 +157,8 @@ class FakeDevice:
         self.resume_calls = []
         self.attach_calls = {}
         self.renderer_pid = 4321
+        self.current_spawn_pid = None
+        self.log = []
         self.controller = {}
         self.lock = threading.RLock()
 
@@ -190,12 +197,15 @@ class FakeDevice:
     def resume(self, pid, **kwargs):
         with self.lock:
             self.resume_calls.append(pid)
+            self.log.append(f"resume:{pid}")
 
     def emit_spawn(self, pid):
         process = next(item for item in self.processes if item.pid == pid)
         spawn = SimpleNamespace(
             identifier=process.name, pid=pid, parent=1234,
         )
+        self.current_spawn_pid = pid
+        self.log.append(f"spawn:{pid}")
         for callback in list(self.callbacks.get("spawn-added", [])):
             callback(spawn)
 
@@ -337,6 +347,16 @@ def make_task(package, target, marker, *, session_id=None, timeout=5):
     )
 
 
+def wait_created(device, marker, timeout=3):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        event = device.controller.get("created", {}).get(marker)
+        if event is not None and event.wait(0.01):
+            return
+        time.sleep(0.01)
+    raise AssertionError(f"main script {marker} was not created")
+
+
 def evidence_types(manager, result):
     evidence = manager.get_script_evidence(result.script_execution_id)
     return [message.payload.get("type") for message in evidence.frida_messages]
@@ -345,7 +365,7 @@ def evidence_types(manager, result):
 def test_task_manager_coordinates_same_app_renderer_tasks_and_each_gets_evidence(tmp_path):
     package = "com.same.app"
     device, adapter, sessions, executor, manager, targets = build_harness(
-        tmp_path, [package], workers=1,
+        tmp_path, [package], workers=2,
     )
     target = targets[package]
     second_session_id = "SES_" + "b" * 32
@@ -354,21 +374,44 @@ def test_task_manager_coordinates_same_app_renderer_tasks_and_each_gets_evidence
     add_second_session(adapter, sessions, package, target, second_session_id)
     device.controller = {
         "spawn_pid": {"first": target["renderer_pid"], "second": target["renderer_pid"]},
+        "created": {},
         "started": {"first": threading.Event(), "second": threading.Event()},
-        "waiters": {"first": threading.Event()},
+        "waiters": {"first": threading.Event(), "second": threading.Event()},
         "duplicate_spawn": True,
     }
     first_result = manager.submit_task(first)
     second_result = manager.submit_task(second)
-    assert device.controller["started"]["first"].wait(3)
+    # Both Tasks have real worker threads and both have reached Script creation.
+    wait_created(device, "first")
+    wait_created(device, "second")
+    deadline = time.monotonic() + 3
+    holder = None
+    while time.monotonic() < deadline:
+        if device.controller["started"]["first"].is_set():
+            holder = "first"
+            break
+        if device.controller["started"]["second"].is_set():
+            holder = "second"
+            break
+        time.sleep(0.01)
+    assert holder is not None
+    other = "second" if holder == "first" else "first"
     time.sleep(0.1)
-    assert not device.controller["started"]["second"].is_set()
+    # The other Task is blocked at the same-App Renderer task lock, not merely
+    # queued by a one-worker TaskManager.
+    assert not device.controller["started"][other].is_set()
     assert device.attach_calls[target["renderer_pid"]] == 1
     assert device.resume_calls == [target["renderer_pid"]]
 
-    device.controller["waiters"]["first"].set()
-    first_final = manager.wait_task(first_result.task_id, timeout=5)
-    second_final = manager.wait_task(second_result.task_id, timeout=5)
+    device.controller["waiters"][holder].set()
+    tasks = {"first": first, "second": second}
+    results = {"first": first_result, "second": second_result}
+    holder_final = manager.wait_task(results[holder].task_id, timeout=5)
+    assert device.controller["started"][other].wait(5)
+    device.controller["waiters"][other].set()
+    other_final = manager.wait_task(results[other].task_id, timeout=5)
+    first_final = holder_final if holder == "first" else other_final
+    second_final = other_final if holder == "first" else holder_final
     assert first_final.status == TaskStatus.SUCCEEDED, first_final.model_dump(mode="json")
     assert second_final.status == TaskStatus.SUCCEEDED, second_final.model_dump(mode="json")
     assert "file_access_renderer_ready" in evidence_types(manager, first_final)
@@ -406,6 +449,14 @@ def test_different_apps_run_in_parallel_without_cross_attribution(tmp_path):
     assert device.attach_calls[targets[packages[0]]["renderer_pid"]] == 1
     assert device.attach_calls[targets[packages[1]]["renderer_pid"]] == 1
     assert adapter._spawn_gating_leases == {"serial": 2}
+    first_pid = targets[packages[0]]["renderer_pid"]
+    second_pid = targets[packages[1]]["renderer_pid"]
+    first_load = device.log.index(f"renderer_load:{first_pid}")
+    first_resume = device.log.index(f"resume:{first_pid}")
+    second_load = device.log.index(f"renderer_load:{second_pid}")
+    second_resume = device.log.index(f"resume:{second_pid}")
+    assert device.log.index(f"spawn:{first_pid}") < first_load < first_resume
+    assert device.log.index(f"spawn:{second_pid}") < second_load < second_resume
 
     for event in device.controller["waiters"].values():
         event.set()
@@ -431,7 +482,7 @@ def test_different_apps_run_in_parallel_without_cross_attribution(tmp_path):
 def test_one_renderer_hook_failure_does_not_break_the_next_task(tmp_path):
     package = "com.recovery.app"
     device, adapter, sessions, executor, manager, targets = build_harness(
-        tmp_path, [package], workers=1,
+        tmp_path, [package], workers=2,
     )
     target = targets[package]
     second_session_id = "SES_" + "c" * 32
@@ -446,10 +497,13 @@ def test_one_renderer_hook_failure_does_not_break_the_next_task(tmp_path):
         "started": {"hook-fail": threading.Event(), "second": threading.Event()},
         "waiters": {},
         "suppress_first_spawn": True,
+        "allow_second": threading.Event(),
     }
     device.enable_failures_remaining = 1
     first_result = manager.submit_task(first)
     second_result = manager.submit_task(second)
+    assert device.controller["started"]["hook-fail"].wait(5)
+    device.controller["allow_second"].set()
     first_final = manager.wait_task(first_result.task_id, timeout=5)
     second_final = manager.wait_task(second_result.task_id, timeout=5)
     assert first_final.status == TaskStatus.SUCCEEDED, first_final.model_dump(mode="json")

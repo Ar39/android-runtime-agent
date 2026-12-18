@@ -72,6 +72,8 @@ class FridaAdapter:
         self._renderer_process_leases: dict[tuple[str, int], str] = {}
         self._renderer_task_locks: dict[tuple[str, str], threading.Condition] = {}
         self._renderer_task_states: dict[tuple[str, str], bool] = {}
+        self._spawn_listeners: dict[str, list[Callable[..., bool]]] = {}
+        self._spawn_dispatchers: dict[str, Callable[..., None]] = {}
         self._lock = threading.RLock()
 
     def _require_client(self) -> Any:
@@ -139,6 +141,74 @@ class FridaAdapter:
                 )
             self._renderer_task_states[key] = False
             condition.notify_all()
+
+    def register_spawn_listener(self, serial: str, callback: Callable[..., bool]) -> None:
+        """Register one Producer callback behind a single device dispatcher.
+
+        The dispatcher owns Resume responsibility. A callback returns True when
+        it owns the Spawn and will Resume it after Attach/Hook setup; it returns
+        False for another App's process so the dispatcher can Resume it once.
+        """
+        serial = validate_serial(serial)
+        device = self._get_device(serial)
+        create_dispatcher = False
+        with self._lock:
+            listeners = self._spawn_listeners.setdefault(serial, [])
+            if callback not in listeners:
+                listeners.append(callback)
+            if serial not in self._spawn_dispatchers:
+                def dispatch(spawn: Any, *, device_serial: str = serial) -> None:
+                    self._dispatch_spawn(device_serial, spawn)
+                self._spawn_dispatchers[serial] = dispatch
+                create_dispatcher = True
+        if create_dispatcher:
+            device.on("spawn-added", self._spawn_dispatchers[serial])
+
+    def unregister_spawn_listener(self, serial: str, callback: Callable[..., bool]) -> None:
+        serial = validate_serial(serial)
+        device = self._get_device(serial)
+        remove_dispatcher = False
+        dispatcher = None
+        with self._lock:
+            listeners = self._spawn_listeners.get(serial, [])
+            if callback not in listeners:
+                raise conflict(
+                    "SPAWN_LISTENER_NOT_REGISTERED",
+                    "The Spawn listener is not registered for this device",
+                    {"device_serial": serial},
+                )
+            listeners.remove(callback)
+            if not listeners:
+                self._spawn_listeners.pop(serial, None)
+                dispatcher = self._spawn_dispatchers.pop(serial, None)
+                remove_dispatcher = dispatcher is not None
+        if remove_dispatcher and dispatcher is not None:
+            device.off("spawn-added", dispatcher)
+
+    def _dispatch_spawn(self, serial: str, spawn: Any) -> None:
+        device = self._get_device(serial)
+        with self._lock:
+            callbacks = list(self._spawn_listeners.get(serial, []))
+        handled = False
+        failure = None
+        for callback in callbacks:
+            try:
+                if callback(spawn) is True:
+                    handled = True
+            except Exception as exc:
+                failure = exc
+        if not handled:
+            pid = int(getattr(spawn, "pid", 0))
+            try:
+                self._call_with_deadline(device.resume, pid)
+            except Exception as exc:
+                failure = exc
+        if failure is not None and not handled:
+            raise failure
+        if failure is not None:
+            # An owning callback reported its own failure but is still responsible
+            # for cleanup; do not turn this into an unhandled duplicate Resume.
+            raise failure
 
     def acquire_spawn_gating(self, serial: str) -> None:
         """Acquire one reference-counted device-level Spawn Gating lease."""

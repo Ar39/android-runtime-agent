@@ -1,37 +1,37 @@
 {
   "schema_version": 1,
-  "phase": "3F-2_GLOBAL_REVIEW_FIX_2",
-  "generated_at": "2026-12-18T04:58:00Z",
+  "phase": "3F-2_GLOBAL_REVIEW_FIX_3",
+  "generated_at": "2026-12-18T05:20:00Z",
   "test_classes": {
     "unit_tests": {
       "status": "PASS",
-      "command": ".venv/bin/pytest tests/unit -q --junitxml=artifacts/phase3f2_review_fix2_unit_junit.xml",
-      "tests": 688,
-      "passed": 688,
+      "command": ".venv/bin/pytest tests/unit -q --junitxml=artifacts/phase3f2_review_fix3_unit_junit.xml",
+      "tests": 692,
+      "passed": 692,
       "failed": 0,
       "errors": 0,
       "skipped": 0,
-      "junit": "artifacts/phase3f2_review_fix2_unit_junit.xml"
+      "junit": "artifacts/phase3f2_review_fix3_unit_junit.xml"
     },
     "integration_tests": {
       "status": "PASS",
-      "command": ".venv/bin/pytest tests/integration -q --junitxml=artifacts/phase3f2_review_fix2_integration_junit.xml",
+      "command": ".venv/bin/pytest tests/integration -q --junitxml=artifacts/phase3f2_review_fix3_integration_junit.xml",
       "tests": 333,
       "passed": 333,
       "failed": 0,
       "errors": 0,
       "skipped": 0,
-      "junit": "artifacts/phase3f2_review_fix2_integration_junit.xml"
+      "junit": "artifacts/phase3f2_review_fix3_integration_junit.xml"
     },
     "live_collection_without_explicit_device": {
       "status": "NOT_RUN",
-      "command": ".venv/bin/pytest tests/live -q --junitxml=artifacts/phase3f2_review_fix2_live_junit.xml",
+      "command": ".venv/bin/pytest tests/live -q --junitxml=artifacts/phase3f2_review_fix3_live_collection_junit.xml",
       "tests": 8,
       "passed": 0,
       "failed": 0,
       "errors": 0,
       "skipped": 8,
-      "junit": "artifacts/phase3f2_review_fix2_live_junit.xml",
+      "junit": "artifacts/phase3f2_review_fix3_live_collection_junit.xml",
       "reason": "Live tests require an explicitly authorized device environment and are not reported as code-test passes."
     },
     "live_device_tests": {
@@ -61,16 +61,16 @@
         "status": "PASS_WITH_PLATFORM_NOT_RUN",
         "fixture_creation": {
           "status": "PASS",
-          "evidence": "artifacts/phase3f2_review_fix2_live/EXE_fa64798f959b4023a9376a53d6b52015.evidence.json"
+          "evidence": "artifacts/phase3f2_review_fix3_live/EXE_04161430274b47cea0a0846fbcdcb857.evidence.json"
         },
         "webview_runtime_script": {
           "status": "PASS",
-          "evidence": "artifacts/phase3f2_review_fix2_live/EXE_87992a336d7247df83bd7ada2f0a1284.evidence.json",
-          "report": "artifacts/phase3f2_review_fix2_live/webview_report.json"
+          "evidence": "artifacts/phase3f2_review_fix3_live/EXE_dc7e14dffe244ada8dc090498d98ce03.evidence.json",
+          "report": "artifacts/phase3f2_review_fix3_live/webview_report.json"
         },
         "fixture_cleanup": {
           "status": "PASS",
-          "evidence": "artifacts/phase3f2_review_fix2_live/EXE_8e3d822231354504a960b9f82f11ed0a.evidence.json"
+          "evidence": "artifacts/phase3f2_review_fix3_live/EXE_ed90494bf89742cc909a047d523dd497.evidence.json"
         },
         "shared_bridge_enumeration": {
           "status": "NOT_RUN",
@@ -110,6 +110,27 @@
     "Android 13 WebView shared controlled-Bridge enumeration remains NOT_RUN because getJavascriptInterfaces() is unavailable.",
     "Capability labels and static syntax checks are audit/validation metadata, not a sandbox."
   ],
-  "base_commit": "794b83adb344da5bdfa437fd498c6061bfdaf516",
-  "source_commit": "394c1e71e9262f10512243c0959707f704e81b25"
+  "base_commit": "efbb136fc1afc2c6efbe73902b166f94ab486f4d",
+  "source_commit": "6bf07321ae966bdaf1e98ef4d94fd4d4c23effc9",
+  "renderer_p1_regressions": {
+    "cross_app_spawn_gating": {
+      "status": "PASS",
+      "root_cause": "A non-owner Producer resumed a device-gated Spawn while the owner had not yet attached and installed its Renderer Hook.",
+      "fix": "A single Adapter dispatcher owns Resume responsibility; owner callbacks return True and resume only after Attach/Hook setup; no-owner spawns resume exactly once.",
+      "tests": [
+        "tests/unit/test_active_renderer.py::test_cross_app_spawn_dispatch_does_not_resume_before_owner_hook_installation",
+        "tests/integration/test_renderer_task_concurrency.py::test_different_apps_run_in_parallel_without_cross_attribution"
+      ]
+    },
+    "producer_close_task_lock_race": {
+      "status": "PASS",
+      "root_cause": "Renderer Task lock was released before listener removal, allowing another same-App Producer to start while the old Producer could still receive a Spawn.",
+      "fix": "Mark closed, stop handling Spawn, unload/detach Renderer, remove listener, release Spawn Gating, then release Renderer Task lock last.",
+      "tests": [
+        "tests/unit/test_active_renderer.py::test_renderer_task_lock_is_released_after_listener_and_gating_cleanup",
+        "tests/integration/test_renderer_task_concurrency.py::test_task_manager_coordinates_same_app_renderer_tasks_and_each_gets_evidence",
+        "tests/integration/test_renderer_task_concurrency.py::test_one_renderer_hook_failure_does_not_break_the_next_task"
+      ]
+    }
+  }
 }

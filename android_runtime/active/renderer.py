@@ -18,10 +18,11 @@ from .approval import canonical_json
 from ..adapters.frida_adapter import FridaAdapter
 
 
-def renderer_source(binding: dict, execution_id: str, process_identity: str, process_name: str, applications: list[str]) -> str:
+def renderer_source(binding: dict, execution_id: str, process_identity: str, process_name: str, applications: list[str], pid: int) -> str:
     configuration = {
         "binding": binding,
         "execution_id": execution_id,
+        "pid": pid,
         "process_identity": process_identity,
         "process_name": process_name,
         "applications": applications,
@@ -137,11 +138,15 @@ class RendererEvidenceProducer:
         self._renderer_task_locked = True
         self._device = self.adapter._get_device(self.contract.target.device_serial)
         self._spawn_callback = self._on_spawn
-        self._device.on("spawn-added", self._spawn_callback)
+        self.adapter.register_spawn_listener(
+            self.contract.target.device_serial, self._spawn_callback
+        )
         try:
             self.adapter.acquire_spawn_gating(self.contract.target.device_serial)
         except Exception:
-            self._device.off("spawn-added", self._spawn_callback)
+            self.adapter.unregister_spawn_listener(
+                self.contract.target.device_serial, self._spawn_callback
+            )
             self._spawn_callback = None
             self.adapter.release_renderer_task(
                 self.contract.target.device_serial, self.contract.target.package_name
@@ -183,26 +188,26 @@ class RendererEvidenceProducer:
         self.diagnostics["errors"].append(item)
         self.diagnostics["status"] = "HOOK_INSTALL_FAILED" if stage in {"attach", "script", "load"} else "DEGRADED"
 
-    def _on_spawn(self, spawn) -> None:
+    def _on_spawn(self, spawn) -> bool:
+        with self._lock:
+            if self._closed:
+                return False
         identifier = str(getattr(spawn, "identifier", ""))
         pid = int(getattr(spawn, "pid", 0))
         event = {"identifier": identifier, "pid": pid, "parent_pid": getattr(spawn, "parent", None)}
         self.diagnostics["spawn_events"].append(event)
         if "sandboxed_process" not in identifier:
-            self._resume(pid)
-            return
+            return False
         try:
             applications = self._owned_applications(pid)
         except Exception as exc:
             self._error("identity", exc)
-            self._resume(pid)
-            return
+            return False
         if applications is None:
-            self._resume(pid)
-            return
-        self._attach_renderer(identifier, pid, applications=applications, resume=True)
+            return False
+        return bool(self._attach_renderer(identifier, pid, applications=applications, resume=True))
 
-    def _attach_renderer(self, identifier: str, pid: int, *, applications: list[str], resume: bool) -> None:
+    def _attach_renderer(self, identifier: str, pid: int, *, applications: list[str], resume: bool) -> bool:
         auxiliary_id = f"EXE_{uuid.uuid4().hex}"
         attachment = None
         owns_renderer = False
@@ -213,7 +218,7 @@ class RendererEvidenceProducer:
             if not owns_renderer:
                 # A duplicate Spawn Event for this Producer's exact auxiliary
                 # execution must not attach again or resume the held Renderer twice.
-                return
+                return True
             attachment = self.adapter.attach_process(self.contract.target.device_serial, pid)
             if "sandboxed_process" not in attachment.process_name:
                 raise ValueError("Spawn identity changed before Renderer Attach")
@@ -221,7 +226,10 @@ class RendererEvidenceProducer:
                 self.contract.target.device_serial, self.contract.target.package_name,
                 attachment.process_name, pid,
             )
-            source = renderer_source(self.binding, self.execution_id, process_identity, attachment.process_name, applications)
+            source = renderer_source(
+                self.binding, self.execution_id, process_identity,
+                attachment.process_name, applications, pid,
+            )
             self.adapter.create_script(
                 attachment.attachment_id, auxiliary_id, source,
                 lambda message, data=None: self._on_message(auxiliary_id, message),
@@ -259,6 +267,7 @@ class RendererEvidenceProducer:
                     self._error("renderer_lease_cleanup", cleanup_error)
             if resume and owns_renderer:
                 self._resume(pid)
+        return owns_renderer
 
     def _resume(self, pid: int) -> None:
         try:
@@ -328,18 +337,13 @@ class RendererEvidenceProducer:
                 )
             except Exception as exc:
                 self._error("renderer_lease_cleanup", exc)
-        if self._renderer_task_locked:
-            try:
-                self.adapter.release_renderer_task(
-                    self.contract.target.device_serial, self.contract.target.package_name
-                )
-            except Exception as exc:
-                self._error("renderer_task_lock_cleanup", exc)
-            self._renderer_task_locked = False
         if self._device is not None:
             if self._spawn_callback is not None:
                 try:
-                    self._device.off("spawn-added", self._spawn_callback)
+                    self.adapter.unregister_spawn_listener(
+                        self.contract.target.device_serial, self._spawn_callback
+                    )
+                    self._spawn_callback = None
                 except Exception as exc:
                     self._error("listener_cleanup", exc)
             try:
@@ -348,6 +352,16 @@ class RendererEvidenceProducer:
                     self.diagnostics["status"] = "CLOSED"
             except Exception as exc:
                 self._error("spawn_gating_cleanup", exc)
+        # The Renderer Task lock is intentionally last: another Producer for this
+        # same App must not begin while this Producer can still receive a Spawn.
+        if self._renderer_task_locked:
+            try:
+                self.adapter.release_renderer_task(
+                    self.contract.target.device_serial, self.contract.target.package_name
+                )
+                self._renderer_task_locked = False
+            except Exception as exc:
+                self._error("renderer_task_lock_cleanup", exc)
         self.diagnostics["cleanup_complete"] = not any(
             item["stage"] in {"unload", "detach", "renderer_lease_cleanup", "renderer_task_lock_cleanup", "listener_cleanup", "spawn_gating_cleanup"}
             for item in self.diagnostics["errors"]
