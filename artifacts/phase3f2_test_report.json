@@ -111,7 +111,7 @@
     "Capability labels and static syntax checks are audit/validation metadata, not a sandbox."
   ],
   "base_commit": "efbb136fc1afc2c6efbe73902b166f94ab486f4d",
-  "source_commit": "6bf07321ae966bdaf1e98ef4d94fd4d4c23effc9",
+  "source_commit": "d0bc48ed1025527afeb5bcf857652b0f5f458103",
   "renderer_p1_regressions": {
     "cross_app_spawn_gating": {
       "status": "PASS",
