@@ -385,6 +385,33 @@ def test_plugin_dynamic_script_uses_task_api_without_client_hash(monkeypatch):
     assert "script_hash" not in body["parameters"]
 
 
+def test_plugin_dynamic_script_can_be_modified_without_registration(monkeypatch):
+    client = Mock()
+    client.request.side_effect = [
+        {"task_id": "TASK_" + "a" * 32, "script_execution_id": "EXE_" + "b" * 32},
+        {"task_id": "TASK_" + "c" * 32, "script_execution_id": "EXE_" + "d" * 32},
+    ]
+    monkeypatch.setattr(tools, "_get_client", lambda: client)
+    base = task_args()
+    del base["task_type"]
+    del base["parameters"]
+    base.update({
+        "script_id": "SCR_" + "e" * 32,
+        "source": "send({revision: 1});",
+        "purpose": "Observe authorized Java call",
+        "capabilities": ["JAVA_HOOK"],
+        "script_version": 1,
+    })
+    assert parse(tools.android_execute_frida_script(base))["script_execution_id"] == "EXE_" + "b" * 32
+    modified = {**base, "source": "send({revision: 2});", "script_version": 2}
+    assert parse(tools.android_execute_frida_script(modified))["script_execution_id"] == "EXE_" + "d" * 32
+    bodies = [call.args[2] for call in client.request.call_args_list]
+    assert bodies[0]["parameters"]["script_id"] == bodies[1]["parameters"]["script_id"]
+    assert [body["parameters"]["source"] for body in bodies] == [base["source"], modified["source"]]
+    assert [body["parameters"]["script_version"] for body in bodies] == [1, 2]
+    assert all("script_hash" not in body["parameters"] for body in bodies)
+
+
 @pytest.mark.parametrize("mutation", [
     lambda args: args.update({"capabilities": ["ARBITRARY_DEVICE_CONTROL"]}),
     lambda args: args.update({"source": "   "}),

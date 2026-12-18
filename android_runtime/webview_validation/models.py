@@ -160,6 +160,11 @@ class FileAccessEvidence(ContractModel):
     access_result: Literal["ATTEMPTED", "ALLOWED", "DENIED", "NOT_OBSERVED", "ERROR"]
     observation_scope: Literal["WEBVIEW_REQUEST", "APP_PROCESS_ONLY", "RENDERER", "CALLBACK", "LIFECYCLE"]
     observed_content_hash: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+    source_process: dict | None = None
+    observation_timestamp: datetime | None = None
+    renderer_result: Literal["ALLOWED", "DENIED"] | None = None
+    hook_identity: str | None = None
+    callback_content_independently_verified: bool = False
     timestamp: datetime
     event_monotonic_ms: int = Field(ge=0)
     evidence_source: Literal["RAW_FRIDA_MESSAGE"] = "RAW_FRIDA_MESSAGE"

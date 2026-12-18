@@ -53,6 +53,7 @@ class _Runtime:
     cancel_event: threading.Event | None = None
     recovered: bool = False
     evidence_available: bool = True
+    renderer_producer: Any = None
 
 
 class ScriptExecutor:
@@ -350,6 +351,20 @@ class ScriptExecutor:
                     **create_options,
                 )
                 runtime.script_created = True
+                if contract.metadata.get("controlled_file_access_fixture") is True:
+                    from ..active.renderer import RendererEvidenceProducer
+                    runtime.renderer_producer = RendererEvidenceProducer(
+                        self.devices, contract, execution_id,
+                        lambda message: self._on_message(execution_id, message),
+                    )
+                    try:
+                        runtime.renderer_producer.start()
+                    except Exception as exc:
+                        # A missing Renderer Hook can only degrade the scenario.
+                        runtime.renderer_producer.diagnostics["status"] = "HOOK_INSTALL_FAILED"
+                        runtime.renderer_producer.diagnostics["errors"].append({
+                            "stage": "start", "detail": str(exc)[:500],
+                        })
                 with self._lock:
                     record.status = ScriptExecutionStatus.SCRIPT_READY
                     self._persist(execution_id)
@@ -510,6 +525,18 @@ class ScriptExecutor:
                 kwargs={"final_status": status, "error": error},
                 daemon=True,
             ).start()
+        if message_type == "send" and isinstance(payload, dict) and payload.get("type") == "file_access_fixture_ready":
+            producer = runtime.renderer_producer
+            request = payload.get("request")
+            binding = record.contract.metadata.get("active_delivery_binding")
+            if producer is not None and isinstance(request, dict) and isinstance(request.get("webview_instance_id"), str) and isinstance(binding, dict):
+                from ..active.canary import controlled_request_identity
+                request_id = controlled_request_identity(binding, request["webview_instance_id"])
+                bound_request = self.devices.frida.bind_file_access_request(execution_id, request_id)
+                producer.bind_request(bound_request)
+        if message_type == "send" and isinstance(payload, dict) and payload.get("type") == "hooks_installed":
+            if runtime.renderer_producer is not None:
+                runtime.renderer_producer.release()
 
     @staticmethod
     def _safe_payload(payload: Any) -> Any:
@@ -618,6 +645,8 @@ class ScriptExecutor:
                     record.error = error.detail
                 self._persist(execution_id)
             try:
+                if runtime.renderer_producer is not None:
+                    runtime.renderer_producer.close()
                 self.devices.unload_script(execution_id)
             except Exception as exc:
                 cleanup_error = exc if isinstance(exc, RuntimeEngineError) else self._error(
@@ -642,9 +671,17 @@ class ScriptExecutor:
                     runtime.completion.set()
                     self._persist(execution_id)
                     return record.model_copy(deep=True)
+
             with self._lock:
                 self._mark_stopped_locked(execution_id, runtime.final_status)
                 return self._records[execution_id].model_copy(deep=True)
+
+    def get_renderer_diagnostics(self, execution_id: str) -> dict[str, Any]:
+        with self._lock:
+            runtime = self._runtime.get(execution_id)
+            if runtime is None or runtime.renderer_producer is None:
+                return {"status": "NOT_RUN"}
+            return json.loads(json.dumps(runtime.renderer_producer.diagnostics, default=str))
 
     def timeout_execution(self, execution_id: str) -> ScriptExecutionRecord | None:
         timeout_error = self._error(

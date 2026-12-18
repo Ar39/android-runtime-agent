@@ -81,8 +81,7 @@ class FileAccessFixtureBinding(ContractModel):
     scenario: FileAccessScenario
 
 
-FILE_ACCESS_CANARY_CONTENT = "phase3f2 harmless canary v1\n"
-FILE_ACCESS_CONTENT_AUTHORITY = "com.insecureshop.phase3f2.fixture"
+from .canary import FILE_ACCESS_CANARY_CONTENT, FILE_ACCESS_CONTENT_AUTHORITY
 
 
 class IntentBinding(ContractModel):

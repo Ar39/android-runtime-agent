@@ -86,14 +86,21 @@ def test_hermes_prepare_has_no_caller_intent_payload(monkeypatch):
     assert client.request.call_count == 1
 
 
-def test_hermes_raw_insecureshop_script_denied_before_http(monkeypatch):
+def test_hermes_raw_insecureshop_script_uses_runtime_task_api(monkeypatch):
     client = Mock()
+    client.request.return_value = {"task_id": "TASK_" + "b" * 32, "script_execution_id": "EXE_" + "c" * 32}
     monkeypatch.setattr(tools, "_get_client", lambda: client)
     args = {"session_id": "SES_" + "a" * 32, "script_version": 1, "capabilities": ["JAVA_HOOK"],
-            "source": "send({});", "purpose": "custom", "target": {"package_name": PACKAGE,
-            "process_name": PACKAGE, "pid": 42, "device_serial": "emulator-5554"}}
-    assert json.loads(tools.android_execute_frida_script(args))["error_code"] == "ACTIVE_INSTALLED_APP_SCRIPT_BLOCKED"
-    client.request.assert_not_called()
+            "source": "send({type: 'dynamic_insecureshop'});", "purpose": "custom",
+            "target": {"package_name": PACKAGE, "process_name": PACKAGE, "pid": 42,
+                       "device_serial": "emulator-5554"}}
+    result = json.loads(tools.android_execute_frida_script(args))
+    assert result["script_execution_id"] == "EXE_" + "c" * 32
+    assert client.request.call_args.args[:2] == ("POST", "/api/v1/tasks")
+    body = client.request.call_args.args[2]
+    assert body["task_type"] == "FRIDA_SCRIPT_EXECUTE"
+    assert body["target"]["package_name"] == PACKAGE
+    assert body["parameters"]["source"] == args["source"]
 
 
 def test_webview_attribution_fields_survive_serialization_roundtrip():

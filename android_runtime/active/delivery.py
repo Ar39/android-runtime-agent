@@ -12,6 +12,7 @@ from ..intents.models import IntentObservationPayload
 from ..scripts.models import ScriptCapability, ScriptEvidence
 from ..tasks.models import TaskResult, TaskTarget
 from .approval import canonical_json
+from .canary import controlled_canary
 from .models import (
     ActiveValidation,
     ActivityDispatchReceipt,
@@ -75,6 +76,7 @@ def envelope(intent: IntentBinding, validation_id: str, task_id: str, session_id
     }
     if file_access_fixture is not None:
         result["file_access_fixture"] = file_access_fixture.model_dump(mode="json")
+        result["file_access_canary"] = controlled_canary()
     return result
 
 
@@ -101,12 +103,15 @@ def source(intent: IntentBinding, validation_id: str, task_id: str, session_id: 
   let sent = false;
   let finished = false;
   let fileAccessStarted = false;
+  let fileAccessAttempted = false;
+  let filePageFinished = false;
   let fileCanaryPath = null;
   let fileEventContext = null;
   let fileRequestId = null;
   let fileFixtureRoot = null;
   let fileCleanupDone = false;
   let fileRequestClientClass = null;
+  let fileValueCallbackClass = null;
   const fileHookResetters = [];
   const fileFixture = binding.file_access_fixture || null;
 
@@ -264,6 +269,7 @@ def source(intent: IntentBinding, validation_id: str, task_id: str, session_id: 
       activity_class:details.activity_class, activity_instance_id:details.activity_instance_id,
       activity_lifecycle_state:details.activity_lifecycle_state,
       attribution_hint:ownerConflict ? 'AMBIGUOUS_ATTRIBUTION' : 'UNSPECIFIED',
+      controlled_fixture_id:controlledFixtureId(view),
       event_monotonic_ms:monotonicNow(), properties:properties
     });
     if (!debuggingCollected) {
@@ -288,6 +294,14 @@ def source(intent: IntentBinding, validation_id: str, task_id: str, session_id: 
       hook:hook, method:method, event_monotonic_ms:monotonicNow()
     });
   }
+  function controlledFixtureId(view) {
+    if (fileFixture === null || view === null) return null;
+    try {
+      const tag = view.getTag();
+      const expected = 'phase3f2:' + fileFixture.fixture_id;
+      return tag !== null && String(tag) === expected ? fileFixture.fixture_id : null;
+    } catch (_) { return null; }
+  }
   function webviewEvent(view, hook, method, url) {
     if (view === null) return;
     const details = activityDetails(view);
@@ -308,23 +322,22 @@ def source(intent: IntentBinding, validation_id: str, task_id: str, session_id: 
       activity_instance_id: details.activity_instance_id,
       activity_lifecycle_state: details.activity_lifecycle_state,
       attribution_hint: ownerConflict ? 'AMBIGUOUS_ATTRIBUTION' : 'UNSPECIFIED',
+      controlled_fixture_id: controlledFixtureId(view),
       event_monotonic_ms: monotonicNow(),
       hook: hook,
       method: method,
       observed_url: url === undefined || url === null ? null : String(url)
     });
-    try { collectPosture(view, details, webviewId, ownerConflict); } catch (error) {
+    try {
+      if (fileFixture === null || hook !== 'WebView.$init') {
+        collectPosture(view, details, webviewId, ownerConflict);
+      }
+    } catch (error) {
       emit('observation_error', {hook:'WebSettings.getters', detail:String(error)});
     }
   }
-  function sha256Text(value) {
-    const digest = Java.use('java.security.MessageDigest').getInstance('SHA-256');
-    const bytes = digest.digest(Java.use('java.lang.String').$new(value).getBytes('UTF-8'));
-    let result = '';
-    for (let index = 0; index < bytes.length; index += 1) result += ('0' + (bytes[index] & 255).toString(16)).slice(-2);
-    return result;
-  }
-  const fileCanaryId = 'CAN_' + sha256Text('phase3f2 harmless canary v1\n').substring(0, 24);
+  const fileCanary = binding.file_access_canary || null;
+  const fileCanaryId = fileCanary === null ? null : fileCanary.canary_id;
   function fileEvent(type, extra) {
     const value = Object.assign({}, fileEventContext || {}, extra || {});
     if (value.event_monotonic_ms === undefined) value.event_monotonic_ms = monotonicNow();
@@ -339,6 +352,18 @@ def source(intent: IntentBinding, validation_id: str, task_id: str, session_id: 
   }
   function cleanupFileAccessFixture() {
     if (fileFixture === null || fileCleanupDone) return;
+    if (!Java.isMainThread()) {
+      const Latch = Java.use('java.util.concurrent.CountDownLatch');
+      const TimeUnit = Java.use('java.util.concurrent.TimeUnit');
+      const latch = Latch.$new(1);
+      Java.scheduleOnMainThread(function () {
+        try { cleanupFileAccessFixture(); } finally { latch.countDown(); }
+      });
+      if (!latch.await(3, TimeUnit.SECONDS.value)) {
+        fileEvent('file_access_error', {detail:'Controlled File Access cleanup timed out on the main thread', fixture_id:fileFixture.fixture_id});
+      }
+      return;
+    }
     fileCleanupDone = true;
     const errors = [];
     fileHookResetters.slice().reverse().forEach(function (reset) {
@@ -361,12 +386,25 @@ def source(intent: IntentBinding, validation_id: str, task_id: str, session_id: 
       try { Java.use('java.io.File').$new(fileFixtureRoot, 'target').delete(); } catch (_) {}
       try { fileFixtureRoot.delete(); } catch (_) {}
     }
+    if (view !== null) {
+      try { view.$dispose(); } catch (error) { errors.push('WEBVIEW_REFERENCE:' + String(error)); }
+    }
+    const retainedReceiver = globalThis.phase3f2FixtureReceiver || null;
+    globalThis.phase3f2FixtureReceiver = null;
+    if (retainedReceiver !== null) {
+      try { retainedReceiver.$dispose(); } catch (error) { errors.push('ACTIVITY_REFERENCE:' + String(error)); }
+    }
     fileEvent('file_access_cleanup', {cleanup_status:errors.length ? 'FAILED' : 'COMPLETE', cleanup_errors:errors});
     fileEventContext = null;
+    if (sent && !finished) {
+      finished = true;
+      emit('runtime_task_complete', {sent:sent});
+    }
     fileCanaryPath = null;
     fileFixtureRoot = null;
     fileRequestId = null;
     fileRequestClientClass = null;
+    fileValueCallbackClass = null;
     fileHookResetters.length = 0;
   }
   function installFileAccessHooks() {
@@ -403,35 +441,89 @@ def source(intent: IntentBinding, validation_id: str, task_id: str, session_id: 
               }
             } catch (_) {}
             return null;
-          }}]}
+          }}],
+        onPageFinished:[{returnType:'void', argumentTypes:['android.webkit.WebView', 'java.lang.String'],
+          implementation:function (current, url) { runFileAccessRequest(current, String(url)); }}]}
+      });
+    });
+    optionalHook('android.webkit.ValueCallback', function () {
+      fileValueCallbackClass = Java.registerClass({
+        name:'com.insecureshop.phase3f2.CanaryCallback' + fileFixture.fixture_id.replace(/[^A-Za-z0-9]/g, ''),
+        implements:[Java.use('android.webkit.ValueCallback')],
+        methods:{onReceiveValue:[{returnType:'void', argumentTypes:['java.lang.Object'], implementation:function (raw) {
+          try {
+            let parsed = null;
+            try { parsed = JSON.parse(JSON.parse(String(raw))); } catch (_) {}
+            const content = parsed !== null && parsed.status === 'LOADED' && typeof parsed.content === 'string'
+              ? Java.use('android.util.Base64').encodeToString(Java.use('java.lang.String').$new(parsed.content).getBytes('UTF-8'), 2) : null;
+            fileEvent('file_access_callback', {callback_status:parsed === null ? 'ERROR' : parsed.status,
+              observed_content_base64:content});
+            fileEvent('file_access_fixture_complete', {});
+          } catch (error) { fileEvent('file_access_error', {detail:String(error), fixture_id:fileFixture.fixture_id}); }
+          finally { cleanupFileAccessFixture(); }
+        }}]}
       });
     });
     rpc.exports.cleanup = cleanupFileAccessFixture;
+    rpc.exports.bindRequest = function (requestId) {
+      if (fileEventContext === null || fileCleanupDone || fileRequestId !== null
+          || !/^RFA_[0-9a-f]{32}$/.test(requestId)) throw Error('Controlled Request binding is invalid or already complete');
+      fileRequestId = requestId;
+      fileEventContext.request_id = requestId;
+      fileEventContext.request_uri = fileEventContext.resource_uri + '?request_id=' + requestId;
+      if (filePageFinished) Java.scheduleOnMainThread(function () {
+        runFileAccessRequest(globalThis.phase3f2Fixture, fileEventContext.source_origin + '/page.html');
+      });
+      return fileEventContext;
+    };
   }
   function fileCommon(view, receiver, resourceUri, sourceOrigin, targetOrigin) {
     const wid = identity(view);
-    const material = [binding.validation_id, binding.task_id, binding.dispatch_id,
-      fileFixture.fixture_id, fileFixture.scenario, wid, fileCanaryId].join('\0');
-    fileRequestId = 'RFA_' + sha256Text(material).substring(0, 32);
     return {
       fixture_id:fileFixture.fixture_id, scenario:fileFixture.scenario, canary_id:fileCanaryId,
-      request_id:fileRequestId, dispatch_id:binding.dispatch_id, webview_instance_id:wid,
+      request_id:null, dispatch_id:binding.dispatch_id, webview_instance_id:wid,
       activity_instance_id:identity(receiver),
       activity_lifecycle_state:(targetActivities[identity(receiver)] || {}).lifecycle || 'UNKNOWN',
-      resource_uri:resourceUri, request_uri:resourceUri + '?request_id=' + fileRequestId,
+      resource_uri:resourceUri, request_uri:null,
       source_origin:sourceOrigin, target_origin:targetOrigin, access_type:'FILE'
     };
+  }
+  function runFileAccessRequest(view, url) {
+    if (fileEventContext === null || fileCleanupDone || fileAccessAttempted) return;
+    if (url !== fileEventContext.source_origin + '/page.html') return;
+    filePageFinished = true;
+    if (fileRequestId === null) return;
+    fileAccessAttempted = true;
+    const expression = '(function(){try{var x=new XMLHttpRequest();x.open("GET",' + JSON.stringify(fileEventContext.request_uri) + ',false);x.send(null);' +
+      'return JSON.stringify({status:"LOADED",content:x.responseText});}catch(e){return JSON.stringify({status:"DENIED"});}})();';
+    fileEvent('file_access_attempt', {access_attempted:true});
+    try {
+      if (fileValueCallbackClass === null) throw Error('ValueCallback Observer is unavailable');
+      view.evaluateJavascript(expression, fileValueCallbackClass.$new());
+    } catch (error) {
+      fileEvent('file_access_error', {detail:String(error), fixture_id:fileFixture.fixture_id});
+      cleanupFileAccessFixture();
+    }
   }
   function startFileAccessFixture(receiver) {
     if (fileAccessStarted) return;
     fileAccessStarted = true;
-    Java.scheduleOnMainThread(function () {
+    let retainedReceiver = null;
+    try {
+      retainedReceiver = Java.retain(receiver);
+      globalThis.phase3f2FixtureReceiver = retainedReceiver;
+    } catch (error) {
+      fileEvent('file_access_error', {detail:String(error), fixture_id:fileFixture.fixture_id});
+      cleanupFileAccessFixture();
+      return;
+    }
+    const createFixture = function () {
       let view = null;
       try {
         const File = Java.use('java.io.File');
         const Output = Java.use('java.io.FileOutputStream');
         const WebView = Java.use('android.webkit.WebView');
-        view = WebView.$new(receiver);
+        view = Java.retain(WebView.$new(retainedReceiver));
         globalThis.phase3f2Fixture = view;
         view.setTag('phase3f2:' + fileFixture.fixture_id);
         const settings = view.getSettings();
@@ -450,7 +542,7 @@ def source(intent: IntentBinding, validation_id: str, task_id: str, session_id: 
           return;
         }
         let resourceUri, sourceOrigin, targetOrigin;
-        const root = File.$new(receiver.getCacheDir(), 'phase3f2/' + fileFixture.fixture_id);
+        const root = File.$new(retainedReceiver.getCacheDir(), 'phase3f2/' + fileFixture.fixture_id);
         fileFixtureRoot = root;
         const source = File.$new(root, 'source');
         const target = File.$new(root, fileFixture.scenario === 'SAME_ORIGIN' ? 'source' : 'target');
@@ -458,7 +550,11 @@ def source(intent: IntentBinding, validation_id: str, task_id: str, session_id: 
         const canary = File.$new(target, 'canary.txt');
         fileCanaryPath = String(canary.getAbsolutePath());
         const output = Output.$new(canary);
-        try { output.write(Java.use('java.lang.String').$new('phase3f2 harmless canary v1\n').getBytes('UTF-8')); }
+        const canaryBytes = Java.use('android.util.Base64').decode(fileCanary.content_base64, 0);
+        if (canaryBytes.length > fileCanary.max_bytes || canaryBytes.length !== fileCanary.size_bytes) {
+          throw Error('Trusted Canary size binding failed');
+        }
+        try { output.write(canaryBytes); }
         finally { output.close(); }
         resourceUri = 'file://' + fileCanaryPath;
         targetOrigin = 'file://' + String(target.getAbsolutePath());
@@ -473,44 +569,21 @@ def source(intent: IntentBinding, validation_id: str, task_id: str, session_id: 
           finally { pageOutput.close(); }
           view.loadUrl('file://' + String(page.getAbsolutePath()));
         }
-        const common = fileCommon(view, receiver, resourceUri, sourceOrigin, targetOrigin);
+        const common = fileCommon(view, retainedReceiver, resourceUri, sourceOrigin, targetOrigin);
         fileEventContext = common;
+        emit('file_access_fixture_ready', {fixture_id:fileFixture.fixture_id, request:common});
         if (fileFixture.scenario === 'CONFIG_ENABLED_NO_ACCESS') {
           fileEvent('file_access_fixture_complete', {});
           cleanupFileAccessFixture();
           return;
         }
-        setTimeout(function () {
-          const expression = '(function(){try{var x=new XMLHttpRequest();x.open("GET",' + JSON.stringify(common.request_uri) + ',false);x.send(null);' +
-            'return JSON.stringify({status:"LOADED",content:x.responseText});}catch(e){return JSON.stringify({status:"DENIED"});}})();';
-          fileEvent('file_access_attempt', {access_attempted:true});
-          try {
-            view.evaluateJavascript(expression, {onReceiveValue:function (raw) {
-              try {
-                let parsed = null;
-                try { parsed = JSON.parse(JSON.parse(String(raw))); } catch (_) {}
-                const hash = parsed !== null && parsed.status === 'LOADED' && typeof parsed.content === 'string' ? sha256Text(parsed.content) : null;
-                fileEvent('file_access_callback', {callback_status:parsed === null ? 'ERROR' : parsed.status, observed_content_hash:hash});
-                fileEvent('file_access_fixture_complete', {});
-              } catch (error) { fileEvent('file_access_error', {detail:String(error), fixture_id:fileFixture.fixture_id}); }
-              finally { cleanupFileAccessFixture(); }
-            }});
-          } catch (error) {
-            fileEvent('file_access_error', {detail:String(error), fixture_id:fileFixture.fixture_id});
-            cleanupFileAccessFixture();
-          }
-        }, 100);
-        setTimeout(function () {
-          if (!fileCleanupDone) {
-            fileEvent('file_access_error', {detail:'Controlled File Access request timed out', fixture_id:fileFixture.fixture_id});
-            cleanupFileAccessFixture();
-          }
-        }, 900);
       } catch (error) {
         fileEvent('file_access_error', {detail:String(error), fixture_id:fileFixture.fixture_id});
         cleanupFileAccessFixture();
       }
-    });
+    };
+    if (Java.isMainThread()) createFixture();
+    else Java.scheduleOnMainThread(createFixture);
   }
   function optionalHook(name, install) {
     try { install(); installed.push(name); }
@@ -617,7 +690,6 @@ def source(intent: IntentBinding, validation_id: str, task_id: str, session_id: 
 
   let resolverMatched = false;
   if (binding.intent_type === 'DEEP_LINK') {
-    // No Component and no Package are set on this implicit Intent.
     const manager = app.getPackageManager();
     const matches = manager.queryIntentActivities(value, 0);
     const ResolveInfo = Java.use('android.content.pm.ResolveInfo');
@@ -658,7 +730,7 @@ def source(intent: IntentBinding, validation_id: str, task_id: str, session_id: 
   let count = 0;
   const timer = setInterval(function () {
     count += 1;
-    if (count >= 20 && !finished) {
+    if (count >= (fileFixture === null ? 20 : 60) && !finished) {
       finished = true;
       clearInterval(timer);
       emit('runtime_task_complete', {sent:sent});
@@ -959,7 +1031,7 @@ def read_events(
             allowed = common | {
                 "dispatch_id", "hook", "observed_url", "event_monotonic_ms",
                 "activity_class", "activity_instance_id", "activity_lifecycle_state",
-                "context_class", "attribution_hint", "webview_instance_id",
+                "context_class", "attribution_hint", "webview_instance_id", "controlled_fixture_id",
             }
             if kind == "webview_invocation":
                 allowed |= {"webview_instance", "method"}
@@ -971,6 +1043,7 @@ def read_events(
                     or not _optional_text(payload.get("activity_lifecycle_state"), 64)
                     or not _optional_text(payload.get("webview_instance"), 128)
                     or not _optional_text(payload.get("webview_instance_id"), 128)
+                    or not _optional_text(payload.get("controlled_fixture_id"), 128)
                     or payload.get("attribution_hint", "UNSPECIFIED") not in {"UNSPECIFIED", "AMBIGUOUS_ATTRIBUTION"}
                     or payload.get("dispatch_id") not in (None, record.intent.dispatch_id)):
                 return False
@@ -1021,6 +1094,7 @@ def read_events(
                 return False
         elif kind in {"file_access_attempt", "file_access_native_observation", "file_access_callback",
                       "file_access_request_observation", "file_access_renderer_observation",
+                      "file_access_renderer_ready", "file_access_renderer_bound", "file_access_fixture_ready",
                       "file_access_fixture_complete", "file_access_cleanup", "file_access_unsupported",
                       "file_access_error"} and hooks_seen:
             # Preserve governed raw Fixture messages for the independent Phase 3F-2
@@ -1030,13 +1104,43 @@ def read_events(
             if fixture is None or payload.get("fixture_id") != fixture.fixture_id:
                 return False
             if kind == "file_access_error":
-                if not _optional_text(payload.get("detail"), 1000):
+                if (set(payload) != common | {"fixture_id", "detail"}
+                        or not _optional_text(payload.get("detail"), 1000)):
                     return False
                 continue
             if kind == "file_access_unsupported":
                 if (payload.get("support_status") != "UNSUPPORTED"
                         or payload.get("scenario") != fixture.scenario.value
                         or not _optional_text(payload.get("detail"), 1000)):
+                    return False
+                continue
+            if kind == "file_access_renderer_ready":
+                source_process = payload.get("source_process")
+                identities = payload.get("hook_identities")
+                if (set(payload) != common | {"fixture_id", "execution_id", "process_identity", "source_process",
+                                              "hook", "hook_identities", "observation_timestamp"}
+                        or payload.get("execution_id") != record.execution_id
+                        or payload.get("hook") != "chromium.renderer.CanaryAccess"
+                        or not _optional_text(payload.get("process_identity"), 512)
+                        or payload.get("process_identity") == record.target.process_identity
+                        or not isinstance(source_process, dict)
+                        or set(source_process) != {"pid", "name", "arch", "platform", "applications"}
+                        or type(source_process.get("pid")) is not int
+                        or source_process["pid"] <= 0 or source_process["pid"] == record.target.pid
+                        or "sandboxed_process" not in str(source_process.get("name"))
+                        or source_process.get("applications") != [record.target_package]
+                        or not isinstance(identities, dict) or not identities
+                        or not all(isinstance(key, str) and isinstance(value, str) and value
+                                   for key, value in identities.items())
+                        or not _optional_text(payload.get("observation_timestamp"), 64)):
+                    return False
+                report.hook_statuses["chromium.renderer.CanaryAccess"] = "INSTALLED"
+                continue
+            if kind == "file_access_fixture_ready":
+                request = payload.get("request")
+                if (set(payload) != common | {"fixture_id", "request"}
+                        or not isinstance(request, dict) or request.get("fixture_id") != fixture.fixture_id
+                        or request.get("scenario") != fixture.scenario.value):
                     return False
                 continue
             if kind == "file_access_cleanup" and "dispatch_id" not in payload:
@@ -1052,8 +1156,11 @@ def read_events(
                 "file_access_attempt": {"access_attempted"},
                 "file_access_request_observation": {"request_observed"},
                 "file_access_native_observation": {"native_result", "native_error", "hook", "method", "process_scope"},
-                "file_access_renderer_observation": {"renderer_result", "renderer_evidence", "hook", "method"},
-                "file_access_callback": {"callback_status", "observed_content_hash"},
+                "file_access_renderer_observation": {"renderer_result", "renderer_evidence", "hook", "method",
+                    "execution_id", "process_identity", "source_process", "observation_timestamp", "hook_identity"},
+                "file_access_renderer_bound": {"hook", "hook_identities", "execution_id", "process_identity",
+                    "source_process", "observation_timestamp"},
+                "file_access_callback": {"callback_status", "observed_content_base64"},
                 "file_access_fixture_complete": set(),
                 "file_access_cleanup": {"cleanup_status", "cleanup_errors"},
             }[kind]

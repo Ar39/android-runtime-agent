@@ -586,6 +586,10 @@ class ActiveValidationEngine:
         }
         if record.file_access_fixture is not None:
             metadata["controlled_file_access_fixture"] = True
+            metadata["active_delivery_binding"] = delivery.envelope(
+                record.intent, record.validation_id, record.runtime_task_id, record.session_id,
+                file_access_fixture=record.file_access_fixture,
+            )
         parameters = FridaScriptInput(
             script_id=artifact.script_id,
             script_version=1,

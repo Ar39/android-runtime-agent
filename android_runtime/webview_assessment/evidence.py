@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 
 from ..scripts.models import compute_script_hash
+from ..active.canary import controlled_canary
 from .assessment import classify_url
 from .models import PostureObservation, verified_identity_errors
 
@@ -82,6 +83,7 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
     }
     if validation.get("file_access_fixture") is not None:
         expected_binding["file_access_fixture"] = validation["file_access_fixture"]
+        expected_binding["file_access_canary"] = controlled_canary()
     checks = {
         "execution_identity_valid": evidence.get("execution_id") == task_document["result"].get("script_execution_id"),
         "task_result_succeeded": task_document["result"].get("status") == "SUCCEEDED",
@@ -153,6 +155,7 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
     file_access_events = []
     file_access_errors = []
     file_access_unsupported = []
+    renderer_hooks = []
     raw_valid = True
 
     def target_receipt(payload, index, wall):
@@ -175,11 +178,25 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
             return None
         if wid not in instances:
             instances[wid] = {"webview_instance_id": wid, "activity_instance_id": aid,
+                              "controlled_fixture_id": None,
                               "properties": [], "interfaces": [], "navigations": []}
         elif instances[wid]["activity_instance_id"] != aid:
             instance_errors.append("WebView instance was reused across different Activity instances")
             return None
         return instances[wid]
+
+    def bind_controlled_fixture(instance, payload):
+        fixture_id = payload.get("controlled_fixture_id")
+        if fixture_id is not None and (not isinstance(fixture_id, str) or not fixture_id):
+            instance_errors.append("Invalid controlled Fixture identity")
+            return False
+        previous = instance.get("controlled_fixture_id")
+        if previous is not None and fixture_id is not None and previous != fixture_id:
+            instance_errors.append("WebView controlled Fixture identity changed")
+            return False
+        if fixture_id is not None:
+            instance["controlled_fixture_id"] = fixture_id
+        return True
 
     for index, message, payload, wall, ref in parsed:
         kind = payload.get("type")
@@ -270,7 +287,7 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
             item = _observation("NAVIGATION", "navigationUrl", url, "OBSERVED", method, payload, message, ref,
                                 **classify_url(url))
             target_instance = instance_for(wid, aid)
-            if target_instance is not None:
+            if target_instance is not None and bind_controlled_fixture(target_instance, payload):
                 target_instance["navigations"].append(item)
         elif kind == "webview_settings_observation":
             wid, aid = payload.get("webview_instance_id"), payload.get("activity_instance_id")
@@ -307,7 +324,7 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
                 canonical.append(_observation("SETTING", name, value, status, getter, payload, message, ref,
                                               error=prop.get("error")))
             target_instance = instance_for(wid, aid)
-            if target_instance is not None:
+            if target_instance is not None and bind_controlled_fixture(target_instance, payload):
                 target_instance["properties"].extend(canonical)
         elif kind == "webview_debugging_observation":
             prop = payload.get("property") or {}
@@ -353,8 +370,23 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
             target_instance = instance_for(wid, aid)
             if target_instance is not None:
                 target_instance["interfaces"].append(item)
+        elif kind == "file_access_renderer_ready":
+            process = payload.get("source_process") or {}
+            identities = payload.get("hook_identities") or {}
+            if (payload.get("fixture_id") != (validation.get("file_access_fixture") or {}).get("fixture_id")
+                    or payload.get("execution_id") != execution_id
+                    or payload.get("hook") != "chromium.renderer.CanaryAccess"
+                    or type(process.get("pid")) is not int or process.get("pid") == target.get("pid")
+                    or "sandboxed_process" not in str(process.get("name"))
+                    or process.get("applications") != [target.get("package_name")]
+                    or not payload.get("process_identity") or not identities):
+                instance_errors.append(f"Invalid Renderer Hook installation Evidence at message {index}")
+                continue
+            installed.add("chromium.renderer.CanaryAccess")
+            renderer_hooks.append({**payload, "evidence_ref": ref, "timestamp": wall.isoformat(), "message_index": index})
         elif kind in {"file_access_attempt", "file_access_native_observation", "file_access_callback",
                       "file_access_request_observation", "file_access_renderer_observation",
+                      "file_access_renderer_bound",
                       "file_access_fixture_complete", "file_access_cleanup"}:
             if kind == "file_access_cleanup" and payload.get("webview_instance_id") is None:
                 file_access_events.append({**payload, "evidence_ref": ref,
@@ -370,7 +402,7 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
                 or hook == "java.io.FileInputStream" and hook in installed
             )
             renderer_hook_valid = (
-                kind != "file_access_renderer_observation"
+                kind not in {"file_access_renderer_observation", "file_access_renderer_bound"}
                 or hook == "chromium.renderer.CanaryAccess" and hook in installed
             )
             request_hook_valid = (
@@ -477,6 +509,7 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
         "file_access_events": file_access_events,
         "file_access_errors": file_access_errors,
         "file_access_unsupported": file_access_unsupported,
+        "renderer_hooks": renderer_hooks,
         "validated_at": datetime.now(timezone.utc),
         "files": {name: _file(path) for name, path in {
             "validation": validation_path, "task_result": task_path, "script_evidence": evidence_path,

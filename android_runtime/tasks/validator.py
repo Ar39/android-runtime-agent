@@ -294,8 +294,6 @@ class TaskValidator:
                         {"task_id": task.task_id},
                     )
                 self.active_validation.validate_execution_task(task, parameters, session)
-            elif DEFAULT_INSECURESHOP_PACKAGE in (task.target.package_name, task.target.process_name):
-                raise conflict("ACTIVE_INSTALLED_APP_SCRIPT_BLOCKED", "InsecureShop Active Validation forbids caller-supplied Scripts", {})
         elif task.task_type == TaskType.INTENT_RUNTIME_OBSERVATION:
             assert isinstance(parameters, IntentObservationTaskParameters)
             self._validate_surface_reference(task, parameters)

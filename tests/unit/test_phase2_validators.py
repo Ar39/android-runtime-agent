@@ -62,6 +62,17 @@ def test_target_and_script_validation_success(validator_harness):
     assert result.sandbox_guarantee == "NOT_GUARANTEED"
 
 
+@pytest.mark.parametrize("package", ["com.insecureshop", "com.other.installed.app"])
+def test_installed_app_dynamic_script_source_is_not_blocked(validator_harness, package):
+    validator, _, _, session = validator_harness
+    session.package_name = package
+    session.process_name = package
+    validated = validator.validate(script_task(session))
+    assert validated.session.package_name == package
+    assert validated.script_contract is not None
+    assert validated.script_contract.source == script_task(session).parameters["source"]
+
+
 def test_session_not_found(validator_harness):
     validator, sessions, _, session = validator_harness
     sessions.get_session.side_effect = not_found("SESSION_NOT_FOUND", "missing")

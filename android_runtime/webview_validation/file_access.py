@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import base64
 from datetime import datetime
 import hashlib
 from pathlib import PurePosixPath
 from urllib.parse import unquote, urlsplit
 
+from ..active.canary import controlled_request_identity, independent_content_hash
 from ..active.models import FILE_ACCESS_CANARY_CONTENT, FileAccessScenario
 from ..webview_assessment.models import verified_identity_errors
 from .bridge import _candidate_identity_errors, _independently_matching_webviews
@@ -24,12 +26,13 @@ REQUIRED_SETTINGS = (
 
 
 def request_identity(identity, plan, fixture, webview_instance_id):
-    """Recompute the stable request ID from trusted identities, never from time proximity."""
-    material = "\0".join((
-        identity.get("validation_id") or "", identity.get("task_id") or "", plan.target_binding.dispatch_id,
-        fixture.fixture_id, fixture.scenario.value, webview_instance_id, CANARY_ID,
-    ))
-    return "RFA_" + hashlib.sha256(material.encode()).hexdigest()[:32]
+    """Recompute the Python-owned stable Request ID from trusted identities."""
+    binding = {
+        "validation_id": identity.get("validation_id"), "task_id": identity.get("task_id"),
+        "dispatch_id": plan.target_binding.dispatch_id,
+        "file_access_fixture": {"fixture_id": fixture.fixture_id, "scenario": fixture.scenario.value},
+    }
+    return controlled_request_identity(binding, webview_instance_id)
 
 
 def _policy(fixture):
@@ -170,16 +173,24 @@ def verify_file_access_boundary(
         "evidence_refs_unique": True,
         "fixture_completed": False,
         "renderer_evidence_valid": False,
+        "renderer_process_identity_valid": True,
+        "renderer_request_binding_valid": True,
+        "callback_content_independently_valid": True,
+        "execution_evidence_current": bool(
+            verified.get("checks", {}).get("execution_identity_valid", True) is True
+            and context.get("execution_id") == identity.get("execution_id")
+        ),
     }
     limitations = list(candidate_errors)
     if len(matches) > 1:
         limitations.append("Independent Runtime Evidence contains multiple matching WebViews")
 
     events = list(verified.get("file_access_events") or [])
-    groups = {name: [] for name in ("attempt", "request", "native", "renderer", "callback", "complete", "cleanup")}
+    groups = {name: [] for name in ("attempt", "request", "native", "renderer", "renderer_bound", "callback", "complete", "cleanup")}
     kinds = {
         "file_access_attempt": "attempt", "file_access_request_observation": "request",
         "file_access_native_observation": "native", "file_access_renderer_observation": "renderer",
+        "file_access_renderer_bound": "renderer_bound",
         "file_access_callback": "callback", "file_access_fixture_complete": "complete",
         "file_access_cleanup": "cleanup",
     }
@@ -248,18 +259,49 @@ def verify_file_access_boundary(
             and (kind != "native" or event.get("hook") == "java.io.FileInputStream" and event.get("method") == "$init")
             and (kind != "renderer" or event.get("renderer_evidence") is True)
             and (kind != "renderer" or event.get("renderer_result") in {"ALLOWED", "DENIED"})
-            and (kind != "renderer" or event.get("hook") == "chromium.renderer.CanaryAccess" and event.get("method") == "observe")
-            and (kind != "renderer" or "chromium.renderer.CanaryAccess" in (verified.get("installed_hooks") or []))
+            and (kind != "renderer" or event.get("hook") == "chromium.renderer.CanaryAccess"
+                 and event.get("method") in {"open", "open64", "openat"})
+            and (kind not in {"renderer", "renderer_bound"} or bool(verified.get("renderer_hooks")))
             and (kind != "callback" or event.get("callback_status") in {"LOADED", "DENIED", "ERROR"})
             and (kind != "callback" or "WebView.evaluateJavascript" in (verified.get("installed_hooks") or []))
         )
-        content_hash = event.get("observed_content_hash")
-        if content_hash is not None and (not isinstance(content_hash, str) or len(content_hash) != 64
-                                         or any(c not in "0123456789abcdef" for c in content_hash)):
-            semantic_valid = False
+        content_hash = None
+        content_independently_verified = False
+        if kind == "callback":
+            encoded = event.get("observed_content_base64")
+            if event.get("callback_status") == "LOADED":
+                content_hash, content_error = independent_content_hash(encoded)
+                if content_error is not None or content_hash != CANARY_SHA256:
+                    checks["callback_content_independently_valid"] = False
+                    semantic_valid = False
+                    limitations.append("Callback content failed independent Python decoding, size or trusted Canary SHA-256 verification")
+                else:
+                    content_independently_verified = True
+            elif encoded is not None:
+                checks["callback_content_independently_valid"] = False
+                semantic_valid = False
+        if kind in {"renderer", "renderer_bound"}:
+            source_process = event.get("source_process")
+            process_valid = bool(
+                event.get("execution_id") == identity.get("execution_id")
+                and isinstance(event.get("process_identity"), str)
+                and event.get("process_identity") != target.process_identity
+                and isinstance(source_process, dict)
+                and type(source_process.get("pid")) is int and source_process.get("pid") > 0
+                and source_process.get("pid") != context.get("pid")
+                and "sandboxed_process" in str(source_process.get("name"))
+                and source_process.get("applications") == [target.package_name]
+                and _event_time({"timestamp": event.get("observation_timestamp")}) is not None
+            )
+            if not process_valid:
+                checks["renderer_process_identity_valid"] = False
+                semantic_valid = False
+                limitations.append("Renderer Evidence is not bound to a distinct sandboxed Renderer Process")
         if not semantic_valid:
             checks["file_event_identity_valid"] = False
             limitations.append("File Access event semantics, Hook or Canary Hash are invalid")
+            continue
+        if kind == "renderer_bound":
             continue
         role = {"attempt": "WEBVIEW_REQUEST", "request": "WEBVIEW_REQUEST", "native": "APP_PROCESS_ONLY",
                 "renderer": "RENDERER", "callback": "CALLBACK", "complete": "LIFECYCLE", "cleanup": "LIFECYCLE"}[kind]
@@ -272,7 +314,9 @@ def verify_file_access_boundary(
             evidence_id="FAE_" + hashlib.sha256(f"{ref}:{kind}".encode()).hexdigest()[:24],
             evidence_ref=ref, execution_id=identity["execution_id"], dispatch_id=target.dispatch_id,
             device_id=target.device_id, package_name=target.package_name, apk_sha256=target.apk_sha256,
-            session_id=target.session_id, process_id=context["pid"], process_identity=target.process_identity,
+            session_id=target.session_id,
+            process_id=event.get("source_process", {}).get("pid") if kind == "renderer" else context["pid"],
+            process_identity=event.get("process_identity") if kind == "renderer" else target.process_identity,
             candidate_id=candidate_id, plan_id=plan.plan_id, runtime_candidate_id=plan.runtime_candidate_id,
             runtime_plan_id=plan.runtime_plan_id, script_artifact_id=artifact.artifact_id,
             runtime_webview_instance_id=selected[0], runtime_activity_instance_id=selected[1],
@@ -281,11 +325,43 @@ def verify_file_access_boundary(
             source_origin=event.get("source_origin"), target_origin=event.get("target_origin"), access_type="FILE",
             access_attempted=kind not in {"complete", "cleanup"}, access_observed=kind == "renderer",
             access_result=result, observed_content_hash=content_hash, timestamp=_event_time(event),
+            source_process=event.get("source_process") if kind == "renderer" else None,
+            observation_timestamp=_event_time({"timestamp": event.get("observation_timestamp")}) if kind == "renderer" else None,
+            renderer_result=event.get("renderer_result") if kind == "renderer" else None,
+            hook_identity=event.get("hook_identity") if kind == "renderer" else None,
+            callback_content_independently_verified=content_independently_verified,
             event_monotonic_ms=event["event_monotonic_ms"], observation_scope=role,
             confidence="HIGH" if kind == "renderer" else "LOW" if kind == "native" else "MEDIUM",
             limitations=(["App-process Hook is not Renderer proof"] if kind == "native" else
-                         ["Callback content is not independently sufficient"] if kind == "callback" else []),
+                         [] if kind == "callback" and content_independently_verified else
+                         ["Callback content was not independently verified"] if kind == "callback" else []),
         ))
+
+    if selected is not None and (groups["renderer"] or groups["renderer_bound"]):
+        ready = verified.get("renderer_hooks") or []
+        bound = groups["renderer_bound"]
+        binding_valid = len(groups["renderer"]) == 1 and len(bound) == 1
+        if binding_valid:
+            renderer = groups["renderer"][0]
+            bound_event = bound[0]
+            matching_ready = [item for item in ready if (
+                item.get("execution_id") == identity.get("execution_id")
+                and item.get("process_identity") == renderer.get("process_identity")
+                and item.get("source_process") == renderer.get("source_process")
+                and renderer.get("hook_identity") in (item.get("hook_identities") or {}).values()
+            )]
+            binding_valid = bool(
+                len(matching_ready) == 1
+                and bound_event.get("process_identity") == renderer.get("process_identity")
+                and bound_event.get("source_process") == renderer.get("source_process")
+                and bound_event.get("request_id") == renderer.get("request_id") == expected_request_id
+                and bound_event.get("webview_instance_id") == renderer.get("webview_instance_id")
+                and bound_event.get("message_index") < renderer.get("message_index")
+                and matching_ready[0].get("message_index") < bound_event.get("message_index")
+            )
+        checks["renderer_request_binding_valid"] = binding_valid
+        if not binding_valid:
+            limitations.append("Renderer Hook Ready, Request binding and native Observation do not form a unique chain")
 
     checks["evidence_refs_unique"] = bool(len(refs) == len(set(refs)) and None not in refs)
     checks["fixture_completed"] = len(groups["complete"]) == 1 or unsupported
@@ -293,17 +369,19 @@ def verify_file_access_boundary(
         len(groups["renderer"]) == 1 and groups["renderer"][0].get("renderer_evidence") is True
         and groups["renderer"][0].get("request_id") == expected_request_id
         and checks["request_identity_valid"] and checks["file_event_identity_valid"]
+        and checks["renderer_process_identity_valid"] and checks["renderer_request_binding_valid"]
     )
     no_access = fixture is not None and fixture.scenario == FileAccessScenario.CONFIG_ENABLED_NO_ACCESS
     expected_counts = {"attempt": 0 if no_access else 1, "request": 0 if no_access else 1,
-                       "renderer": 0 if no_access else 1, "callback": 0 if no_access else 1, "complete": 0 if unsupported else 1}
+                       "renderer": 0 if no_access else 1, "renderer_bound": 0 if no_access else 1,
+                       "callback": 0 if no_access else 1, "complete": 0 if unsupported else 1}
     for name, maximum in expected_counts.items():
         if len(groups[name]) > maximum:
             checks["file_event_temporal_valid"] = False
             limitations.append(f"Duplicate or unexpected {name} Evidence")
     if len(groups["native"]) > 1 or len(groups["cleanup"]) > 1:
         checks["file_event_temporal_valid"] = False
-    sequence = [groups[name][0] for name in ("attempt", "request", "renderer", "callback", "complete") if groups[name]]
+    sequence = [groups[name][0] for name in ("attempt", "request", "renderer_bound", "renderer", "callback", "complete") if groups[name]]
     if any(sequence[index]["message_index"] >= sequence[index + 1]["message_index"] for index in range(len(sequence) - 1)):
         checks["file_event_temporal_valid"] = False
         limitations.append("Request/Renderer/Callback events are not in trusted original message order")
@@ -323,7 +401,8 @@ def verify_file_access_boundary(
         "independent_identity_valid", "candidate_identity_valid", "plan_identity_binding_valid",
         "target_context_binding_valid", "artifact_execution_binding_valid", "authorization_scope_valid",
         "fixture_binding_valid", "request_identity_valid", "file_event_identity_valid", "file_event_temporal_valid",
-        "source_origin_valid", "target_origin_valid", "evidence_refs_unique",
+        "source_origin_valid", "target_origin_valid", "evidence_refs_unique", "execution_evidence_current",
+        "renderer_process_identity_valid", "renderer_request_binding_valid", "callback_content_independently_valid",
     )
     if (not checks["raw_evidence_chain_complete"] or any(not checks[name] for name in security_checks)
             or configuration_complete and not checks["current_configuration_matches_fixture"]):
@@ -354,7 +433,9 @@ def verify_file_access_boundary(
     else:
         renderer = groups["renderer"][0]
         callback = groups["callback"][0]
-        allowed = renderer.get("renderer_result") == "ALLOWED" and callback.get("callback_status") == "LOADED" and callback.get("observed_content_hash") == CANARY_SHA256
+        allowed = (renderer.get("renderer_result") == "ALLOWED" and callback.get("callback_status") == "LOADED"
+                   and any(item.observation_scope == "CALLBACK" and item.callback_content_independently_verified
+                           and item.observed_content_hash == CANARY_SHA256 for item in observations))
         denied = renderer.get("renderer_result") == "DENIED" and callback.get("callback_status") == "DENIED"
         if allowed:
             status = "ACCESS_ALLOWED"

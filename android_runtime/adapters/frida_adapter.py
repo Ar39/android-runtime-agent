@@ -7,6 +7,7 @@ functionality is exposed by this module.
 from __future__ import annotations
 
 import math
+import re
 import threading
 import uuid
 from dataclasses import dataclass
@@ -91,7 +92,7 @@ class FridaAdapter:
     def get_frida_version(self) -> str:
         return str(self._require_client().__version__)
 
-    def _call_with_deadline(self, function: Callable[..., Any], *args: Any) -> Any:
+    def _call_with_deadline(self, function: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
         client = self._require_client()
         cancellable = client.Cancellable()
         timer = threading.Timer(self.timeout_seconds, cancellable.cancel)
@@ -99,7 +100,7 @@ class FridaAdapter:
         timer.start()
         try:
             try:
-                return function(*args, cancellable=cancellable)
+                return function(*args, cancellable=cancellable, **kwargs)
             except (TypeError, AttributeError) as exc:
                 # Frida 17.31 exposes some Device methods directly from C. It
                 # either rejects the keyword or tries to set it on an options
@@ -112,7 +113,7 @@ class FridaAdapter:
                 # New direct methods still honor Frida's thread-local
                 # Cancellable even though they reject the keyword/options key.
                 with cancellable:
-                    return function(*args)
+                    return function(*args, **kwargs)
         finally:
             timer.cancel()
 
@@ -494,6 +495,19 @@ class FridaAdapter:
             loaded=False,
             destroyed=False,
         )
+
+    def bind_file_access_request(self, execution_id: str, request_id: str) -> dict:
+        """Set only the Python-computed Request ID on an active fixed Fixture."""
+        if not isinstance(request_id, str) or not re.fullmatch(r"RFA_[0-9a-f]{32}", request_id):
+            raise invalid_argument("request_id", "A canonical controlled Request ID is required")
+        with self._lock:
+            handle = self._scripts.get(execution_id)
+            if handle is None or not handle.loaded or handle.destroyed or handle.script is None:
+                raise conflict("SCRIPT_EXECUTION_NOT_READY", "The controlled Fixture Script is not actively loaded")
+        result = self._call_with_deadline(handle.script.exports_sync.bind_request, request_id)
+        if not isinstance(result, dict) or result.get("request_id") != request_id:
+            raise RuntimeEngineError("FIXTURE_REQUEST_BINDING_FAILED", "The Fixture rejected the Python Request identity")
+        return result
 
     def load_script(self, execution_id: str) -> FridaScriptRuntimeStatus:
         try:

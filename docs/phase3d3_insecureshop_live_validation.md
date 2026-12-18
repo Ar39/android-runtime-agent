@@ -92,7 +92,7 @@ Runner 不下载 APK，不用 `-r` 覆盖安装，已安装任何版本都会拒
 - Approval 绑定 Validation、Device、Package、APK SHA-256、Process Identity、Session、Candidate、Plan、action、categories、URI、目标 Activity、Capability、Script Hash 和过期时间。
 - prepare、authorize、submit 和 Worker 执行前都重新核对 Candidate/Plan 与设备 APK；TaskValidator 在 `before_load` 再次授权。
 - 固定服务器生成 Artifact、归档 source/hash 验证、确定性 Task ID、幂等提交、取消、超时和重启失效。
-- InsecureShop 普通 `FRIDA_SCRIPT_EXECUTE` 与 Hermes 自定义 Script 入口被拒绝。没有通用 ADB Intent 或 Hermes 直执行旁路。
+- Phase 3F-2 起，InsecureShop 与其他已安装 App 的 caller-supplied 动态 `FRIDA_SCRIPT_EXECUTE` 统一经 TaskManager、Script Governance 和 Frida Runtime 执行，不要求预先登记。Hermes 仍不能获得通用 ADB Intent、通用 shell 或 Frida Session 直执行旁路。
 - 目标只限 InsecureShop 主进程；本次工作没有扩展成任意业务 App 扫描或漏洞利用。
 
 ## Delivery 与 WebView 证据边界

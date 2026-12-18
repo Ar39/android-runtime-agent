@@ -1,4 +1,5 @@
 from copy import deepcopy
+import base64
 from datetime import timedelta
 import json
 from pathlib import Path
@@ -6,7 +7,7 @@ from pathlib import Path
 import jsonschema
 import pytest
 
-from android_runtime.active.models import FileAccessFixtureBinding
+from android_runtime.active.models import FILE_ACCESS_CANARY_CONTENT, FileAccessFixtureBinding
 from android_runtime.webview_assessment.models import PostureObservation
 from android_runtime.webview_validation import verify_file_access_boundary
 from android_runtime.webview_validation.file_access import CANARY_ID, CANARY_SHA256, request_identity
@@ -95,9 +96,19 @@ def event(kind, scenario="SAME_ORIGIN", mono=100, index=5, **changes):
                      hook="java.io.FileInputStream", method="$init")
     elif kind == "file_access_renderer_observation":
         value.update(renderer_result="ALLOWED", renderer_evidence=True,
-                     hook="chromium.renderer.CanaryAccess", method="observe")
+                     hook="chromium.renderer.CanaryAccess", method="openat",
+                     execution_id=IDENTITY["execution_id"], process_identity="renderer-process",
+                     source_process={"pid": 456, "name": "com.google.android.webview:sandboxed_process0", "arch": "arm64", "platform": "linux", "applications": ["com.insecureshop"]},
+                     observation_timestamp=value["timestamp"], hook_identity="native://openat@0x1234/pid/456")
+    elif kind == "file_access_renderer_bound":
+        value.update(hook="chromium.renderer.CanaryAccess", execution_id=IDENTITY["execution_id"],
+                     process_identity="renderer-process",
+                     source_process={"pid": 456, "name": "com.google.android.webview:sandboxed_process0", "arch": "arm64", "platform": "linux", "applications": ["com.insecureshop"]},
+                     observation_timestamp=value["timestamp"],
+                     hook_identities={"openat": "native://openat@0x1234/pid/456"})
     elif kind == "file_access_callback":
-        value.update(callback_status="LOADED", observed_content_hash=CANARY_SHA256)
+        value.update(callback_status="LOADED",
+                     observed_content_base64=base64.b64encode(FILE_ACCESS_CANARY_CONTENT.encode()).decode())
     elif kind == "file_access_cleanup":
         value.update(cleanup_status="COMPLETE", cleanup_errors=[])
     value.update(changes)
@@ -108,9 +119,10 @@ def event_of(data, kind):
     return next(item for item in data["file_access_events"] if item["type"] == kind)
 
 
-def evidence(scenario="SAME_ORIGIN", kinds=("attempt", "request", "native", "renderer", "callback", "complete", "cleanup")):
+def evidence(scenario="SAME_ORIGIN", kinds=("attempt", "request", "native", "renderer_bound", "renderer", "callback", "complete", "cleanup")):
     names = {"attempt": "file_access_attempt", "request": "file_access_request_observation",
              "native": "file_access_native_observation", "renderer": "file_access_renderer_observation",
+             "renderer_bound": "file_access_renderer_bound",
              "callback": "file_access_callback", "complete": "file_access_fixture_complete",
              "cleanup": "file_access_cleanup"}
     events = [event(names[kind], scenario, mono=100 + offset, index=5 + offset)
@@ -124,7 +136,16 @@ def evidence(scenario="SAME_ORIGIN", kinds=("attempt", "request", "native", "ren
     data["file_access_unsupported"] = []
     data["file_access_events"] = events
     data["installed_hooks"].extend(["WebView.evaluateJavascript", "WebViewClient.shouldInterceptRequest",
-                                    "java.io.FileInputStream", "chromium.renderer.CanaryAccess"])
+                                    "java.io.FileInputStream"])
+    data["renderer_hooks"] = [{
+        "type": "file_access_renderer_ready", "fixture_id": FIXTURE_ID, "execution_id": IDENTITY["execution_id"],
+        "process_identity": "renderer-process",
+        "source_process": {"pid": 456, "name": "com.google.android.webview:sandboxed_process0", "arch": "arm64", "platform": "linux", "applications": ["com.insecureshop"]},
+        "hook": "chromium.renderer.CanaryAccess", "hook_identities": {"openat": "native://openat@0x1234/pid/456"},
+        "observation_timestamp": NOW.isoformat(), "message_index": 4,
+        "evidence_ref": f"script://{IDENTITY['execution_id']}/message/4", "timestamp": NOW.isoformat(),
+    }] if "renderer" in kinds else []
+    data["instances"][0]["controlled_fixture_id"] = FIXTURE_ID
     data["instances"][0]["properties"] = settings(scenario)
     source_url = "https://phase3f2.invalid" if scenario in {"CONTENT_URI", "FILE_ORIGIN"} else f"{ROOT}/source/page.html"
     data["instances"][0]["navigations"] = [PostureObservation(
@@ -174,7 +195,7 @@ def test_content_is_unsupported_and_renderer_denial_is_reconstructed():
     denied_data = evidence("CONFIG_DISABLED_DENIED")
     event_of(denied_data, "file_access_native_observation")["native_result"] = "DENIED"
     event_of(denied_data, "file_access_renderer_observation")["renderer_result"] = "DENIED"
-    event_of(denied_data, "file_access_callback").update(callback_status="DENIED", observed_content_hash=None)
+    event_of(denied_data, "file_access_callback").update(callback_status="DENIED", observed_content_base64=None)
     denied = verify(denied_data, "CONFIG_DISABLED_DENIED")
     assert denied.status == "ACCESS_DENIED" and denied.access_observed
     assert not denied.boundary_violation
@@ -291,15 +312,15 @@ def test_timeout_injection_failure_and_fixture_permission_failure_are_fail_close
     permission = evidence("CONFIG_DISABLED_DENIED")
     event_of(permission, "file_access_native_observation").update(native_result="DENIED", native_error="java.io.FileNotFoundException")
     event_of(permission, "file_access_renderer_observation")["renderer_result"] = "DENIED"
-    event_of(permission, "file_access_callback").update(callback_status="ERROR", observed_content_hash=None)
+    event_of(permission, "file_access_callback").update(callback_status="ERROR", observed_content_base64=None)
     result = verify(permission, "CONFIG_DISABLED_DENIED")
     assert result.status == "INSUFFICIENT_EVIDENCE" and not result.boundary_violation
 
 
 def test_tampered_or_missing_canary_hash_cannot_prove_allowed_access():
-    for value in ("0" * 64, None, "not-a-hash"):
+    for value in (base64.b64encode(b"wrong controlled content").decode(), None, "not-base64"):
         data = evidence()
-        event_of(data, "file_access_callback")["observed_content_hash"] = value
+        event_of(data, "file_access_callback")["observed_content_base64"] = value
         result = verify(data)
         assert result.status != "ACCESS_ALLOWED" and not result.boundary_violation
 
@@ -376,7 +397,8 @@ def test_app_process_hook_and_callback_without_renderer_are_insufficient():
 
 def test_renderer_hook_registration_failure_cannot_create_access_verdict():
     data = evidence()
-    data["installed_hooks"].remove("chromium.renderer.CanaryAccess")
+    data["renderer_hooks"] = []
+    data["installed_hooks"].append("chromium.renderer.CanaryAccess")
     result = verify(data)
     assert result.status == "BLOCKED"
     assert not result.verification_checks["renderer_evidence_valid"]
@@ -410,7 +432,7 @@ def test_risky_file_origin_executes_request_but_synthetic_success_is_not_a_real_
     assert not allowed.boundary_violation and allowed.security_outcome == "NOT_EVALUATED"
     denied_data = evidence("RISKY_FILE_ORIGIN_ACCESS")
     event_of(denied_data, "file_access_renderer_observation")["renderer_result"] = "DENIED"
-    event_of(denied_data, "file_access_callback").update(callback_status="DENIED", observed_content_hash=None)
+    event_of(denied_data, "file_access_callback").update(callback_status="DENIED", observed_content_base64=None)
     denied = verify(denied_data, "RISKY_FILE_ORIGIN_ACCESS")
     assert denied.status == "ACCESS_DENIED" and denied.configuration_risk == "CONFIGURATION_RISK"
     assert not denied.boundary_violation

@@ -106,6 +106,9 @@ def correlate_runtime_webview(candidate: WebViewValidationCandidate, plan: WebVi
                               verified: dict) -> RuntimeWebViewCorrelation:
     """Resolve current instances through trusted Activity/Dispatch/Execution/Target Evidence."""
     instances = list(verified.get("instances") or [])
+    if plan.file_access_fixture is not None:
+        instances = [item for item in instances
+                     if item.get("controlled_fixture_id") == plan.file_access_fixture.fixture_id]
     candidates = [item["webview_instance_id"] for item in instances if item.get("webview_instance_id")]
     context = verified.get("execution_context") or {}
     identity = verified.get("identity") or {}
@@ -128,7 +131,9 @@ def correlate_runtime_webview(candidate: WebViewValidationCandidate, plan: WebVi
     if not execution_and_target_valid:
         return RuntimeWebViewCorrelation(status="BLOCKED", reason="Current Execution/Target/Dispatch identity is inconsistent", **base)
     if not candidates:
-        return RuntimeWebViewCorrelation(status="NEED_MORE_EVIDENCE", reason="No current Runtime WebView instance was discovered", **base)
+        reason = ("No current controlled Fixture WebView with the exact Fixture identity was discovered"
+                  if plan.file_access_fixture is not None else "No current Runtime WebView instance was discovered")
+        return RuntimeWebViewCorrelation(status="NEED_MORE_EVIDENCE", reason=reason, **base)
     matched = []
     for instance in instances:
         wid, aid = instance.get("webview_instance_id"), instance.get("activity_instance_id")

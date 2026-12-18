@@ -34,6 +34,11 @@
       "title": "Apk Sha256",
       "type": "string"
     },
+    "callback_content_independently_verified": {
+      "default": false,
+      "title": "Callback Content Independently Verified",
+      "type": "boolean"
+    },
     "canary_id": {
       "title": "Canary Id",
       "type": "string"
@@ -86,6 +91,18 @@
       "title": "Fixture Id",
       "type": "string"
     },
+    "hook_identity": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Hook Identity"
+    },
     "limitations": {
       "items": {
         "type": "string"
@@ -103,6 +120,19 @@
       ],
       "title": "Observation Scope",
       "type": "string"
+    },
+    "observation_timestamp": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Observation Timestamp"
     },
     "observed_content_hash": {
       "anyOf": [
@@ -132,6 +162,22 @@
     "process_identity": {
       "title": "Process Identity",
       "type": "string"
+    },
+    "renderer_result": {
+      "anyOf": [
+        {
+          "enum": [
+            "ALLOWED",
+            "DENIED"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Renderer Result"
     },
     "request_id": {
       "title": "Request Id",
@@ -197,6 +243,19 @@
         }
       ],
       "title": "Source Origin"
+    },
+    "source_process": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Process"
     },
     "target_origin": {
       "anyOf": [

@@ -58,7 +58,11 @@ def _independently_matching_webviews(verified: dict, plan: WebViewValidationPlan
             or context.get("process_identity") != target.process_identity):
         return []
     matched = []
-    for instance in verified.get("instances") or []:
+    instances = verified.get("instances") or []
+    if plan.file_access_fixture is not None:
+        instances = [item for item in instances
+                     if item.get("controlled_fixture_id") == plan.file_access_fixture.fixture_id]
+    for instance in instances:
         wid = instance.get("webview_instance_id")
         aid = instance.get("activity_instance_id")
         if not isinstance(wid, str) or not wid or not isinstance(aid, str) or not aid:

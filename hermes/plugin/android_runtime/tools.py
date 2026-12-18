@@ -441,8 +441,6 @@ def android_execute_frida_script(args: dict, **kwargs: Any) -> str:
         required = {"session_id", "target", "source", "purpose", "capabilities", "script_version"}
         _validate_keys(args, allowed, required)
         target = _task_target(args)
-        if "com.insecureshop" in (target["package_name"], target["process_name"]):
-            raise ToolFailure("ACTIVE_INSTALLED_APP_SCRIPT_BLOCKED", "InsecureShop requires governed Active Validation")
         source = args.get("source")
         purpose = args.get("purpose")
         version = args.get("script_version")

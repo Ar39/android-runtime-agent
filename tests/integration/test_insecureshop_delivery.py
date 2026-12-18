@@ -1,16 +1,18 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
-import hashlib
 import json
+import base64
 import re
+import time
 
 import pytest
 
+from android_runtime.active.canary import controlled_request_identity
 from android_runtime.active.store import ActiveValidationStore
 from android_runtime.installed_apps import DEFAULT_INSECURESHOP_PACKAGE as PACKAGE
 from android_runtime.models import FridaScriptRuntimeStatus, ProcessInfo, utc_now
 from android_runtime.scripts.models import compute_script_hash
-from android_runtime.webview_validation.file_access import CANARY_ID, CANARY_SHA256
+from android_runtime.webview_validation.file_access import CANARY_ID
 from tests.integration.test_active_validation_api import (
     authorize_validation, issue_operator_token, wait_validation,
 )
@@ -160,6 +162,7 @@ def installed_case(request, client, runtime, monkeypatch):
                 monotonic = None
             emit("webview_invocation", dispatch_id=None if before else binding["dispatch_id"],
                  webview_instance=f"wv-{index}", webview_instance_id=f"wv-{index}",
+                 controlled_fixture_id=file_fixture["fixture_id"] if index == 1 and file_fixture is not None else None,
                  context_class=component, activity_class=activity_class,
                  activity_instance_id=activity_instance, activity_lifecycle_state="RESUMED",
                  attribution_hint=hint, event_monotonic_ms=monotonic,
@@ -236,10 +239,12 @@ def installed_case(request, client, runtime, monkeypatch):
                         target_origin = f"{root}/{directory}"
                         access_type, native_hook, native_method = "FILE", "java.io.FileInputStream", "$init"
                     file_common = dict((key, value) for key, value in common.items() if key != "activity_class")
-                    request_id = "RFA_" + hashlib.sha256("\0".join([
-                        binding["validation_id"], binding["task_id"], binding["dispatch_id"], fixture_id,
-                        scenario, "wv-1", CANARY_ID,
-                    ]).encode()).hexdigest()[:32]
+                    request_binding = {
+                        "validation_id": binding["validation_id"], "task_id": binding["task_id"],
+                        "dispatch_id": binding["dispatch_id"],
+                        "file_access_fixture": {"fixture_id": fixture_id, "scenario": scenario},
+                    }
+                    request_id = controlled_request_identity(request_binding, "wv-1")
                     file_common.update(fixture_id=fixture_id, scenario=scenario, resource_uri=resource,
                                        request_id=request_id, canary_id=CANARY_ID,
                                        request_uri=f"{resource}?request_id={request_id}",
@@ -267,7 +272,7 @@ def installed_case(request, client, runtime, monkeypatch):
                         if behavior != "ATTEMPT_ONLY":
                             emit("file_access_callback", **file_common,
                                  callback_status="DENIED" if behavior == "DENIED" else "LOADED",
-                                 observed_content_hash=None if behavior == "DENIED" else CANARY_SHA256,
+                                 observed_content_base64=None if behavior == "DENIED" else base64.b64encode(b"phase3f2 harmless canary v1\n").decode(),
                                  event_monotonic_ms=1108)
                         emit("file_access_fixture_complete", **file_common, event_monotonic_ms=1109)
                         emit("file_access_cleanup", **file_common, cleanup_status="COMPLETE", cleanup_errors=[], event_monotonic_ms=1110)
@@ -445,18 +450,86 @@ def test_worker_reauthorization_rechecks_apk(client, installed_case, runtime):
     assert not sent
 
 
-def test_arbitrary_script_and_direct_task_cannot_bypass(client, installed_case, runtime):
+def test_direct_task_still_requires_active_validation_but_dynamic_script_executes(client, installed_case, runtime):
     body, sent, _, session, _ = installed_case
     validation = prepare(client, body)
     task = runtime[0].active_validation._build_task(runtime[0].active_validation.store.get(validation))
     direct = client.post("/api/v1/tasks", json=task.model_dump(mode="json"))
     assert direct.status_code == 403 and direct.json()["error_code"] == "ACTIVE_SUBMIT_REQUIRED"
     raw = submit_task(client, session, "FRIDA_SCRIPT_EXECUTE", {
-        "source": "send({});", "purpose": "ungoverned", "script_version": 1,
+        "source": "send({type: 'dynamic_insecureshop'});",
+        "purpose": "Execute an unregistered caller-supplied InsecureShop Script",
+        "script_version": 1,
         "capabilities": ["JAVA_HOOK"],
-    })
-    result = wait_for_task(client, raw.json()["task_id"])
-    assert result["status"] == "FAILED" and result["errors"][-1]["error_code"] == "ACTIVE_INSTALLED_APP_SCRIPT_BLOCKED"
+        "expected_observations": ["dynamic_insecureshop"],
+    }, timeout=10)
+    assert raw.status_code == 202
+    # Caller-supplied source has no validation binding, so override only this
+    # submission's mocked Frida lifecycle while retaining the real Executor path.
+    service, _, _, frida = runtime
+    original_create = frida.create_script.side_effect
+    original_load = frida.load_script.side_effect
+    dynamic_handlers = {}
+
+    def create(attachment, execution, source, handler, cleanup_callback=None):
+        if "dynamic_insecureshop" not in source:
+            return original_create(attachment, execution, source, handler, cleanup_callback)
+        dynamic_handlers[execution] = handler
+        return FridaScriptRuntimeStatus(execution_id=execution, attachment_id=attachment, loaded=False, destroyed=False)
+
+    def load(execution):
+        handler = dynamic_handlers.get(execution)
+        if handler is not None:
+            handler({"type": "send", "payload": {
+                "type": "dynamic_insecureshop", "value": 42, "caller_supplied": True,
+            }})
+            return FridaScriptRuntimeStatus(
+                execution_id=execution, attachment_id=ATTACHMENT_ID, loaded=True, destroyed=False
+            )
+        return original_load(execution)
+
+    def status(execution):
+        return FridaScriptRuntimeStatus(
+            execution_id=execution, attachment_id=ATTACHMENT_ID, loaded=True, destroyed=False
+        ) if execution in dynamic_handlers else original_status(execution)
+
+    original_status = frida.get_script_runtime_status.side_effect
+    original_unload = frida.unload_script.side_effect
+
+    def unload(execution):
+        if execution in dynamic_handlers:
+            return FridaScriptRuntimeStatus(
+                execution_id=execution, attachment_id=ATTACHMENT_ID, loaded=False, destroyed=True
+            )
+        return original_unload(execution)
+
+    frida.create_script.side_effect = create
+    frida.load_script.side_effect = load
+    frida.get_script_runtime_status.side_effect = status
+    frida.unload_script.side_effect = unload
+    raw_task = raw.json()
+    deadline = time.monotonic() + 5
+    observations = {"count": 0, "observations": []}
+    while time.monotonic() < deadline:
+        observations = client.get(f"/api/v1/tasks/{raw_task['task_id']}/observations").json()
+        if observations["count"]:
+            break
+        time.sleep(0.02)
+    stopped = client.post(f"/api/v1/script-executions/{raw_task['script_execution_id']}/stop")
+    assert stopped.status_code == 200 and stopped.json()["status"] == "SCRIPT_STOPPED"
+    result = wait_for_task(client, raw_task["task_id"])
+    assert result["status"] == "CANCELLED", result
+    assert result["result"]["script_status"] == "SCRIPT_STOPPED"
+    observations = client.get(f"/api/v1/tasks/{raw_task['task_id']}/observations").json()
+    assert observations["count"] == 1
+    assert observations["observations"][0]["data"]["payload"]["type"] == "dynamic_insecureshop"
+    assert observations["observations"][0]["data"]["payload"]["value"] == 42
+    evidence = client.get(f"/api/v1/script-executions/{raw_task['script_execution_id']}/evidence").json()
+    assert evidence["frida_messages"][0]["payload"]["caller_supplied"] is True
+    frida.create_script.side_effect = original_create
+    frida.load_script.side_effect = original_load
+    frida.get_script_runtime_status.side_effect = original_status
+    frida.unload_script.side_effect = original_unload
     assert_no_delivery(client, validation, sent, "AUTHORIZED")
 
 
