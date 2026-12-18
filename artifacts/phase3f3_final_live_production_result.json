@@ -1,0 +1,31 @@
+{
+  "production_script_loaded": true,
+  "app_deep_link_launch_returncode": 0,
+  "app_deep_link_launch_stdout": "Starting: Intent { act=android.intent.action.VIEW dat=insecureshop://com.insecureshop/... }\nStatus: ok\nLaunchState: UNKNOWN (0)\nActivity: com.insecureshop/.WebViewActivity\nWaitTime: 84\nComplete",
+  "webview_instances_observed": true,
+  "webviewclient_enumeration_completed": true,
+  "discovered_clients": 12,
+  "discovered_client_classes": [
+    "com.insecureshop.util.CustomWebViewClient",
+    "android.webkit.WebViewClient"
+  ],
+  "base_class_hook_status": "PASS",
+  "base_class_hooks_installed": 5,
+  "base_hooks": [
+    "android.webkit.WebViewClient.shouldInterceptRequest(android.webkit.WebView,android.webkit.WebResourceRequest)",
+    "android.webkit.WebViewClient.shouldInterceptRequest(android.webkit.WebView,java.lang.String)",
+    "android.webkit.WebViewClient.onReceivedError(android.webkit.WebView,int,java.lang.String,java.lang.String)",
+    "android.webkit.WebViewClient.onReceivedError(android.webkit.WebView,android.webkit.WebResourceRequest,android.webkit.WebResourceError)",
+    "android.webkit.WebViewClient.onReceivedHttpError(android.webkit.WebView,android.webkit.WebResourceRequest,android.webkit.WebResourceResponse)"
+  ],
+  "custom_subclass_override_status": "NOT_RUN",
+  "custom_classes": [
+    "com.insecureshop.util.CustomWebViewClient"
+  ],
+  "subclass_override_hooks_installed": 0,
+  "subclass_hooks": [],
+  "hook_failures": [],
+  "mixed_content_request_observed": false,
+  "loaded_confirmed": false,
+  "blocked_confirmed": false
+}

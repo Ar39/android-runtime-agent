@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "phase": "3F3_FINAL_ASYNC_ENUMERATION_FIX",
+  "generated_at": "2026-12-18T11:12:31.456695+00:00",
+  "source_commit": "0f0f3a0",
+  "test_classes": {
+    "unit_tests": {
+      "tests": 56,
+      "failed": 0,
+      "skipped": 0,
+      "junit": "artifacts/phase3f3_async_unit_junit.xml",
+      "passed": 56,
+      "status": "PASS",
+      "command": ".venv/bin/pytest -q --junitxml artifacts/phase3f3_async_unit_junit.xml tests/unit/test_webview_contracts.py tests/unit/test_webview_mixed_content_async.py tests/unit/test_webview_analysis.py tests/unit/test_webview_runner.py",
+      "exit_code": 0,
+      "stdout_tail": "........................................................                 [100%]\n56 passed in 1.94s\n\n"
+    },
+    "runner_tests": {
+      "status": "PASS",
+      "included_in": ".venv/bin/pytest -q --junitxml artifacts/phase3f3_async_unit_junit.xml tests/unit/test_webview_contracts.py tests/unit/test_webview_mixed_content_async.py tests/unit/test_webview_analysis.py tests/unit/test_webview_runner.py"
+    },
+    "device_live_tests": {
+      "status": "PASS",
+      "source_commit_evidence_was_generated_from": "a904b2bfa05cd480b366c3d5908933172c8c0452",
+      "result": "artifacts/phase3f3_final_live_production_result.json",
+      "evidence": "artifacts/phase3f3_final_live_production_script_evidence.json",
+      "script_status": "SCRIPT_COMPLETED",
+      "message_count": 16,
+      "runner_received_final_report": true
+    }
+  },
+  "not_run": {
+    "custom_subclass_override_hooks": "NOT_RUN",
+    "reason": "InsecureShop CustomWebViewClient currently overrides onReceivedSslError, not the three Mixed Content callbacks.",
+    "mixed_content_request_observed": true,
+    "loaded_confirmed": true,
+    "blocked_confirmed": true
+  },
+  "limitations": [
+    "Live evidence in this report was generated during the async fix validation run before the final commit hash existed; source_commit records the implementation base a904b2b.",
+    "The current App custom WebViewClient does not override the Mixed Content callbacks, so subclass override Hook installation is truthfully NOT_RUN."
+  ]
+}

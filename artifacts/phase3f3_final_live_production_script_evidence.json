@@ -1,0 +1,511 @@
+{
+  "script_id": "SCR_79197fa897754e578cbbccbbd57e7bc4",
+  "script_version": 1,
+  "execution_id": "EXE_148e5cbcda6e4e7993e90e07d3fc0308",
+  "task_id": "TASK_9e17fe09790b4fb7a0136b39d5b2b524",
+  "session_id": "SES_bc262aea164749d482e66a19c679cb3d",
+  "device_serial": "9B071FFBA005TL",
+  "package_name": "com.insecureshop",
+  "process_name": "com.insecureshop",
+  "pid": 21687,
+  "process_identity": "pi.v1.eb364851eee9367fa4257235028f8999",
+  "script_hash": "bbd69152fbf2b21d4ad47bfdb3def2b4a9a449d769a10e0d913d8e326f9fe31d",
+  "script_source_ref": "script://EXE_148e5cbcda6e4e7993e90e07d3fc0308/source",
+  "execution_source_hash": "45735e678afc21736088309f447a6abdb844948bda3da8a1c6424827fb331318",
+  "execution_source_ref": "script://EXE_148e5cbcda6e4e7993e90e07d3fc0308/execution-source",
+  "runtime_bridge": {
+    "name": "frida-java-bridge",
+    "provider": "frida-tools",
+    "version": "14.13.2",
+    "sha256": "b3e38898cfb44f0ceab6d6b6e03ac94620bcff3c7dfef73b0953bbc95ac0e4ee"
+  },
+  "capabilities": [
+    "JAVA_HOOK",
+    "METHOD_TRACE",
+    "ARGUMENT_INSPECTION"
+  ],
+  "validation_result": {
+    "accepted": true,
+    "syntax_method": "NODE_AND_FRIDA_COMPILE",
+    "checks": [
+      {
+        "name": "JAVASCRIPT_SYNTAX",
+        "status": "PASS",
+        "message": "Node.js syntax check passed; Frida compile is still required"
+      },
+      {
+        "name": "EXPLICIT_POLICY",
+        "status": "PASS",
+        "message": "Dynamic Frida testing APIs are not source-restricted; Frida compilation, runtime limits, and Evidence remain mandatory"
+      },
+      {
+        "name": "CAPABILITY_LABELS",
+        "status": "WARN",
+        "message": "Declared capabilities support authorization and audit only; they do not constrain actual Frida JavaScript privileges"
+      },
+      {
+        "name": "RESOURCE_ISOLATION",
+        "status": "WARN",
+        "message": "CPU and memory isolation cannot be guaranteed; timeout/output limits do not prove resource containment"
+      }
+    ],
+    "sandbox_guarantee": "NOT_GUARANTEED",
+    "resource_isolation": "NOT_GUARANTEED"
+  },
+  "execution_started_at": "2026-12-18T11:11:36.235827Z",
+  "execution_completed_at": "2026-12-18T11:11:39.261224Z",
+  "execution_status": "SCRIPT_COMPLETED",
+  "message_count": 16,
+  "dropped_message_count": 0,
+  "output_bytes": 5951,
+  "stop_requested_at": "2026-12-18T11:11:39.212019Z",
+  "frida_messages": [
+    {
+      "sequence": 1,
+      "timestamp": "2026-12-18T11:11:36.184183Z",
+      "message_type": "send",
+      "payload": {
+        "type": "mixed_content_client_hooks_installed",
+        "discovered_clients": 12,
+        "discovered_client_classes": [
+          "com.insecureshop.util.CustomWebViewClient",
+          "android.webkit.WebViewClient"
+        ],
+        "base_class_hooks_installed": 5,
+        "base_hooks": [
+          "android.webkit.WebViewClient.shouldInterceptRequest(android.webkit.WebView,android.webkit.WebResourceRequest)",
+          "android.webkit.WebViewClient.shouldInterceptRequest(android.webkit.WebView,java.lang.String)",
+          "android.webkit.WebViewClient.onReceivedError(android.webkit.WebView,int,java.lang.String,java.lang.String)",
+          "android.webkit.WebViewClient.onReceivedError(android.webkit.WebView,android.webkit.WebResourceRequest,android.webkit.WebResourceError)",
+          "android.webkit.WebViewClient.onReceivedHttpError(android.webkit.WebView,android.webkit.WebResourceRequest,android.webkit.WebResourceResponse)"
+        ],
+        "subclass_override_hooks_installed": 0,
+        "subclass_hooks": [],
+        "hook_failures": [],
+        "enumeration_completed": true
+      },
+      "evidence_ref": "script://EXE_148e5cbcda6e4e7993e90e07d3fc0308/message/1"
+    },
+    {
+      "sequence": 2,
+      "timestamp": "2026-12-18T11:11:36.220310Z",
+      "message_type": "send",
+      "payload": {
+        "type": "webview_instance",
+        "instance_id": 203018122,
+        "webview_instance_id": 203018122,
+        "java_class": "android.webkit.WebView",
+        "activity_context_class": {
+          "status": "CONFIRMED",
+          "value": "com.insecureshop.WebViewActivity"
+        },
+        "current_url": {
+          "status": "CONFIRMED",
+          "value": null
+        },
+        "original_url": {
+          "status": "CONFIRMED",
+          "value": null
+        },
+        "progress": {
+          "status": "CONFIRMED",
+          "value": 0
+        }
+      },
+      "evidence_ref": "script://EXE_148e5cbcda6e4e7993e90e07d3fc0308/message/2"
+    },
+    {
+      "sequence": 3,
+      "timestamp": "2026-12-18T11:11:36.221240Z",
+      "message_type": "send",
+      "payload": {
+        "type": "webview_instance",
+        "instance_id": 164251860,
+        "webview_instance_id": 164251860,
+        "java_class": "android.webkit.WebView",
+        "activity_context_class": {
+          "status": "CONFIRMED",
+          "value": "com.insecureshop.InsecureShopApp"
+        },
+        "current_url": {
+          "status": "CONFIRMED",
+          "value": null
+        },
+        "original_url": {
+          "status": "CONFIRMED",
+          "value": null
+        },
+        "progress": {
+          "status": "CONFIRMED",
+          "value": 0
+        }
+      },
+      "evidence_ref": "script://EXE_148e5cbcda6e4e7993e90e07d3fc0308/message/3"
+    },
+    {
+      "sequence": 4,
+      "timestamp": "2026-12-18T11:11:36.222069Z",
+      "message_type": "send",
+      "payload": {
+        "type": "webview_instance",
+        "instance_id": 123452799,
+        "webview_instance_id": 123452799,
+        "java_class": "android.webkit.WebView",
+        "activity_context_class": {
+          "status": "CONFIRMED",
+          "value": "com.insecureshop.InsecureShopApp"
+        },
+        "current_url": {
+          "status": "CONFIRMED",
+          "value": null
+        },
+        "original_url": {
+          "status": "CONFIRMED",
+          "value": null
+        },
+        "progress": {
+          "status": "CONFIRMED",
+          "value": 0
+        }
+      },
+      "evidence_ref": "script://EXE_148e5cbcda6e4e7993e90e07d3fc0308/message/4"
+    },
+    {
+      "sequence": 5,
+      "timestamp": "2026-12-18T11:11:36.222752Z",
+      "message_type": "send",
+      "payload": {
+        "type": "webview_instance",
+        "instance_id": 57931278,
+        "webview_instance_id": 57931278,
+        "java_class": "android.webkit.WebView",
+        "activity_context_class": {
+          "status": "CONFIRMED",
+          "value": "com.insecureshop.InsecureShopApp"
+        },
+        "current_url": {
+          "status": "CONFIRMED",
+          "value": null
+        },
+        "original_url": {
+          "status": "CONFIRMED",
+          "value": null
+        },
+        "progress": {
+          "status": "CONFIRMED",
+          "value": 0
+        }
+      },
+      "evidence_ref": "script://EXE_148e5cbcda6e4e7993e90e07d3fc0308/message/5"
+    },
+    {
+      "sequence": 6,
+      "timestamp": "2026-12-18T11:11:36.224628Z",
+      "message_type": "send",
+      "payload": {
+        "type": "webview_instance",
+        "instance_id": 237223396,
+        "webview_instance_id": 237223396,
+        "java_class": "android.webkit.WebView",
+        "activity_context_class": {
+          "status": "CONFIRMED",
+          "value": "com.insecureshop.InsecureShopApp"
+        },
+        "current_url": {
+          "status": "CONFIRMED",
+          "value": null
+        },
+        "original_url": {
+          "status": "CONFIRMED",
+          "value": null
+        },
+        "progress": {
+          "status": "CONFIRMED",
+          "value": 0
+        }
+      },
+      "evidence_ref": "script://EXE_148e5cbcda6e4e7993e90e07d3fc0308/message/6"
+    },
+    {
+      "sequence": 7,
+      "timestamp": "2026-12-18T11:11:36.225545Z",
+      "message_type": "send",
+      "payload": {
+        "type": "webview_instance",
+        "instance_id": 134320553,
+        "webview_instance_id": 134320553,
+        "java_class": "android.webkit.WebView",
+        "activity_context_class": {
+          "status": "CONFIRMED",
+          "value": "com.insecureshop.InsecureShopApp"
+        },
+        "current_url": {
+          "status": "CONFIRMED",
+          "value": null
+        },
+        "original_url": {
+          "status": "CONFIRMED",
+          "value": null
+        },
+        "progress": {
+          "status": "CONFIRMED",
+          "value": 0
+        }
+      },
+      "evidence_ref": "script://EXE_148e5cbcda6e4e7993e90e07d3fc0308/message/7"
+    },
+    {
+      "sequence": 8,
+      "timestamp": "2026-12-18T11:11:36.227025Z",
+      "message_type": "send",
+      "payload": {
+        "type": "webview_instance",
+        "instance_id": 116212016,
+        "webview_instance_id": 116212016,
+        "java_class": "android.webkit.WebView",
+        "activity_context_class": {
+          "status": "CONFIRMED",
+          "value": "com.insecureshop.InsecureShopApp"
+        },
+        "current_url": {
+          "status": "CONFIRMED",
+          "value": null
+        },
+        "original_url": {
+          "status": "CONFIRMED",
+          "value": null
+        },
+        "progress": {
+          "status": "CONFIRMED",
+          "value": 0
+        }
+      },
+      "evidence_ref": "script://EXE_148e5cbcda6e4e7993e90e07d3fc0308/message/8"
+    },
+    {
+      "sequence": 9,
+      "timestamp": "2026-12-18T11:11:36.228191Z",
+      "message_type": "send",
+      "payload": {
+        "type": "webview_instance",
+        "instance_id": 266313200,
+        "webview_instance_id": 266313200,
+        "java_class": "android.webkit.WebView",
+        "activity_context_class": {
+          "status": "CONFIRMED",
+          "value": "com.insecureshop.InsecureShopApp"
+        },
+        "current_url": {
+          "status": "CONFIRMED",
+          "value": null
+        },
+        "original_url": {
+          "status": "CONFIRMED",
+          "value": null
+        },
+        "progress": {
+          "status": "CONFIRMED",
+          "value": 0
+        }
+      },
+      "evidence_ref": "script://EXE_148e5cbcda6e4e7993e90e07d3fc0308/message/9"
+    },
+    {
+      "sequence": 10,
+      "timestamp": "2026-12-18T11:11:36.229017Z",
+      "message_type": "send",
+      "payload": {
+        "type": "webview_instance",
+        "instance_id": 106597635,
+        "webview_instance_id": 106597635,
+        "java_class": "android.webkit.WebView",
+        "activity_context_class": {
+          "status": "CONFIRMED",
+          "value": "com.insecureshop.WebViewActivity"
+        },
+        "current_url": {
+          "status": "CONFIRMED",
+          "value": null
+        },
+        "original_url": {
+          "status": "CONFIRMED",
+          "value": null
+        },
+        "progress": {
+          "status": "CONFIRMED",
+          "value": 100
+        }
+      },
+      "evidence_ref": "script://EXE_148e5cbcda6e4e7993e90e07d3fc0308/message/10"
+    },
+    {
+      "sequence": 11,
+      "timestamp": "2026-12-18T11:11:36.230404Z",
+      "message_type": "send",
+      "payload": {
+        "type": "webview_instance",
+        "instance_id": 200519173,
+        "webview_instance_id": 200519173,
+        "java_class": "android.webkit.WebView",
+        "activity_context_class": {
+          "status": "CONFIRMED",
+          "value": "com.insecureshop.InsecureShopApp"
+        },
+        "current_url": {
+          "status": "CONFIRMED",
+          "value": null
+        },
+        "original_url": {
+          "status": "CONFIRMED",
+          "value": null
+        },
+        "progress": {
+          "status": "CONFIRMED",
+          "value": 0
+        }
+      },
+      "evidence_ref": "script://EXE_148e5cbcda6e4e7993e90e07d3fc0308/message/11"
+    },
+    {
+      "sequence": 12,
+      "timestamp": "2026-12-18T11:11:36.231321Z",
+      "message_type": "send",
+      "payload": {
+        "type": "webview_instance",
+        "instance_id": 97178076,
+        "webview_instance_id": 97178076,
+        "java_class": "android.webkit.WebView",
+        "activity_context_class": {
+          "status": "CONFIRMED",
+          "value": "com.insecureshop.InsecureShopApp"
+        },
+        "current_url": {
+          "status": "CONFIRMED",
+          "value": null
+        },
+        "original_url": {
+          "status": "CONFIRMED",
+          "value": null
+        },
+        "progress": {
+          "status": "CONFIRMED",
+          "value": 0
+        }
+      },
+      "evidence_ref": "script://EXE_148e5cbcda6e4e7993e90e07d3fc0308/message/12"
+    },
+    {
+      "sequence": 13,
+      "timestamp": "2026-12-18T11:11:36.232213Z",
+      "message_type": "send",
+      "payload": {
+        "type": "webview_instance",
+        "instance_id": 63973057,
+        "webview_instance_id": 63973057,
+        "java_class": "android.webkit.WebView",
+        "activity_context_class": {
+          "status": "CONFIRMED",
+          "value": "com.insecureshop.WebViewActivity"
+        },
+        "current_url": {
+          "status": "CONFIRMED",
+          "value": null
+        },
+        "original_url": {
+          "status": "CONFIRMED",
+          "value": null
+        },
+        "progress": {
+          "status": "CONFIRMED",
+          "value": 0
+        }
+      },
+      "evidence_ref": "script://EXE_148e5cbcda6e4e7993e90e07d3fc0308/message/13"
+    },
+    {
+      "sequence": 14,
+      "timestamp": "2026-12-18T11:11:36.233434Z",
+      "message_type": "send",
+      "payload": {
+        "type": "webview_instance",
+        "instance_id": 231657138,
+        "webview_instance_id": 231657138,
+        "java_class": "android.webkit.WebView",
+        "activity_context_class": {
+          "status": "CONFIRMED",
+          "value": "com.insecureshop.InsecureShopApp"
+        },
+        "current_url": {
+          "status": "CONFIRMED",
+          "value": null
+        },
+        "original_url": {
+          "status": "CONFIRMED",
+          "value": null
+        },
+        "progress": {
+          "status": "CONFIRMED",
+          "value": 0
+        }
+      },
+      "evidence_ref": "script://EXE_148e5cbcda6e4e7993e90e07d3fc0308/message/14"
+    },
+    {
+      "sequence": 15,
+      "timestamp": "2026-12-18T11:11:36.234550Z",
+      "message_type": "send",
+      "payload": {
+        "type": "webview_instance",
+        "instance_id": 103207577,
+        "webview_instance_id": 103207577,
+        "java_class": "android.webkit.WebView",
+        "activity_context_class": {
+          "status": "CONFIRMED",
+          "value": "com.insecureshop.InsecureShopApp"
+        },
+        "current_url": {
+          "status": "CONFIRMED",
+          "value": null
+        },
+        "original_url": {
+          "status": "CONFIRMED",
+          "value": null
+        },
+        "progress": {
+          "status": "CONFIRMED",
+          "value": 0
+        }
+      },
+      "evidence_ref": "script://EXE_148e5cbcda6e4e7993e90e07d3fc0308/message/15"
+    },
+    {
+      "sequence": 16,
+      "timestamp": "2026-12-18T11:11:39.211123Z",
+      "message_type": "send",
+      "payload": {
+        "type": "runtime_task_complete"
+      },
+      "evidence_ref": "script://EXE_148e5cbcda6e4e7993e90e07d3fc0308/message/16"
+    }
+  ],
+  "console_output": [],
+  "error": null,
+  "observation_refs": [
+    "script://EXE_148e5cbcda6e4e7993e90e07d3fc0308/message/1",
+    "script://EXE_148e5cbcda6e4e7993e90e07d3fc0308/message/2",
+    "script://EXE_148e5cbcda6e4e7993e90e07d3fc0308/message/3",
+    "script://EXE_148e5cbcda6e4e7993e90e07d3fc0308/message/4",
+    "script://EXE_148e5cbcda6e4e7993e90e07d3fc0308/message/5",
+    "script://EXE_148e5cbcda6e4e7993e90e07d3fc0308/message/6",
+    "script://EXE_148e5cbcda6e4e7993e90e07d3fc0308/message/7",
+    "script://EXE_148e5cbcda6e4e7993e90e07d3fc0308/message/8",
+    "script://EXE_148e5cbcda6e4e7993e90e07d3fc0308/message/9",
+    "script://EXE_148e5cbcda6e4e7993e90e07d3fc0308/message/10",
+    "script://EXE_148e5cbcda6e4e7993e90e07d3fc0308/message/11",
+    "script://EXE_148e5cbcda6e4e7993e90e07d3fc0308/message/12",
+    "script://EXE_148e5cbcda6e4e7993e90e07d3fc0308/message/13",
+    "script://EXE_148e5cbcda6e4e7993e90e07d3fc0308/message/14",
+    "script://EXE_148e5cbcda6e4e7993e90e07d3fc0308/message/15",
+    "script://EXE_148e5cbcda6e4e7993e90e07d3fc0308/message/16"
+  ]
+}
