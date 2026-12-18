@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import subprocess
 import time
 
 import pytest
@@ -60,6 +61,15 @@ def test_live_production_mixed_content_script_uses_real_webview_clients(tmp_path
     assert attached.status == SessionState.ATTACHED
     task = None
     try:
+        # Ask the actual App to open its declared WebView deep-link route so the
+        # production Script can enumerate natural WebViewClient instances rather
+        # than a test-created base-class object.
+        launch = subprocess.run(
+            ["adb", "-s", SERIAL, "shell", "am", "start", "-W",
+             "-a", "android.intent.action.VIEW", "-d", "insecureshop://com.insecureshop"],
+            capture_output=True, text=True, timeout=10, check=False,
+        )
+        time.sleep(2)
         generated = WebViewScriptGenerator().build([WebViewTestScope.MIXED_CONTENT])
         task = service.webview.run(WebViewTestInput(
             device_serial=attached.device_serial,
@@ -86,24 +96,61 @@ def test_live_production_mixed_content_script_uses_real_webview_clients(tmp_path
         installed = next((item.data.get("payload", {}) for item in task.observations
                           if item.data.get("payload", {}).get("type") == "mixed_content_client_hooks_installed"), None)
         assert installed is not None, "Production Script did not report WebViewClient Hook installation"
-        assert installed["count"] > 0
-        assert any(str(item).startswith("android.webkit.WebViewClient.") for item in installed["hooked_clients"])
+        assert installed["enumeration_completed"] is True, installed
+        assert installed["base_class_hooks_installed"] > 0, installed
+        assert installed["hook_failures"] == [], installed
+        assert any(str(item).startswith("android.webkit.WebViewClient.") for item in installed["base_hooks"])
+        discovered_classes = list(installed.get("discovered_client_classes") or [])
+        custom_classes = [item for item in discovered_classes if item != "android.webkit.WebViewClient"]
+        custom_override_status = (
+            "PASS" if custom_classes and installed["subclass_override_hooks_installed"] > 0
+            else "NOT_RUN"
+        )
+        if custom_classes:
+            # A custom class may only override an unrelated callback (for
+            # example onReceivedSslError). In that case the three Mixed Content
+            # callbacks remain inherited and are covered by base-class hooks.
+            # This is explicitly reported as NOT_RUN for custom override Hook
+            # coverage rather than falsely claimed as PASS.
+            assert custom_override_status in {"PASS", "NOT_RUN"}
+            if custom_override_status == "PASS":
+                assert installed["subclass_override_hooks_installed"] > 0, installed
+                assert all(
+                    any(str(item).startswith(class_name + ".") for item in installed["subclass_hooks"])
+                    for class_name in custom_classes
+                ), installed
         # A natural mixed-content request is not fabricated. Absence remains a
         # truthful NOT_RUN for request observation in this live App state.
         request_observed = any(item == "mixed_content_request" for item in types)
         result = {
             "production_script_loaded": True,
+            "app_deep_link_launch_returncode": launch.returncode,
+            "app_deep_link_launch_stdout": launch.stdout.strip(),
             "webview_instances_observed": "webview_instance" in types,
-            "webviewclient_hooks_installed": installed["count"],
-            "hooked_clients": installed["hooked_clients"],
+            "webviewclient_enumeration_completed": installed["enumeration_completed"],
+            "discovered_clients": installed.get("discovered_clients"),
+            "discovered_client_classes": discovered_classes,
+            "base_class_hook_status": "PASS" if installed["base_class_hooks_installed"] > 0 else "FAIL",
+            "base_class_hooks_installed": installed["base_class_hooks_installed"],
+            "base_hooks": installed["base_hooks"],
+            "custom_subclass_override_status": custom_override_status,
+            "custom_classes": custom_classes,
+            "subclass_override_hooks_installed": installed["subclass_override_hooks_installed"],
+            "subclass_hooks": installed["subclass_hooks"],
+            "hook_failures": installed["hook_failures"],
             "mixed_content_request_observed": request_observed,
             "loaded_confirmed": False,
             "blocked_confirmed": False,
         }
         import json
         from pathlib import Path
-        output = Path("artifacts/phase3f3_review_live_production_result.json")
+        output = Path("artifacts/phase3f3_final_live_production_result.json")
+        output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(json.dumps(result, indent=2) + "\n")
+        if task.executed_tests:
+            evidence = service.tasks.get_script_evidence(task.executed_tests[0].execution_id)
+            evidence_path = Path("artifacts/phase3f3_final_live_production_script_evidence.json")
+            evidence_path.write_text(evidence.model_dump_json(indent=2) + "\n")
     finally:
         if task is not None and task.executed_tests:
             try:

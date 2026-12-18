@@ -297,3 +297,16 @@ def test_mixed_content_scope_and_finding_contract_round_trip():
     jsonschema.Draft202012Validator(FINDING_SCHEMA).validate(finding)
     assert model_finding.resource_type == "SCRIPT"
     assert model_finding.observed_result == "ATTEMPTED"
+
+
+def test_mixed_content_script_explicitly_targets_custom_webviewclient_overrides():
+    generated = WebViewScriptGenerator().build([WebViewTestScope.MIXED_CONTENT])
+    source = generated.source
+    assert 'getDeclaredMethods()' in source
+    assert 'Java.ClassFactory.get(loader).use(className)' in source
+    assert 'discovered_clients' in source
+    assert 'base_class_hooks_installed' in source
+    assert 'subclass_override_hooks_installed' in source
+    assert 'hook_failures' in source
+    assert 'enumeration_completed' in source
+    assert source.index('Java.choose("android.webkit.WebViewClient"') < source.index('mixed_content_client_hooks_installed')
