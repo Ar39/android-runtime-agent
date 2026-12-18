@@ -943,22 +943,12 @@ function hookMixedContentClientOverride(client) {
     });
   });
 }
-try {
-  // Enumerate existing clients first. Java.choose invokes onComplete before it
-  // returns, and the report is deliberately sent only after that point.
-  Java.choose("android.webkit.WebViewClient", {
-    onMatch: function (client) { hookMixedContentClientOverride(client); },
-    onComplete: function () { mixedContentEnumerationCompleted = true; }
-  });
-  hookMixedContentBaseClass();
-  if (!mixedContentEnumerationCompleted) {
-    mixedContentHookFailures.push({
-      class_name: "android.webkit.WebViewClient", method: "Java.choose",
-      signature: "enumeration", error: "enumeration completion callback was not observed"
-    });
-  }
-  emit({
-    type: "mixed_content_client_hooks_installed",
+// Base-class hooks are installed immediately and cover inherited callbacks,
+// including custom clients that do not override the three Mixed Content methods.
+hookMixedContentBaseClass();
+function reportMixedContentHooks(error) {
+  var payload = {
+    type: error === null ? "mixed_content_client_hooks_installed" : "mixed_content_client_hooks_unavailable",
     discovered_clients: mixedContentDiscoveredClients,
     discovered_client_classes: Object.keys(mixedContentDiscoveredClientClasses),
     base_class_hooks_installed: mixedContentBaseHooks.length,
@@ -967,16 +957,39 @@ try {
     subclass_hooks: mixedContentSubclassHooks,
     hook_failures: mixedContentHookFailures,
     enumeration_completed: mixedContentEnumerationCompleted
+  };
+  if (error !== null) {
+    payload.hook_failures = mixedContentHookFailures.concat([{error: String(error)}]);
+  }
+  emit(payload);
+}
+try {
+  // Java.choose enumeration is asynchronous in current Frida implementations:
+  // it may return before all onMatch callbacks and onComplete have executed.
+  // The final report is therefore generated only from onComplete, after every
+  // discovered instance and subclass override has been processed.
+  Java.choose("android.webkit.WebViewClient", {
+    onMatch: function (client) {
+      try {
+        hookMixedContentClientOverride(client);
+      } catch (matchError) {
+        mixedContentHookFailures.push({
+          class_name: String(client.getClass().getName()),
+          method: "Java.choose.onMatch",
+          signature: "instance",
+          error: String(matchError)
+        });
+      }
+    },
+    onComplete: function () {
+      mixedContentEnumerationCompleted = true;
+      reportMixedContentHooks(null);
+    }
   });
 } catch (error) {
-  emit({
-    type: "mixed_content_client_hooks_unavailable",
-    discovered_clients: mixedContentDiscoveredClients,
-    base_class_hooks_installed: mixedContentBaseHooks.length,
-    subclass_override_hooks_installed: mixedContentSubclassHooks.length,
-    hook_failures: mixedContentHookFailures.concat([{error: String(error)}]),
-    enumeration_completed: mixedContentEnumerationCompleted
-  });
+  // A synchronous Java.choose API failure is a real enumeration error. Normal
+  // asynchronous waiting is never treated as failure here.
+  reportMixedContentHooks(error);
 }
 """
 

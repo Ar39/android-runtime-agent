@@ -299,6 +299,23 @@ def test_mixed_content_scope_and_finding_contract_round_trip():
     assert model_finding.observed_result == "ATTEMPTED"
 
 
+def test_mixed_content_script_reports_only_after_async_enumeration_completes():
+    source = WebViewScriptGenerator().build([WebViewTestScope.MIXED_CONTENT]).source
+    choose_start = source.index('Java.choose("android.webkit.WebViewClient"')
+    onComplete = source.index('onComplete: function ()', choose_start)
+    report_call = source.index('reportMixedContentHooks(null)', choose_start)
+    choose_end = source.index('});', onComplete)
+    assert report_call > onComplete
+    # The report call belongs to the Java.choose callback body, not after choose returns.
+    assert report_call < choose_end
+    # There is no post-choose synchronous failure branch based on false completeness.
+    assert 'enumeration completion callback was not observed' not in source
+    # Base hooks are installed before async enumeration starts.
+    assert source.index('hookMixedContentBaseClass();') < choose_start
+    # A synchronous Java.choose error is reported as unavailable; normal async wait is not failure.
+    assert 'reportMixedContentHooks(error)' in source
+
+
 def test_mixed_content_script_explicitly_targets_custom_webviewclient_overrides():
     generated = WebViewScriptGenerator().build([WebViewTestScope.MIXED_CONTENT])
     source = generated.source
@@ -309,4 +326,4 @@ def test_mixed_content_script_explicitly_targets_custom_webviewclient_overrides(
     assert 'subclass_override_hooks_installed' in source
     assert 'hook_failures' in source
     assert 'enumeration_completed' in source
-    assert source.index('Java.choose("android.webkit.WebViewClient"') < source.index('mixed_content_client_hooks_installed')
+    assert 'getDeclaredMethods()' in source
