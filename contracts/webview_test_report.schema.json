@@ -354,9 +354,33 @@
           "title": "Observation Refs",
           "type": "array"
         },
+        "observed_result": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Observed Result"
+        },
         "package_name": {
           "title": "Package Name",
           "type": "string"
+        },
+        "page_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Page Url"
         },
         "process_name": {
           "title": "Process Name",
@@ -365,6 +389,42 @@
         "remediation": {
           "title": "Remediation",
           "type": "string"
+        },
+        "renderer_pid": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Renderer Pid"
+        },
+        "resource_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resource Type"
+        },
+        "resource_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resource Url"
         },
         "root_cause": {
           "title": "Root Cause",
@@ -377,8 +437,28 @@
           "title": "Title",
           "type": "string"
         },
+        "uncertain_facts": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Uncertain Facts",
+          "type": "array"
+        },
         "validation_status": {
           "$ref": "#/$defs/FindingValidationStatus"
+        },
+        "webview_configuration": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Webview Configuration"
         }
       },
       "required": [

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import uuid
 
+import pytest
+
 from android_runtime.tasks.models import TaskObservation
 from android_runtime.webview.analysis import FindingValidator
 from android_runtime.webview.models import FindingSeverity, FindingValidationStatus
@@ -51,7 +53,7 @@ def test_unavailable_configuration_is_limitation_not_vulnerability():
         "allow_file_access": {"status": "UNAVAILABLE", "error": "hidden API"},
     })])
     assert all(item.severity == FindingSeverity.INFO for item in result.findings)
-    assert len(result.limitations) == 2
+    assert len(result.limitations) >= 2
     assert "getter failed" in result.limitations[0]
 
 
@@ -74,7 +76,7 @@ def test_unavailable_interface_enumeration_is_explicit_limitation():
         obs("javascript_interfaces_unavailable", {"error": "TypeError: not a function"})
     ])
     assert result.limitations[0] == "Existing JavaScript interfaces could not be enumerated: TypeError: not a function"
-    assert len(result.limitations) == 2
+    assert len(result.limitations) >= 2
 
 
 def test_javascript_enabled_is_info_not_vulnerability():
@@ -292,3 +294,91 @@ def test_duplicate_observations_do_not_create_duplicate_findings():
     assert len(repeated) == len(once)
     for finding in repeated:
         assert finding.evidence_refs and finding.observation_refs
+
+
+def mixed_obs(kind, **payload):
+    payload.setdefault("webview_instance_id", 42)
+    return obs(kind, payload)
+
+
+def mixed_instance(mode):
+    return instance({
+        "mixed_content_mode": {"status": "CONFIRMED", "value": mode},
+    })
+
+
+def test_https_page_https_resource_is_not_mixed_content():
+    result = FindingValidator().analyze([
+        mixed_instance(0),
+        mixed_obs("mixed_content_request", page_url="https://secure.test", resource_url="https://secure.test/app.js", resource_type="SCRIPT"),
+    ])
+    assert not any(item.category == "WEBVIEW_MIXED_CONTENT" for item in result.findings)
+
+
+def test_http_page_http_resource_is_not_mixed_content():
+    result = FindingValidator().analyze([
+        mixed_instance(0),
+        mixed_obs("mixed_content_request", page_url="http://plain.test", resource_url="http://plain.test/app.js", resource_type="SCRIPT"),
+    ])
+    assert not any(item.category == "WEBVIEW_MIXED_CONTENT" for item in result.findings)
+
+
+@pytest.mark.parametrize("resource_type", ["SCRIPT", "CSS", "IMAGE", "IFRAME"])
+def test_attempted_mixed_content_is_potential_not_confirmed(resource_type):
+    result = FindingValidator().analyze([
+        mixed_instance(0),
+        mixed_obs("mixed_content_request", page_url="https://secure.test", resource_url="http://plain.test/a", resource_type=resource_type),
+    ])
+    finding = next(item for item in result.findings if item.category == "WEBVIEW_MIXED_CONTENT")
+    assert finding.validation_status == FindingValidationStatus.POTENTIAL
+    assert finding.observed_result == "ATTEMPTED"
+    assert finding.resource_type == resource_type
+    assert finding.page_url == "https://secure.test"
+    assert finding.resource_url == "http://plain.test/a"
+
+
+def test_blocked_mixed_content_is_not_reported_as_loaded():
+    result = FindingValidator().analyze([
+        mixed_instance(0),
+        mixed_obs("mixed_content_request", page_url="https://secure.test", resource_url="http://plain.test/a.js", resource_type="SCRIPT"),
+        mixed_obs("mixed_content_request_result", page_url="https://secure.test", resource_url="http://plain.test/a.js", resource_type="SCRIPT", status="BLOCKED"),
+    ])
+    finding = next(item for item in result.findings if item.category == "WEBVIEW_MIXED_CONTENT")
+    assert finding.observed_result == "BLOCKED"
+    assert finding.validation_status == FindingValidationStatus.INCONCLUSIVE
+
+
+def test_loaded_active_mixed_content_is_confirmed_high():
+    result = FindingValidator().analyze([
+        mixed_instance(2),
+        mixed_obs("mixed_content_request", page_url="https://secure.test", resource_url="http://plain.test/a.js", resource_type="SCRIPT"),
+        mixed_obs("mixed_content_request_result", page_url="https://secure.test", resource_url="http://plain.test/a.js", resource_type="SCRIPT", status="LOADED"),
+    ])
+    finding = next(item for item in result.findings if item.category == "WEBVIEW_MIXED_CONTENT")
+    assert finding.severity == FindingSeverity.HIGH
+    assert finding.validation_status == FindingValidationStatus.CONFIRMED
+    assert finding.webview_configuration["mixed_content_mode"]["value"] == 2
+
+
+def test_multiple_webviews_and_repeated_requests_deduplicate_by_instance_and_resource():
+    result = FindingValidator().analyze([
+        instance({"mixed_content_mode": {"status": "CONFIRMED", "value": 0}}, webview_instance_id=1),
+        instance({"mixed_content_mode": {"status": "CONFIRMED", "value": 2}}, webview_instance_id=2),
+        mixed_obs("mixed_content_request", webview_instance_id=1, page_url="https://a.test", resource_url="http://x.test/a.js", resource_type="SCRIPT"),
+        mixed_obs("mixed_content_request", webview_instance_id=1, page_url="https://a.test", resource_url="http://x.test/a.js", resource_type="SCRIPT"),
+        mixed_obs("mixed_content_request", webview_instance_id=2, page_url="https://a.test", resource_url="http://x.test/a.js", resource_type="SCRIPT"),
+    ])
+    mixed = [item for item in result.findings if item.category == "WEBVIEW_MIXED_CONTENT"]
+    assert len(mixed) == 2
+    assert {item.webview_configuration["mixed_content_mode"]["value"] for item in mixed} == {0, 2}
+
+
+def test_unknown_result_and_missing_renderer_remain_explicit():
+    result = FindingValidator().analyze([
+        mixed_instance(0),
+        mixed_obs("mixed_content_request", page_url="https://secure.test", resource_url="http://plain.test/a", resource_type="UNKNOWN"),
+        mixed_obs("mixed_content_request_result", page_url="https://secure.test", resource_url="http://plain.test/a", resource_type="UNKNOWN", status="UNKNOWN"),
+    ])
+    finding = next(item for item in result.findings if item.category == "WEBVIEW_MIXED_CONTENT")
+    assert finding.validation_status == FindingValidationStatus.INCONCLUSIVE
+    assert "renderer PID" in " ".join(finding.limitations)

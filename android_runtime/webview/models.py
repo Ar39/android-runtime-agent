@@ -23,6 +23,7 @@ class WebViewTestScope(str, Enum):
     NAVIGATION = "NAVIGATION"
     SSL = "SSL"
     FILE_ACCESS = "FILE_ACCESS"
+    MIXED_CONTENT = "MIXED_CONTENT"
 
 
 class WebViewTestConstraints(ContractModel):
@@ -74,7 +75,7 @@ class WebViewTestInput(ContractModel):
     process_name: str
     pid: int
     process_identity: str = Field(min_length=1, max_length=80)
-    test_scope: list[WebViewTestScope] = Field(min_length=1, max_length=6)
+    test_scope: list[WebViewTestScope] = Field(min_length=1, max_length=7)
     test_constraints: WebViewTestConstraints = WebViewTestConstraints()
     custom_scripts: list[WebViewCustomScript] = Field(default_factory=list, max_length=8)
     metadata: dict[str, Any] = Field(default_factory=dict)
@@ -175,6 +176,13 @@ class WebViewFinding(ContractModel):
     validation_status: FindingValidationStatus
     remediation: str
     limitations: list[str] = Field(default_factory=list)
+    page_url: str | None = None
+    resource_url: str | None = None
+    resource_type: str | None = None
+    webview_configuration: dict[str, Any] | None = None
+    observed_result: str | None = None
+    renderer_pid: int | None = None
+    uncertain_facts: list[str] = Field(default_factory=list)
 
 
 class SkippedWebViewTest(ContractModel):

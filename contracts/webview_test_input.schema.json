@@ -118,7 +118,8 @@
         "JAVASCRIPT_BRIDGE",
         "NAVIGATION",
         "SSL",
-        "FILE_ACCESS"
+        "FILE_ACCESS",
+        "MIXED_CONTENT"
       ],
       "title": "WebViewTestScope",
       "type": "string"
@@ -182,7 +183,7 @@
       "items": {
         "$ref": "#/$defs/WebViewTestScope"
       },
-      "maxItems": 6,
+      "maxItems": 7,
       "minItems": 1,
       "title": "Test Scope",
       "type": "array"

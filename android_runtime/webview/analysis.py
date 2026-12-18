@@ -53,6 +53,13 @@ class FindingValidator:
             impact: str,
             remediation: str,
             limitations: list[str] | None = None,
+            page_url: str | None = None,
+            resource_url: str | None = None,
+            resource_type: str | None = None,
+            webview_configuration: dict | None = None,
+            observed_result: str | None = None,
+            renderer_pid: int | None = None,
+            uncertain_facts: list[str] | None = None,
         ) -> None:
             observation_refs = list(dict.fromkeys(item.observation_id for item in observations_for_finding))
             evidence_refs = list(dict.fromkeys(
@@ -81,6 +88,13 @@ class FindingValidator:
                 validation_status=status,
                 remediation=remediation,
                 limitations=limitations or [],
+                page_url=page_url,
+                resource_url=resource_url,
+                resource_type=resource_type,
+                webview_configuration=webview_configuration,
+                observed_result=observed_result,
+                renderer_pid=renderer_pid,
+                uncertain_facts=uncertain_facts or [],
             ))
 
         instances = self._of_type(observations, "webview_instance")
@@ -351,6 +365,108 @@ class FindingValidator:
                 impact="Secure handling fact; this is not a vulnerability",
                 remediation="Retain fail-closed certificate validation",
             )
+
+        mixed_requests = self._of_type(observations, "mixed_content_request")
+        mixed_results = self._of_type(observations, "mixed_content_request_result")
+        if mixed_requests:
+            instance_configurations = {}
+            for observation in instances:
+                payload = self._payload(observation)
+                instance_id = self._instance_id(payload)
+                if instance_id is not None:
+                    instance_configurations[instance_id] = payload.get("configuration") or {}
+
+            grouped: dict[tuple, dict] = {}
+            for observation in mixed_requests:
+                payload = self._payload(observation)
+                page_url = payload.get("page_url")
+                resource_url = payload.get("resource_url")
+                if not (
+                    isinstance(page_url, str) and page_url.lower().startswith("https://")
+                    and isinstance(resource_url, str) and resource_url.lower().startswith("http://")
+                ):
+                    continue
+                resource_type = payload.get("resource_type")
+                instance_id = self._instance_id(payload)
+                key = (str(page_url), str(resource_url), str(resource_type), instance_id)
+                grouped.setdefault(key, {"request": observation, "result": None})
+
+            for observation in mixed_results:
+                payload = self._payload(observation)
+                instance_id = self._instance_id(payload)
+                key = (str(payload.get("page_url")), str(payload.get("resource_url")), str(payload.get("resource_type")), instance_id)
+                if key in grouped:
+                    grouped[key]["result"] = observation
+
+            for key, group in grouped.items():
+                request_payload = self._payload(group["request"])
+                result_payload = self._payload(group["result"]) if group["result"] is not None else {}
+                page_url = request_payload.get("page_url")
+                resource_url = request_payload.get("resource_url")
+                resource_type = request_payload.get("resource_type") or "UNKNOWN"
+                instance_id = self._instance_id(request_payload)
+                configuration = instance_configurations.get(instance_id) or {}
+                mode_status = configuration.get("mixed_content_mode", {}) if isinstance(configuration, dict) else {}
+                mode = mode_status.get("value") if isinstance(mode_status, dict) else None
+                status = result_payload.get("status") or request_payload.get("status") or "ATTEMPTED"
+                active = resource_type in {"SCRIPT", "IFRAME"}
+                severity = (
+                    FindingSeverity.HIGH if active else FindingSeverity.MEDIUM
+                ) if status == "LOADED" else (
+                    FindingSeverity.MEDIUM if active else FindingSeverity.LOW
+                )
+                confidence = FindingConfidence.HIGH if status == "LOADED" else FindingConfidence.MEDIUM
+                validation = (
+                    FindingValidationStatus.CONFIRMED if status == "LOADED"
+                    else FindingValidationStatus.POTENTIAL if status in {"ATTEMPTED", "DETECTED"}
+                    else FindingValidationStatus.INCONCLUSIVE
+                )
+                title = {
+                    "LOADED": f"HTTPS page loaded HTTP {resource_type.lower()} mixed content",
+                    "BLOCKED": f"HTTPS page attempted to load HTTP {resource_type.lower()} mixed content and the request was blocked",
+                    "ATTEMPTED": f"HTTPS page attempted to load HTTP {resource_type.lower()} mixed content",
+                    "DETECTED": f"HTTPS page referenced HTTP {resource_type.lower()} mixed content",
+                }.get(status, f"HTTPS page mixed-content status for HTTP {resource_type.lower()} is unknown")
+                root_cause = f"HTTPS page {page_url} referenced HTTP resource {resource_url}"
+                if mode is not None:
+                    root_cause += f" with WebView mixed-content mode {mode}"
+                impact = (
+                    "Active mixed content can be modified in transit and may execute in a secure page context"
+                    if active else
+                    "Passive mixed content can be modified in transit and may leak or alter displayed content"
+                )
+                limitations = []
+                if status not in {"LOADED", "BLOCKED"}:
+                    limitations.append("The final load result for the HTTP subresource was not independently confirmed")
+                if mode_status.get("status") != "CONFIRMED":
+                    limitations.append("The WebView mixed-content mode was unavailable or not read on this instance")
+                if instance_id is None:
+                    limitations.append("The WebView instance identity was unavailable")
+                renderer_pid = request_payload.get("renderer_pid") or result_payload.get("renderer_pid")
+                if renderer_pid is None:
+                    limitations.append("The renderer PID was not available from this app-process callback")
+                add_finding(
+                    title=title,
+                    category="WEBVIEW_MIXED_CONTENT",
+                    severity=severity,
+                    confidence=confidence,
+                    status=validation,
+                    observations_for_finding=[group["request"], group["result"]] if group["result"] is not None else [group["request"]],
+                    component=str(request_payload.get("java_class") or group["request"].target.process_name),
+                    root_cause=root_cause,
+                    impact=impact,
+                    remediation="Serve all page resources over HTTPS and set mixed-content mode to MIXED_CONTENT_NEVER_ALLOW",
+                    limitations=limitations,
+                    page_url=page_url,
+                    resource_url=resource_url,
+                    resource_type=resource_type,
+                    webview_configuration=configuration,
+                    observed_result=status,
+                    renderer_pid=renderer_pid,
+                    uncertain_facts=limitations,
+                )
+        else:
+            add_limitation("No mixed-content request was observed; this does not prove the App never loads HTTP subresources on HTTPS pages")
 
         file_loads = self._of_type(observations, "webview_file_url_load")
         for observation in file_loads:

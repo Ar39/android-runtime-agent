@@ -42,6 +42,14 @@ class WebViewScriptGenerator:
             sections.append(self._navigation_section(WebViewTestScope.FILE_ACCESS in selected))
             expected.extend(["webview_url_load", "webview_navigation_callback", "webview_javascript_evaluation"])
             capabilities.extend([ScriptCapability.ARGUMENT_INSPECTION, ScriptCapability.RETURN_VALUE_INSPECTION])
+        if WebViewTestScope.MIXED_CONTENT in selected:
+            sections.append(self._mixed_content_section())
+            expected.extend([
+                "mixed_content_mode_set",
+                "mixed_content_request",
+                "mixed_content_request_result",
+            ])
+            capabilities.append(ScriptCapability.ARGUMENT_INSPECTION)
         if WebViewTestScope.SSL in selected:
             sections.append(self._ssl_section())
             expected.extend(["ssl_error_callback", "ssl_handler_proceed", "ssl_handler_cancel"])
@@ -756,6 +764,117 @@ Java.choose("android.webkit.WebViewClient", {
   onComplete: function () {}
 });
 '''
+
+    @staticmethod
+    def _mixed_content_section() -> str:
+        return r"""
+var mixedContentCurrentPages = {};
+var mixedContentLastRequests = {};
+function mixedContentResourceType(url, isMainFrame) {
+  var path = String(url).toLowerCase();
+  if (path.indexOf(".js") !== -1 || path.indexOf("javascript") !== -1) return "SCRIPT";
+  if (path.indexOf(".css") !== -1) return "CSS";
+  if (path.indexOf(".htm") !== -1 || path.indexOf("iframe") !== -1 || isMainFrame) return "IFRAME";
+  if (path.indexOf(".png") !== -1 || path.indexOf(".jpg") !== -1 || path.indexOf(".jpeg") !== -1 || path.indexOf(".gif") !== -1 || path.indexOf(".webp") !== -1) return "IMAGE";
+  return "UNKNOWN";
+}
+function mixedContentRequestDetails(view, request) {
+  var url = String(request.getUrl());
+  var isMainFrame = false;
+  try { isMainFrame = Boolean(request.isForMainFrame()); } catch (_) {}
+  var headers = {};
+  try {
+    var requestHeaders = request.getRequestHeaders();
+    if (requestHeaders !== null) {
+      var keySet = requestHeaders.keySet();
+      var iterator = keySet.iterator();
+      while (iterator.hasNext()) {
+        var key = String(iterator.next());
+        headers[key] = String(requestHeaders.get(key));
+      }
+    }
+  } catch (_) {}
+  var pageUrl = null;
+  if (isMainFrame) {
+    pageUrl = url;
+    mixedContentCurrentPages[bridgeIdentity(view)] = url;
+  } else {
+    try { pageUrl = String(view.getUrl()); } catch (_) {}
+    if (pageUrl === "null" || pageUrl === null || pageUrl === undefined) {
+      pageUrl = mixedContentCurrentPages[bridgeIdentity(view)] || null;
+    }
+  }
+  return {
+    url: url,
+    is_main_frame: isMainFrame,
+    headers: headers,
+    page_url: pageUrl
+  };
+}
+function isMixedContentRequest(pageUrl, resourceUrl) {
+  return String(pageUrl).toLowerCase().indexOf("https://") === 0 &&
+         String(resourceUrl).toLowerCase().indexOf("http://") === 0;
+}
+function emitMixedContentRequest(view, request) {
+  var details = mixedContentRequestDetails(view, request);
+  if (isMixedContentRequest(details.page_url, details.url)) {
+    var payload = {
+      type: "mixed_content_request",
+      webview_instance_id: bridgeIdentity(view),
+      page_url: details.page_url,
+      resource_url: details.url,
+      resource_type: mixedContentResourceType(details.url, details.is_main_frame),
+      is_main_frame: details.is_main_frame,
+      request_headers: details.headers,
+      status: "ATTEMPTED",
+      renderer_pid: null
+    };
+    mixedContentLastRequests[details.url] = payload;
+    emit(payload);
+  }
+}
+function emitMixedContentResult(view, request, error, status) {
+  var details = mixedContentRequestDetails(view, request);
+  if (isMixedContentRequest(details.page_url, details.url)) {
+    emit({
+      type: "mixed_content_request_result",
+      webview_instance_id: bridgeIdentity(view),
+      page_url: details.page_url,
+      resource_url: details.url,
+      resource_type: mixedContentResourceType(details.url, details.is_main_frame),
+      status: status,
+      error: error,
+      renderer_pid: null
+    });
+  }
+}
+hookOverloads(Java.use("android.webkit.WebSettings"), "setMixedContentMode", function (mode) {
+  var result = this.setMixedContentMode(mode);
+  emit({type: "mixed_content_mode_set", mode: mode, webview_instance_id: null, renderer_pid: null});
+  return result;
+});
+var WebViewClientClass = Java.use("android.webkit.WebViewClient");
+hookOverloads(WebViewClientClass, "shouldInterceptRequest", function (view, request) {
+  emitMixedContentRequest(view, request);
+  var response = this.shouldInterceptRequest(view, request);
+  if (response !== null && response !== undefined) {
+    emitMixedContentResult(view, request, "APP_INTERCEPTED", "LOADED");
+  }
+  return response;
+});
+hookOverloads(WebViewClientClass, "onReceivedError", function (view, request, error) {
+  var detail = null;
+  try { detail = String(error.getDescription()); } catch (_) {}
+  emitMixedContentResult(view, request, detail, "BLOCKED");
+  return this.onReceivedError(view, request, error);
+});
+hookOverloads(WebViewClientClass, "onReceivedHttpError", function (view, request, errorResponse) {
+  var detail = null;
+  try { detail = String(errorResponse.getReasonPhrase()); } catch (_) {}
+  emitMixedContentResult(view, request, detail, "UNKNOWN");
+  return this.onReceivedHttpError(view, request, errorResponse);
+});
+"""
 
     @staticmethod
     def _ssl_section() -> str:

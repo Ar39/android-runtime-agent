@@ -270,3 +270,30 @@ def test_scope_controls_generated_sections():
     assert "discoverExistingInterfaces(view);" not in generated.source
     generated = WebViewScriptGenerator().build([WebViewTestScope.CONFIGURATION])
     assert "configurationOf" in generated.source
+
+
+def test_mixed_content_scope_and_finding_contract_round_trip():
+    payload = input_payload(test_scope=["DISCOVERY", "MIXED_CONTENT"])
+    model = WebViewTestInput.model_validate(payload)
+    jsonschema.Draft202012Validator(INPUT_SCHEMA).validate(payload)
+    generated = WebViewScriptGenerator().build(model.test_scope)
+    assert "MIXED_CONTENT" in {item.value for item in model.test_scope}
+    assert "setMixedContentMode" in generated.source
+    assert "shouldInterceptRequest" in generated.source
+    assert "onReceivedError" in generated.source
+    assert "mixed_content_request" in generated.expected_observations
+
+    finding = finding_payload()
+    finding.update({
+        "page_url": "https://secure.test",
+        "resource_url": "http://plain.test/app.js",
+        "resource_type": "SCRIPT",
+        "webview_configuration": {"mixed_content_mode": {"status": "CONFIRMED", "value": 2}},
+        "observed_result": "ATTEMPTED",
+        "renderer_pid": None,
+        "uncertain_facts": ["Final load result was not confirmed"],
+    })
+    model_finding = WebViewFinding.model_validate(finding)
+    jsonschema.Draft202012Validator(FINDING_SCHEMA).validate(finding)
+    assert model_finding.resource_type == "SCRIPT"
+    assert model_finding.observed_result == "ATTEMPTED"
