@@ -1,0 +1,135 @@
+{
+  "script_id": "SCR_3675716b814c4ae29d6c8810ce917677",
+  "script_version": 1,
+  "execution_id": "EXE_85d35a45142a420aaf3ed112814633e5",
+  "task_id": "TASK_4dda0fe508b4490db8b5a3bb28c9ce3c",
+  "session_id": "SES_188448784d534694a0a6fcf2428d6a69",
+  "device_serial": "9B071FFBA005TL",
+  "package_name": "com.insecureshop",
+  "process_name": "com.insecureshop",
+  "pid": 21687,
+  "process_identity": "pi.v1.eb364851eee9367fa4257235028f8999",
+  "script_hash": "1c26feb029327edea68f68c96447e4898f78189d97f9366726f35ebe88cd26d1",
+  "script_source_ref": "script://EXE_85d35a45142a420aaf3ed112814633e5/source",
+  "execution_source_hash": "6a6b25632e4afdf7052387ce74f224cce3baf8041068c6e2388c1d162179f4c6",
+  "execution_source_ref": "script://EXE_85d35a45142a420aaf3ed112814633e5/execution-source",
+  "runtime_bridge": {
+    "name": "frida-java-bridge",
+    "provider": "frida-tools",
+    "version": "14.13.2",
+    "sha256": "b3e38898cfb44f0ceab6d6b6e03ac94620bcff3c7dfef73b0953bbc95ac0e4ee"
+  },
+  "capabilities": [
+    "JAVA_HOOK"
+  ],
+  "validation_result": {
+    "accepted": true,
+    "syntax_method": "NODE_AND_FRIDA_COMPILE",
+    "checks": [
+      {
+        "name": "JAVASCRIPT_SYNTAX",
+        "status": "PASS",
+        "message": "Node.js syntax check passed; Frida compile is still required"
+      },
+      {
+        "name": "EXPLICIT_POLICY",
+        "status": "PASS",
+        "message": "Dynamic Frida testing APIs are not source-restricted; Frida compilation, runtime limits, and Evidence remain mandatory"
+      },
+      {
+        "name": "CAPABILITY_LABELS",
+        "status": "WARN",
+        "message": "Declared capabilities support authorization and audit only; they do not constrain actual Frida JavaScript privileges"
+      },
+      {
+        "name": "RESOURCE_ISOLATION",
+        "status": "WARN",
+        "message": "CPU and memory isolation cannot be guaranteed; timeout/output limits do not prove resource containment"
+      }
+    ],
+    "sandbox_guarantee": "NOT_GUARANTEED",
+    "resource_isolation": "NOT_GUARANTEED"
+  },
+  "execution_started_at": "2026-12-18T08:10:33.056565Z",
+  "execution_completed_at": "2026-12-18T08:10:42.416272Z",
+  "execution_status": "SCRIPT_COMPLETED",
+  "message_count": 5,
+  "dropped_message_count": 0,
+  "output_bytes": 749,
+  "stop_requested_at": "2026-12-18T08:10:42.322378Z",
+  "frida_messages": [
+    {
+      "sequence": 1,
+      "timestamp": "2026-12-18T08:10:34.310207Z",
+      "message_type": "send",
+      "payload": {
+        "type": "mixed_content_fixture_ready",
+        "instance_id": 164251860
+      },
+      "evidence_ref": "script://EXE_85d35a45142a420aaf3ed112814633e5/message/1"
+    },
+    {
+      "sequence": 2,
+      "timestamp": "2026-12-18T08:10:34.331174Z",
+      "message_type": "send",
+      "payload": {
+        "type": "mixed_content_request",
+        "webview_instance_id": 164251860,
+        "page_url": "https://phase3f3.invalid",
+        "resource_url": "http://phase3f3.invalid/image.png",
+        "resource_type": "IMAGE",
+        "status": "ATTEMPTED",
+        "renderer_pid": null
+      },
+      "evidence_ref": "script://EXE_85d35a45142a420aaf3ed112814633e5/message/2"
+    },
+    {
+      "sequence": 3,
+      "timestamp": "2026-12-18T08:10:34.354176Z",
+      "message_type": "send",
+      "payload": {
+        "type": "mixed_content_request",
+        "webview_instance_id": 164251860,
+        "page_url": "https://phase3f3.invalid",
+        "resource_url": "http://phase3f3.invalid/script.js",
+        "resource_type": "SCRIPT",
+        "status": "ATTEMPTED",
+        "renderer_pid": null
+      },
+      "evidence_ref": "script://EXE_85d35a45142a420aaf3ed112814633e5/message/3"
+    },
+    {
+      "sequence": 4,
+      "timestamp": "2026-12-18T08:10:34.362418Z",
+      "message_type": "send",
+      "payload": {
+        "type": "mixed_content_request",
+        "webview_instance_id": 164251860,
+        "page_url": "https://phase3f3.invalid",
+        "resource_url": "http://phase3f3.invalid/image.png",
+        "resource_type": "IMAGE",
+        "status": "ATTEMPTED",
+        "renderer_pid": null
+      },
+      "evidence_ref": "script://EXE_85d35a45142a420aaf3ed112814633e5/message/4"
+    },
+    {
+      "sequence": 5,
+      "timestamp": "2026-12-18T08:10:42.316893Z",
+      "message_type": "send",
+      "payload": {
+        "type": "runtime_task_complete"
+      },
+      "evidence_ref": "script://EXE_85d35a45142a420aaf3ed112814633e5/message/5"
+    }
+  ],
+  "console_output": [],
+  "error": null,
+  "observation_refs": [
+    "script://EXE_85d35a45142a420aaf3ed112814633e5/message/1",
+    "script://EXE_85d35a45142a420aaf3ed112814633e5/message/2",
+    "script://EXE_85d35a45142a420aaf3ed112814633e5/message/3",
+    "script://EXE_85d35a45142a420aaf3ed112814633e5/message/4",
+    "script://EXE_85d35a45142a420aaf3ed112814633e5/message/5"
+  ]
+}

@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "phase": "3F-3_WEBVIEW_MIXED_CONTENT_RUNTIME_TESTING",
+  "generated_at": "2026-12-18T08:12:18.174873+00:00",
+  "source_commit": "bcb3880e768565f30c4f81c6fff9f182db8d9e0c",
+  "test_classes": {
+    "unit_tests": {
+      "tests": 44,
+      "failed": 0,
+      "skipped": 0,
+      "junit": "artifacts/phase3f3_unit_junit.xml",
+      "passed": 44,
+      "status": "PASS",
+      "command": ".venv/bin/pytest -q --junitxml artifacts/phase3f3_unit_junit.xml tests/unit/test_webview_analysis.py tests/unit/test_webview_contracts.py",
+      "exit_code": 0,
+      "stdout_tail": "............................................                             [100%]\n44 passed in 0.67s\n\n"
+    },
+    "integration_tests": {
+      "tests": 5,
+      "failed": 0,
+      "skipped": 0,
+      "junit": "artifacts/phase3f3_integration_junit.xml",
+      "passed": 5,
+      "status": "PASS",
+      "command": ".venv/bin/pytest -q --junitxml artifacts/phase3f3_integration_junit.xml tests/unit/test_webview_runner.py",
+      "exit_code": 0,
+      "stdout_tail": ".....                                                                    [100%]\n5 passed in 0.57s\n\n"
+    },
+    "live_device_tests": {
+      "status": "PASS",
+      "execution": "SCRIPT_COMPLETED",
+      "request_count": 3,
+      "requests": [
+        {
+          "type": "mixed_content_request",
+          "webview_instance_id": 164251860,
+          "page_url": "https://phase3f3.invalid",
+          "resource_url": "http://phase3f3.invalid/image.png",
+          "resource_type": "IMAGE",
+          "status": "ATTEMPTED",
+          "renderer_pid": null
+        },
+        {
+          "type": "mixed_content_request",
+          "webview_instance_id": 164251860,
+          "page_url": "https://phase3f3.invalid",
+          "resource_url": "http://phase3f3.invalid/script.js",
+          "resource_type": "SCRIPT",
+          "status": "ATTEMPTED",
+          "renderer_pid": null
+        },
+        {
+          "type": "mixed_content_request",
+          "webview_instance_id": 164251860,
+          "page_url": "https://phase3f3.invalid",
+          "resource_url": "http://phase3f3.invalid/image.png",
+          "resource_type": "IMAGE",
+          "status": "ATTEMPTED",
+          "renderer_pid": null
+        }
+      ],
+      "evidence": {
+        "path": "artifacts/phase3f3_live_mixed_content/EXE_85d35a45142a420aaf3ed112814633e5.evidence.json",
+        "exists": true
+      }
+    }
+  },
+  "detection_flow": {
+    "configuration": "WebSettings.setMixedContentMode/getMixedContentMode and instance configuration evidence",
+    "request": "WebViewClient.shouldInterceptRequest observes page_url/resource_url/resource_type and emits ATTEMPTED for HTTPS page to HTTP resource",
+    "result": "onReceivedError, onReceivedHttpError, and intercepted response evidence refine BLOCKED/LOADED/UNKNOWN",
+    "analysis": "FindingValidator groups by page URL, resource URL, resource type, and WebView instance and never promotes ATTEMPTED to CONFIRMED"
+  },
+  "statuses": {
+    "DETECTED": "HTTPS page references an HTTP subresource",
+    "BLOCKED": "Error evidence indicates the request was rejected",
+    "LOADED": "Response evidence confirms actual loading",
+    "ATTEMPTED": "Request observed without final result",
+    "UNKNOWN": "Evidence insufficient"
+  },
+  "known_limitations": [
+    "App-process callback hooks do not expose the renderer PID directly; renderer_pid is null in current live evidence.",
+    "HTTP resource success is not claimed without response evidence.",
+    "The controlled live fixture proves detection of image and script subresource attempts; blocked/loaded result verification is NOT_RUN on device."
+  ],
+  "not_run": {
+    "blocked_device_live": "No real device scenario with a confirmed BLOCKED result was executed.",
+    "loaded_device_live": "No real device scenario with confirmed LOADED HTTP content was executed.",
+    "file_access_boundary_device_live": "NOT_RUN due TTY approval; unrelated to this phase and retained from prior report."
+  }
+}
