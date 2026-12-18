@@ -10,6 +10,7 @@ from android_runtime.models import SessionState
 from android_runtime.service import RuntimeService
 from android_runtime.tasks.models import TaskStatus
 from android_runtime.webview.models import WebViewTestInput, WebViewTestScope
+from android_runtime.webview.script_generator import WebViewScriptGenerator
 
 SERIAL = os.getenv("ANDROID_RUNTIME_LIVE_SERIAL")
 PACKAGE = os.getenv("ANDROID_RUNTIME_LIVE_PACKAGE")
@@ -19,72 +20,6 @@ pytestmark = [
     pytest.mark.live,
     pytest.mark.skipif(not SERIAL, reason="NOT RUN: an explicit authorized Android device is required for WebView Mixed Content testing"),
 ]
-
-
-SOURCE = r'''
-Java.perform(function () {
-  Java.scheduleOnMainThread(function () {
-    try {
-      var ActivityThread = Java.use("android.app.ActivityThread");
-      var application = ActivityThread.currentApplication();
-      if (application === null) throw new Error("currentApplication returned null");
-      var WebView = Java.use("android.webkit.WebView");
-      var view = WebView.$new(application);
-      view.setTag("phase3f3MixedContentFixture");
-      Java.choose("android.app.Activity", {
-        onMatch: function (activity) {
-          try {
-            var LayoutParams = Java.use("android.view.ViewGroup$LayoutParams");
-            activity.addContentView(view, LayoutParams.$new(-1, -1));
-          } catch (_) {}
-        },
-        onComplete: function () {}
-      });
-      var settings = view.getSettings();
-      settings.setJavaScriptEnabled(true);
-      settings.setMixedContentMode(2);
-      var currentPages = {};
-      var WebViewClient = Java.use("android.webkit.WebViewClient");
-      var intercept = WebViewClient.shouldInterceptRequest.overload("android.webkit.WebView", "android.webkit.WebResourceRequest");
-      var originalIntercept = intercept;
-      intercept.implementation = function (currentView, request) {
-        var url = String(request.getUrl());
-        var pageUrl = null;
-        try { pageUrl = String(currentView.getUrl()); } catch (_) {}
-        if (pageUrl === null || pageUrl === "null" || pageUrl === undefined) {
-          pageUrl = currentPages[Java.use("java.lang.System").identityHashCode(currentView)] || null;
-        }
-        if (pageUrl !== null && pageUrl.toLowerCase().indexOf("https://") === 0 && url.toLowerCase().indexOf("http://") === 0) {
-          send({
-            type: "mixed_content_request",
-            webview_instance_id: Java.use("java.lang.System").identityHashCode(currentView),
-            page_url: pageUrl,
-            resource_url: url,
-            resource_type: url.indexOf(".js") !== -1 ? "SCRIPT" : url.indexOf(".css") !== -1 ? "CSS" : "IMAGE",
-            status: "ATTEMPTED",
-            renderer_pid: null
-          });
-        }
-        return originalIntercept.call(this, currentView, request);
-      };
-      view.setWebViewClient(WebViewClient.$new());
-      currentPages[Java.use("java.lang.System").identityHashCode(view)] = "https://phase3f3.invalid";
-      view.loadDataWithBaseURL(
-        "https://phase3f3.invalid",
-        "<html><body>phase3f3 mixed content fixture<img src='http://phase3f3.invalid/image.png'><script src='http://phase3f3.invalid/script.js'></script><link rel='stylesheet' href='http://phase3f3.invalid/style.css'></body></html>",
-        "text/html",
-        "UTF-8",
-        null
-      );
-      view.evaluateJavascript("var img=new Image();img.src='http://phase3f3.invalid/image.png';fetch('http://phase3f3.invalid/script.js').catch(function(){});", null);
-      send({type: "mixed_content_fixture_ready", instance_id: Java.use("java.lang.System").identityHashCode(view)});
-      setTimeout(function () { send({type: "runtime_task_complete"}); }, 8000);
-    } catch (error) {
-      send({type: "error", description: String(error), stack: error.stack});
-    }
-  });
-});
-'''
 
 
 def target_from(session):
@@ -98,39 +33,21 @@ def target_from(session):
     )
 
 
-def submit_script(service, session, source, purpose, capabilities=None, timeout=20):
-    from android_runtime.tasks.models import RuntimeTask, TaskType
-    task = RuntimeTask(
-        task_type=TaskType.FRIDA_SCRIPT_EXECUTE,
-        session_id=session.session_id,
-        target=target_from(session),
-        parameters={
-            "script_version": 1,
-            "source": source,
-            "purpose": purpose,
-            "capabilities": capabilities or ["JAVA_HOOK"],
-            "expected_observations": ["mixed_content_fixture_ready", "mixed_content_request"],
-            "metadata": {"controlled_mixed_content_fixture": True},
-        },
-        timeout=timeout,
-    )
-    return service.tasks.submit_task(task)
-
-
-def wait_observation_type(service, task_id, observation_type, timeout=10):
+def wait_observation_types(service, task_id, timeout=10):
     deadline = time.monotonic() + timeout
+    observations = []
     while time.monotonic() < deadline:
         result = service.tasks.get_task(task_id)
-        for observation in result.observations:
-            if observation.data.get("payload", {}).get("type") == observation_type:
-                return observation
+        observations = result.observations
         if result.status in {TaskStatus.FAILED, TaskStatus.TIMED_OUT, TaskStatus.STOP_UNCONFIRMED, TaskStatus.CANCELLED}:
             break
+        if any(item.data.get("payload", {}).get("type") == "mixed_content_client_hooks_installed" for item in observations):
+            break
         time.sleep(0.05)
-    return None
+    return service.tasks.get_task(task_id).observations
 
 
-def test_live_webview_mixed_content_runtime_fixture(tmp_path):
+def test_live_production_mixed_content_script_uses_real_webview_clients(tmp_path):
     assert SERIAL and PACKAGE
     config = load_config()
     config.sessions.state_file = str(tmp_path / "sessions.json")
@@ -141,25 +58,56 @@ def test_live_webview_mixed_content_runtime_fixture(tmp_path):
     session = service.sessions.create_session(SERIAL, PACKAGE, target.pid)
     attached = service.sessions.attach_session(session.session_id)
     assert attached.status == SessionState.ATTACHED
-    fixture_task = None
+    task = None
     try:
-        fixture_task = submit_script(
-            service,
-            attached,
-            SOURCE,
-            "Create a harmless HTTPS-base WebView Mixed Content fixture with HTTP image, script, and CSS references",
-        )
-        ready = wait_observation_type(service, fixture_task.task_id, "mixed_content_fixture_ready", timeout=15)
-        assert ready is not None, "Controlled Mixed Content fixture was not created; inspect Task Observations"
-        request = wait_observation_type(service, fixture_task.task_id, "mixed_content_request", timeout=10)
-        assert request is not None, "No Mixed Content request was observed; inspect Task Observations"
-        result = service.tasks.wait_task(fixture_task.task_id, timeout=25)
-        assert result is not None
-        assert result.status == TaskStatus.SUCCEEDED, result.model_dump(mode="json")
+        generated = WebViewScriptGenerator().build([WebViewTestScope.MIXED_CONTENT])
+        task = service.webview.run(WebViewTestInput(
+            device_serial=attached.device_serial,
+            session_id=attached.session_id,
+            package_name=attached.package_name,
+            process_name=attached.process_name,
+            pid=attached.pid,
+            process_identity=attached.process_identity,
+            test_scope=[WebViewTestScope.MIXED_CONTENT],
+            test_constraints={
+                "observe_only": True,
+                "allow_network": False,
+                "allow_file_reads": False,
+                "allow_runtime_fixture": False,
+                "max_script_timeout": 15,
+            },
+            custom_scripts=[],
+            metadata={"phase3f3_production_script": True},
+        ))
+        assert task.execution_summary.failed == 0
+        assert task.executed_tests, task.model_dump(mode="json")
+        types = [item.data.get("payload", {}).get("type") for item in task.observations]
+        assert "webview_instance" in types, task.model_dump(mode="json")
+        installed = next((item.data.get("payload", {}) for item in task.observations
+                          if item.data.get("payload", {}).get("type") == "mixed_content_client_hooks_installed"), None)
+        assert installed is not None, "Production Script did not report WebViewClient Hook installation"
+        assert installed["count"] > 0
+        assert any(str(item).startswith("android.webkit.WebViewClient.") for item in installed["hooked_clients"])
+        # A natural mixed-content request is not fabricated. Absence remains a
+        # truthful NOT_RUN for request observation in this live App state.
+        request_observed = any(item == "mixed_content_request" for item in types)
+        result = {
+            "production_script_loaded": True,
+            "webview_instances_observed": "webview_instance" in types,
+            "webviewclient_hooks_installed": installed["count"],
+            "hooked_clients": installed["hooked_clients"],
+            "mixed_content_request_observed": request_observed,
+            "loaded_confirmed": False,
+            "blocked_confirmed": False,
+        }
+        import json
+        from pathlib import Path
+        output = Path("artifacts/phase3f3_review_live_production_result.json")
+        output.write_text(json.dumps(result, indent=2) + "\n")
     finally:
-        if fixture_task is not None:
+        if task is not None and task.executed_tests:
             try:
-                service.tasks.stop_script_execution(fixture_task.script_execution_id)
+                service.tasks.stop_script_execution(task.executed_tests[0].execution_id)
             except Exception:
                 pass
         detached = service.sessions.detach_session(attached.session_id)

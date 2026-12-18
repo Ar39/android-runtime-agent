@@ -59,6 +59,7 @@ class FindingValidator:
             webview_configuration: dict | None = None,
             observed_result: str | None = None,
             renderer_pid: int | None = None,
+            webview_instance_id: str | int | None = None,
             uncertain_facts: list[str] | None = None,
         ) -> None:
             observation_refs = list(dict.fromkeys(item.observation_id for item in observations_for_finding))
@@ -67,7 +68,7 @@ class FindingValidator:
             ))
             if not observation_refs or not evidence_refs:
                 return
-            fingerprint_source = f"{title}|{category}|{component}|{root_cause}|{status.value}"
+            fingerprint_source = f"{title}|{category}|{component}|{root_cause}|{status.value}|{webview_instance_id}"
             fingerprint = hashlib.sha256(fingerprint_source.encode("utf-8")).hexdigest()[:24]
             if fingerprint in fingerprints:
                 return
@@ -94,6 +95,7 @@ class FindingValidator:
                 webview_configuration=webview_configuration,
                 observed_result=observed_result,
                 renderer_pid=renderer_pid,
+                webview_instance_id=webview_instance_id,
                 uncertain_facts=uncertain_facts or [],
             ))
 
@@ -463,6 +465,7 @@ class FindingValidator:
                     webview_configuration=configuration,
                     observed_result=status,
                     renderer_pid=renderer_pid,
+                    webview_instance_id=instance_id,
                     uncertain_facts=limitations,
                 )
         else:

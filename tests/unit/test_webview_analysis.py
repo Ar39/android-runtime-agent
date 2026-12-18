@@ -382,3 +382,45 @@ def test_unknown_result_and_missing_renderer_remain_explicit():
     finding = next(item for item in result.findings if item.category == "WEBVIEW_MIXED_CONTENT")
     assert finding.validation_status == FindingValidationStatus.INCONCLUSIVE
     assert "renderer PID" in " ".join(finding.limitations)
+
+
+def test_finding_deduplication_is_instance_scoped():
+    result = FindingValidator().analyze([
+        mixed_instance(0),
+        mixed_obs("mixed_content_request", webview_instance_id=1, page_url="https://a.test", resource_url="http://x.test/a.js", resource_type="SCRIPT"),
+        mixed_obs("mixed_content_request", webview_instance_id=2, page_url="https://a.test", resource_url="http://x.test/a.js", resource_type="SCRIPT"),
+    ])
+    mixed = [item for item in result.findings if item.category == "WEBVIEW_MIXED_CONTENT"]
+    assert len(mixed) == 2
+    assert {str(item.webview_instance_id) for item in mixed} == {"1", "2"}
+
+
+def test_finding_deduplication_retains_same_instance_semantics():
+    result = FindingValidator().analyze([
+        mixed_instance(0),
+        mixed_obs("mixed_content_request", webview_instance_id=1, page_url="https://a.test", resource_url="http://x.test/a.js", resource_type="SCRIPT"),
+        mixed_obs("mixed_content_request", webview_instance_id=1, page_url="https://a.test", resource_url="http://x.test/a.js", resource_type="SCRIPT"),
+    ])
+    mixed = [item for item in result.findings if item.category == "WEBVIEW_MIXED_CONTENT"]
+    assert len(mixed) == 1
+    assert str(mixed[0].webview_instance_id) == "1"
+
+
+def test_app_intercepted_and_generic_error_remain_attempted_or_unknown():
+    result = FindingValidator().analyze([
+        mixed_instance(2),
+        mixed_obs("mixed_content_request", page_url="https://a.test", resource_url="http://x.test/a.js", resource_type="SCRIPT"),
+        mixed_obs("mixed_content_request_result", page_url="https://a.test", resource_url="http://x.test/a.js", resource_type="SCRIPT", status="ATTEMPTED", error="APP_INTERCEPTED"),
+    ])
+    finding = next(item for item in result.findings if item.category == "WEBVIEW_MIXED_CONTENT")
+    assert finding.observed_result == "ATTEMPTED"
+    assert finding.validation_status == FindingValidationStatus.POTENTIAL
+
+    result = FindingValidator().analyze([
+        mixed_instance(0),
+        mixed_obs("mixed_content_request", page_url="https://a.test", resource_url="http://x.test/a.js", resource_type="SCRIPT"),
+        mixed_obs("mixed_content_request_result", page_url="https://a.test", resource_url="http://x.test/a.js", resource_type="SCRIPT", status="UNKNOWN", error="net::ERR_NAME_NOT_RESOLVED"),
+    ])
+    finding = next(item for item in result.findings if item.category == "WEBVIEW_MIXED_CONTENT")
+    assert finding.observed_result == "UNKNOWN"
+    assert finding.validation_status == FindingValidationStatus.INCONCLUSIVE

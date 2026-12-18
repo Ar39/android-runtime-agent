@@ -854,26 +854,99 @@ hookOverloads(Java.use("android.webkit.WebSettings"), "setMixedContentMode", fun
   return result;
 });
 var WebViewClientClass = Java.use("android.webkit.WebViewClient");
-hookOverloads(WebViewClientClass, "shouldInterceptRequest", function (view, request) {
-  emitMixedContentRequest(view, request);
-  var response = this.shouldInterceptRequest(view, request);
-  if (response !== null && response !== undefined) {
-    emitMixedContentResult(view, request, "APP_INTERCEPTED", "LOADED");
-  }
-  return response;
-});
-hookOverloads(WebViewClientClass, "onReceivedError", function (view, request, error) {
-  var detail = null;
-  try { detail = String(error.getDescription()); } catch (_) {}
-  emitMixedContentResult(view, request, detail, "BLOCKED");
-  return this.onReceivedError(view, request, error);
-});
-hookOverloads(WebViewClientClass, "onReceivedHttpError", function (view, request, errorResponse) {
-  var detail = null;
-  try { detail = String(errorResponse.getReasonPhrase()); } catch (_) {}
-  emitMixedContentResult(view, request, detail, "UNKNOWN");
-  return this.onReceivedHttpError(view, request, errorResponse);
-});
+var mixedContentClientHookKeys = {};
+var mixedContentHookedClients = [];
+function hookMixedContentClient(client) {
+  var className = String(client.getClass().getName());
+  var methods = {};
+  try { methods.shouldInterceptRequest = client.shouldInterceptRequest; } catch (_) {}
+  try { methods.onReceivedError = client.onReceivedError; } catch (_) {}
+  try { methods.onReceivedHttpError = client.onReceivedHttpError; } catch (_) {}
+  Object.keys(methods).forEach(function (name) {
+    var overloads = methods[name].overloads;
+    overloads.forEach(function (overload) {
+      var key = className + "." + name + "(" + bridgeOverloadSignature(overload) + ")";
+      if (mixedContentClientHookKeys[key]) return;
+      mixedContentClientHookKeys[key] = true;
+      mixedContentHookedClients.push(key);
+      overload.implementation = function () {
+        var args = arguments;
+        var view = args.length > 0 ? args[0] : null;
+        var request = args.length > 1 ? args[1] : null;
+        if (name === "shouldInterceptRequest" && view !== null && request !== null) {
+          emitMixedContentRequest(view, request);
+        }
+        var result = overload.apply(this, args);
+        if (name === "shouldInterceptRequest" && view !== null && request !== null && result !== null && result !== undefined) {
+          // A non-null response only proves app interception. It is not proof
+          // that the WebView rendered or successfully loaded the resource.
+          emitMixedContentResult(view, request, "APP_INTERCEPTED", "ATTEMPTED");
+        }
+        if (name === "onReceivedError" && view !== null && request !== null) {
+          var detail = null;
+          try { detail = String(args[2].getDescription()); } catch (_) {}
+          // Any onReceivedError is retained as UNKNOWN. Generic network/DNS
+          // failures are not Mixed Content policy BLOCK evidence.
+          emitMixedContentResult(view, request, detail, "UNKNOWN");
+        }
+        if (name === "onReceivedHttpError" && view !== null && request !== null) {
+          var reason = null;
+          try { reason = String(args[2].getReasonPhrase()); } catch (_) {}
+          emitMixedContentResult(view, request, reason, "UNKNOWN");
+        }
+        return result;
+      };
+    });
+  });
+}
+try {
+  // Existing custom WebViewClient implementations, including app subclasses,
+  // are discovered and hooked once by exact method signature.
+  Java.choose("android.webkit.WebViewClient", {
+    onMatch: function (client) { hookMixedContentClient(client); },
+    onComplete: function () {}
+  });
+  // The base class remains hooked so future anonymous/base clients are covered.
+  ["shouldInterceptRequest", "onReceivedError", "onReceivedHttpError"].forEach(function (name) {
+    var overloads = WebViewClientClass[name].overloads;
+    overloads.forEach(function (overload) {
+      var key = "android.webkit.WebViewClient." + name + "(" + bridgeOverloadSignature(overload) + ")";
+      if (mixedContentClientHookKeys[key]) return;
+      mixedContentClientHookKeys[key] = true;
+      mixedContentHookedClients.push(key);
+      overload.implementation = function () {
+        var args = arguments;
+        var view = args.length > 0 ? args[0] : null;
+        var request = args.length > 1 ? args[1] : null;
+        if (name === "shouldInterceptRequest" && view !== null && request !== null) {
+          emitMixedContentRequest(view, request);
+        }
+        var result = overload.apply(this, args);
+        if (name === "shouldInterceptRequest" && view !== null && request !== null && result !== null && result !== undefined) {
+          emitMixedContentResult(view, request, "APP_INTERCEPTED", "ATTEMPTED");
+        }
+        if (name === "onReceivedError" && view !== null && request !== null) {
+          var detail = null;
+          try { detail = String(args[2].getDescription()); } catch (_) {}
+          emitMixedContentResult(view, request, detail, "UNKNOWN");
+        }
+        if (name === "onReceivedHttpError" && view !== null && request !== null) {
+          var reason = null;
+          try { reason = String(args[2].getReasonPhrase()); } catch (_) {}
+          emitMixedContentResult(view, request, reason, "UNKNOWN");
+        }
+        return result;
+      };
+    });
+  });
+  emit({
+    type: "mixed_content_client_hooks_installed",
+    hooked_clients: mixedContentHookedClients,
+    count: mixedContentHookedClients.length
+  });
+} catch (error) {
+  emit({type: "mixed_content_client_hooks_unavailable", error: String(error)});
+}
 """
 
     @staticmethod

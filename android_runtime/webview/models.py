@@ -182,6 +182,7 @@ class WebViewFinding(ContractModel):
     webview_configuration: dict[str, Any] | None = None
     observed_result: str | None = None
     renderer_pid: int | None = None
+    webview_instance_id: str | int | None = None
     uncertain_facts: list[str] = Field(default_factory=list)
 
 
