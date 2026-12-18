@@ -134,7 +134,7 @@ class RendererEvidenceProducer:
         self._spawn_callback = self._on_spawn
         self._device.on("spawn-added", self._spawn_callback)
         try:
-            self.adapter._call_with_deadline(self._device.enable_spawn_gating)
+            self.adapter.acquire_spawn_gating(self.contract.target.device_serial)
         except Exception:
             self._device.off("spawn-added", self._spawn_callback)
             self._spawn_callback = None
@@ -196,7 +196,13 @@ class RendererEvidenceProducer:
     def _attach_renderer(self, identifier: str, pid: int, *, applications: list[str], resume: bool) -> None:
         auxiliary_id = f"EXE_{uuid.uuid4().hex}"
         attachment = None
+        owns_renderer = False
         try:
+            owns_renderer = self.adapter.acquire_renderer_process(
+                self.contract.target.device_serial, pid, self.execution_id
+            )
+            if not owns_renderer:
+                return
             attachment = self.adapter.attach_process(self.contract.target.device_serial, pid)
             if "sandboxed_process" not in attachment.process_name:
                 raise ValueError("Spawn identity changed before Renderer Attach")
@@ -215,6 +221,7 @@ class RendererEvidenceProducer:
                     "attachment_id": attachment.attachment_id, "pid": pid,
                     "process_name": attachment.process_name, "process_identity": process_identity,
                     "source_sha256": hashlib.sha256(source.encode()).hexdigest(), "bound": False,
+                    "lease_pid": pid,
                 }
             self.diagnostics["renderers"].append(dict(self._renderers[auxiliary_id]))
             self.diagnostics["status"] = "RENDERER_HOOK_INSTALLED"
@@ -230,6 +237,15 @@ class RendererEvidenceProducer:
             except Exception as cleanup_error:
                 self._error("cleanup", cleanup_error)
         finally:
+            with self._lock:
+                retain_renderer_lease = auxiliary_id in self._renderers
+            if owns_renderer and not retain_renderer_lease:
+                try:
+                    self.adapter.release_renderer_process(
+                        self.contract.target.device_serial, pid, self.execution_id
+                    )
+                except Exception as cleanup_error:
+                    self._error("renderer_lease_cleanup", cleanup_error)
             if resume:
                 self._resume(pid)
 
@@ -295,6 +311,12 @@ class RendererEvidenceProducer:
                 self.adapter.detach_session(renderer["attachment_id"])
             except Exception as exc:
                 self._error("detach", exc)
+            try:
+                self.adapter.release_renderer_process(
+                    self.contract.target.device_serial, renderer["lease_pid"], self.execution_id
+                )
+            except Exception as exc:
+                self._error("renderer_lease_cleanup", exc)
         if self._device is not None:
             if self._spawn_callback is not None:
                 try:
@@ -302,12 +324,12 @@ class RendererEvidenceProducer:
                 except Exception as exc:
                     self._error("listener_cleanup", exc)
             try:
-                self.adapter._call_with_deadline(self._device.disable_spawn_gating)
+                self.adapter.release_spawn_gating(self.contract.target.device_serial)
                 if self.diagnostics["status"] != "HOOK_INSTALL_FAILED":
                     self.diagnostics["status"] = "CLOSED"
             except Exception as exc:
                 self._error("spawn_gating_cleanup", exc)
         self.diagnostics["cleanup_complete"] = not any(
-            item["stage"] in {"unload", "detach", "listener_cleanup", "spawn_gating_cleanup"}
+            item["stage"] in {"unload", "detach", "renderer_lease_cleanup", "listener_cleanup", "spawn_gating_cleanup"}
             for item in self.diagnostics["errors"]
         )

@@ -107,7 +107,7 @@ Capability labels are for authorization, audit, and risk classification only. Th
 - The Runtime composes trusted `frida-java-bridge` code from the installed `frida-tools` package when `JAVA_HOOK` is declared. Do not use `require('frida-java-bridge')` or any other external module loader; module loading is prohibited.
 - Original LLM source and its hash are preserved separately from the composed execution bundle, its hash, and the Bridge version/hash.
 - For global Native exports on Frida 17.31, use `Module.getGlobalExportByName(...)`. Do not assume older static `Module.getExportByName(...)` examples are valid on the installed runtime.
-- `NativeFunction`, `SystemFunction`, arbitrary module loading, memory writes, Interceptor replacement/revert/global detach, file/network/process-control operations, and explicitly unbounded loops are prohibited by the current policy.
+- `NativeFunction`, `SystemFunction`, `NativeCallback`, Memory writes/patches, Interceptor mutation, and File/Network operations are allowed for dynamically generated testing Scripts. Declare the corresponding audit capabilities and rely on Runtime timeout/output limits and durable Evidence.
 
 ### Minimal safe Java example
 

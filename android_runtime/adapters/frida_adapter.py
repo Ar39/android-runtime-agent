@@ -67,6 +67,8 @@ class FridaAdapter:
         self._manager: Any = None
         self._attachments: dict[str, _Attachment] = {}
         self._scripts: dict[str, _ScriptHandle] = {}
+        self._spawn_gating_leases: dict[str, int] = {}
+        self._renderer_process_leases: dict[tuple[str, int], str] = {}
         self._lock = threading.RLock()
 
     def _require_client(self) -> Any:
@@ -91,6 +93,84 @@ class FridaAdapter:
 
     def get_frida_version(self) -> str:
         return str(self._require_client().__version__)
+
+    def acquire_spawn_gating(self, serial: str) -> None:
+        """Acquire one reference-counted device-level Spawn Gating lease."""
+        serial = validate_serial(serial)
+        device = self._get_device(serial)
+        with self._lock:
+            leases = self._spawn_gating_leases.get(serial, 0)
+            if leases == 0:
+                try:
+                    self._call_with_deadline(device.enable_spawn_gating)
+                except Exception as exc:
+                    raise self._translate_error(exc, serial=serial) from exc
+            self._spawn_gating_leases[serial] = leases + 1
+
+    def release_spawn_gating(self, serial: str) -> None:
+        """Release one Spawn Gating lease; only the final lease disables it."""
+        serial = validate_serial(serial)
+        device = self._get_device(serial)
+        with self._lock:
+            leases = self._spawn_gating_leases.get(serial, 0)
+            if leases <= 0:
+                raise conflict(
+                    "SPAWN_GATING_NOT_ACQUIRED",
+                    "Spawn Gating has no active lease for this device",
+                    {"device_serial": serial},
+                )
+            if leases > 1:
+                self._spawn_gating_leases[serial] = leases - 1
+                return
+            self._spawn_gating_leases.pop(serial, None)
+            try:
+                self._call_with_deadline(device.disable_spawn_gating)
+            except Exception as exc:
+                # Retain the lease so a retry or Runtime shutdown can attempt the
+                # final disable again; never decrement another Producer's lease.
+                self._spawn_gating_leases[serial] = 1
+                raise self._translate_error(exc, serial=serial) from exc
+
+    def acquire_renderer_process(self, serial: str, pid: int, execution_id: str) -> bool:
+        """Bind one Renderer PID to one auxiliary Execution, or return False for a duplicate event."""
+        try:
+            serial = validate_serial(serial)
+            pid = validate_pid(pid)
+            execution_id = validate_execution_id(execution_id)
+        except ValueError as exc:
+            raise invalid_argument("renderer_identity", exc) from exc
+        key = (serial, pid)
+        with self._lock:
+            owner = self._renderer_process_leases.get(key)
+            if owner == execution_id:
+                return False
+            if owner is not None:
+                raise conflict(
+                    "RENDERER_PROCESS_ALREADY_BOUND",
+                    "The Renderer process is already bound to another auxiliary Execution",
+                    {"device_serial": serial, "pid": pid, "execution_id": execution_id, "owner_execution_id": owner},
+                )
+            self._renderer_process_leases[key] = execution_id
+            return True
+
+    def release_renderer_process(self, serial: str, pid: int, execution_id: str) -> None:
+        try:
+            serial = validate_serial(serial)
+            pid = validate_pid(pid)
+            execution_id = validate_execution_id(execution_id)
+        except ValueError as exc:
+            raise invalid_argument("renderer_identity", exc) from exc
+        key = (serial, pid)
+        with self._lock:
+            owner = self._renderer_process_leases.get(key)
+            if owner != execution_id:
+                raise conflict(
+                    "RENDERER_PROCESS_NOT_OWNED",
+                    "The Renderer process is not bound to this auxiliary Execution",
+                    {"device_serial": serial, "pid": pid, "execution_id": execution_id, "owner_execution_id": owner},
+                )
+            self._renderer_process_leases.pop(key, None)
+
 
     def _call_with_deadline(self, function: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
         client = self._require_client()
@@ -628,6 +708,8 @@ class FridaAdapter:
         with self._lock:
             execution_ids = list(self._scripts)
             identifiers = list(self._attachments)
+            renderer_leases = list(self._renderer_process_leases.items())
+            spawn_serials = list(self._spawn_gating_leases)
         for execution_id in execution_ids:
             try:
                 self.unload_script(execution_id)
@@ -638,3 +720,17 @@ class FridaAdapter:
                 self.detach_session(identifier)
             except RuntimeEngineError:
                 continue
+        for (serial, pid), execution_id in renderer_leases:
+            try:
+                self.release_renderer_process(serial, pid, execution_id)
+            except RuntimeEngineError:
+                continue
+        for serial in spawn_serials:
+            while True:
+                try:
+                    self.release_spawn_gating(serial)
+                except RuntimeEngineError:
+                    break
+                with self._lock:
+                    if not self._spawn_gating_leases.get(serial):
+                        break

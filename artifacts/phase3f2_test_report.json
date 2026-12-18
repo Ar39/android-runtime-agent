@@ -1,28 +1,71 @@
 {
   "schema_version": 1,
-  "phase": "3F-2_GLOBAL_SCRIPT_EXECUTION_ENABLEMENT",
-  "generated_at": "2026-12-18T02:55:00Z",
-  "policy": {
-    "caller_supplied_scripts_allowed": true,
-    "pre_registration_required": false,
-    "installed_app_specific_rejections_removed": true,
-    "execution_route": "FRIDA_SCRIPT_EXECUTE -> TaskValidator -> TaskManager -> ScriptValidator -> ScriptExecutor -> FridaAdapter -> Frida Session -> Observation/Evidence"
+  "phase": "3F-2_GLOBAL_REVIEW_FIX",
+  "generated_at": "2026-12-18T03:50:00Z",
+  "source_commit": "fd2a3176d7d789b4433c96847c74c803d70bffd3",
+  "test_classes": {
+    "unit_tests": {
+      "status": "PASS",
+      "command": ".venv/bin/pytest tests/unit -q --junitxml=artifacts/phase3f2_review_unit_junit.xml",
+      "passed": 683,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "total": 683,
+      "junit": "artifacts/phase3f2_review_unit_junit.xml"
+    },
+    "integration_tests": {
+      "status": "PASS",
+      "command": ".venv/bin/pytest tests/integration -q --junitxml=artifacts/phase3f2_review_integration_junit.xml",
+      "passed": 329,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "total": 329,
+      "junit": "artifacts/phase3f2_review_integration_junit.xml"
+    },
+    "live_test_collection_without_environment": {
+      "status": "NOT_RUN",
+      "command": ".venv/bin/pytest tests/live -q --junitxml=artifacts/phase3f2_review_live_junit.xml",
+      "passed": 0,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 8,
+      "total": 8,
+      "junit": "artifacts/phase3f2_review_live_junit.xml",
+      "reason": "Live tests are intentionally not run without an explicitly authorized device environment."
+    }
   },
-  "unit_tests": {
-    "status": "PASS",
-    "scope": "included in full local pytest run",
-    "cases": 999,
-    "passed": 999,
-    "failed": 0,
-    "skipped": 0
+  "script_policy": {
+    "status": "UPDATED",
+    "source_rejection_removed": true,
+    "syntax_validation_retained": true,
+    "frida_compile_validation_retained": true,
+    "original_and_execution_script_evidence_retained": true,
+    "allowed_dynamic_apis": [
+      "eval",
+      "Function",
+      "NativeFunction",
+      "SystemFunction",
+      "NativeCallback",
+      "Interceptor.replace",
+      "Interceptor.revert",
+      "Interceptor.detachAll",
+      "Interceptor.flush",
+      "Memory.write*",
+      "Memory.alloc",
+      "Memory.patchCode",
+      "File",
+      "Socket",
+      "Stalker"
+    ],
+    "audit_capability_declarations_required": true
   },
-  "integration_tests": {
-    "status": "PASS",
-    "scope": "included in full local pytest run",
-    "cases": 999,
-    "passed": 999,
-    "failed": 0,
-    "skipped": 0
+  "renderer_spawn_gating": {
+    "status": "FIXED",
+    "mechanism": "FridaAdapter per-device reference-counted Spawn Gating lease",
+    "renderer_process_binding": "One (device,pid) Renderer is owned by exactly one auxiliary execution",
+    "failure_semantics": "A failed final disable retains one retry lease; no other producer lease is decremented"
   },
   "live_device_tests": {
     "device_serial": "9B071FFBA005TL",
@@ -33,49 +76,53 @@
       "status": "PASS",
       "evidence": "artifacts/live_smoke_evidence.json"
     },
+    "phase2_dynamic_scripts": {
+      "status": "PASS",
+      "tests": 3,
+      "passed": 3,
+      "dynamic_api_probe": {
+        "status": "PASS",
+        "execution": "SCRIPT_COMPLETED",
+        "evidence": "artifacts/phase2_dynamic_frida_api_probe_evidence.json",
+        "verified_apis": [
+          "NativeFunction",
+          "NativeCallback",
+          "Interceptor.replace",
+          "Interceptor.revert",
+          "Interceptor.flush",
+          "Memory.writeByteArray",
+          "Memory.readU8",
+          "Memory.patchCode",
+          "eval",
+          "Function",
+          "File",
+          "Stalker.flush",
+          "Socket.connect"
+        ]
+      }
+    },
     "webview_runtime": {
       "status": "PASS_WITH_PLATFORM_SKIP",
-      "fixture_creation": {
-        "status": "PASS",
-        "execution_id": "EXE_824edae83dcb4ccd928f465f7d201973",
-        "task_id": "TASK_614d1764e452440e930172d3c430c034",
-        "frida_message_count": 1,
-        "observation_type": "fixture_ready"
-      },
-      "webview_runtime_script": {
-        "status": "PASS",
-        "execution_id": "EXE_b5aec1efa32146cf85003d41c7e8a5c9",
-        "task_id": "TASK_3eec60949834413b89002daf9bc1395d",
-        "frida_message_count": 30,
-        "report": "artifacts/phase3f2_live_webview_runtime_final/webview_report.json"
-      },
-      "fixture_cleanup": {
-        "status": "PASS",
-        "execution_id": "EXE_eb54c2c89c90423d97e0273d352e63f5",
-        "task_id": "TASK_9a8684e41aff472597787be44bbe0bf5",
-        "frida_message_count": 2,
-        "observation_types": ["fixture_cleanup", "runtime_task_complete"]
-      },
-      "platform_limitation": {
+      "fixture_creation_and_cleanup": "PASS",
+      "shared_bridge_enumeration": {
         "status": "NOT_RUN",
-        "detail": "Android 13 WebView does not expose getJavascriptInterfaces(); shared controlled-Bridge enumeration regression is skipped and not reported as PASS.",
-        "evidence_dir": "artifacts/phase3f2_live_webview_runtime_final"
+        "reason": "Android 13 WebView does not expose getJavascriptInterfaces()."
       }
     }
   },
-  "removed_blockers": [
-    {
-      "location": "android_runtime/tasks/validator.py",
-      "error_code": "ACTIVE_INSTALLED_APP_SCRIPT_BLOCKED",
-      "behavior_before": "Rejected caller-supplied FRIDA_SCRIPT_EXECUTE when target package/process matched com.insecureshop.",
-      "behavior_after": "No package-name source restriction; normal target/session/policy/syntax checks remain."
-    },
-    {
-      "location": "hermes/plugin/android_runtime/tools.py",
-      "error_code": "ACTIVE_INSTALLED_APP_SCRIPT_BLOCKED",
-      "behavior_before": "Hermes plugin rejected android_execute_frida_script for com.insecureshop before HTTP.",
-      "behavior_after": "Submits complete source through the same POST /api/v1/tasks FRIDA_SCRIPT_EXECUTE route."
-    }
-  ],
-  "evidence_integrity": "No mock Observation is used as Live evidence. Live evidence consists of real Runtime Task/Evidence JSON created by ScriptExecutor and Frida messages from the attached process."
+  "file_access_boundary_live": {
+    "status": "NOT_RUN",
+    "failure_stage": "AUTHORIZATION",
+    "failure_code": "TTY_APPROVAL_UNAVAILABLE",
+    "result": "artifacts/phase3f2_review_live_same_origin/android_live_test_result.json",
+    "reason": "The operator-controlled TTY required by Active Validation one-time approval was unavailable in this execution context.",
+    "mock_or_synthetic_evidence_used": false,
+    "claimed_pass": false
+  },
+  "limitations": [
+    "File Access Boundary DEVICE_LIVE is NOT_RUN, not PASS, because trusted Operator TTY approval was unavailable.",
+    "The controlled WebView fixture does not prove an InsecureShop host vulnerability.",
+    "Capability labels are audit metadata, not a sandbox.",
+    "Static syntax and capability checks do not prove complete containment."
+  ]
 }

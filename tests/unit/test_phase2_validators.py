@@ -133,16 +133,28 @@ def test_script_syntax_error_is_rejected():
 
 
 @pytest.mark.parametrize("source", [
-    "const fs = require('fs');",
-    "const f = new NativeFunction(ptr('0x1234'), 'int', []);",
+    "eval('40 + 2');",
+    "new Function('return 42;')();",
+    "const getpid = new NativeFunction(Module.getGlobalExportByName('getpid'), 'int', []);",
+    "const callback = new NativeCallback(function () {}, 'void', []);",
     "Interceptor.replace(ptr('0x1234'), ptr('0x5678'));",
+    "Interceptor.detachAll();",
+    "const value = Memory.alloc(16); value.writeU64(42); value.readU64();",
+    "Memory.protect(ptr('0x1000'), 4096, 'rw-');",
+    "const file = new File('/data/local/tmp/probe', 'w'); file.close();",
+    "Socket.connect({host: '127.0.0.1', port: 9});",
+    "Stalker.flush();",
     "while (true) { send({loop: true}); }",
 ])
-def test_script_policy_rejects_dangerous_patterns(source):
-    contract = make_contract(make_session(ATTACHMENT_ID), source=source)
+def test_script_policy_allows_dynamic_frida_testing_apis(source):
+    contract = make_contract(
+        make_session(ATTACHMENT_ID), source=source,
+        capabilities=[ScriptCapability.JAVA_HOOK, ScriptCapability.NATIVE_HOOK,
+                      ScriptCapability.MEMORY_INSPECTION],
+    )
     result = ScriptValidator().validate(contract)
-    assert result.accepted is False
-    assert any(check.status == "FAIL" for check in result.checks)
+    assert result.accepted is True, result.checks
+    assert any(check.name == "EXPLICIT_POLICY" and check.status == "PASS" for check in result.checks)
 
 
 def test_policy_requires_declared_java_capability():

@@ -143,15 +143,7 @@ Ordinary execution tasks for one Session are serialized. Different Sessions can 
 
 Capabilities are `JAVA_HOOK`, `NATIVE_HOOK`, `METHOD_TRACE`, `ARGUMENT_INSPECTION`, `RETURN_VALUE_INSPECTION`, `STACK_TRACE`, and `MEMORY_INSPECTION`. Labels support authorization, audit, and risk classification. They are **not a sandbox**.
 
-Default policy permits observation-oriented Java/Native hooks, arguments/returns, call stacks, and directly related runtime information. It rejects detected examples of:
-
-- external module loading and dynamic code generation;
-- arbitrary `NativeFunction`/`SystemFunction`/`NativeCallback` calls;
-- Interceptor replacement/revert/global detach/flush;
-- memory writes/protection changes/code patching;
-- file, arbitrary stream, network, process-control, and loader operations;
-- Stalker and explicitly unbounded JavaScript loops;
-- detected use of Java/Native/stack/memory capabilities not declared for audit.
+Default policy permits dynamic testing APIs needed by the Agent, including Java and Native hooks, dynamic code, `NativeFunction`/`SystemFunction`/`NativeCallback`, Interceptor mutation, Memory reads/writes/patches, and File/Network operations. It still fails detected use of Java/Native/stack/memory capabilities not declared for audit.
 
 Static patterns cannot prove the absence of process-external side effects, semantic equivalents, or obfuscation. Frida JavaScript still has substantial target-process privileges. CPU and memory isolation are not guaranteed, and no static result is represented as complete containment.
 

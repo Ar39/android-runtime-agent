@@ -387,3 +387,82 @@ def test_fixture_cleanup_exception_does_not_replace_unload_result():
                           "rpc.exports.cleanup = function () {};", lambda *args: None, cleanup_callback="cleanup")
     status = adapter.unload_script(execution_id)
     assert status.destroyed is True and unloaded == [True]
+
+
+def test_spawn_gating_is_reference_counted_across_concurrent_owners():
+    import threading
+
+    class SpawnDevice(FakeDevice):
+        def __init__(self):
+            super().__init__()
+            self.enable_calls = 0
+            self.disable_calls = 0
+            self.operation_lock = threading.Lock()
+
+        def enable_spawn_gating(self, **kwargs):
+            with self.operation_lock:
+                self.enable_calls += 1
+
+        def disable_spawn_gating(self, **kwargs):
+            with self.operation_lock:
+                self.disable_calls += 1
+
+    device = SpawnDevice()
+    adapter = adapter_for(device)
+    barrier = threading.Barrier(2)
+    errors = []
+
+    def owner():
+        try:
+            adapter.acquire_spawn_gating("serial")
+            barrier.wait(timeout=2)
+            adapter.release_spawn_gating("serial")
+        except Exception as exc:  # pragma: no cover - surfaced by assertion below
+            errors.append(exc)
+
+    threads = [threading.Thread(target=owner) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=3)
+    assert not errors, errors
+    assert not any(thread.is_alive() for thread in threads)
+    assert device.enable_calls == 1
+    assert device.disable_calls == 1
+    assert adapter._spawn_gating_leases == {}
+
+
+def test_renderer_process_lease_prevents_conflicting_auxiliary_executions():
+    adapter = adapter_for(FakeDevice())
+    assert adapter.acquire_renderer_process("serial", 4321, "EXE_" + "a" * 32) is True
+    assert adapter.acquire_renderer_process("serial", 4321, "EXE_" + "a" * 32) is False
+    with pytest.raises(RuntimeEngineError) as caught:
+        adapter.acquire_renderer_process("serial", 4321, "EXE_" + "b" * 32)
+    assert caught.value.error_code == "RENDERER_PROCESS_ALREADY_BOUND"
+    adapter.release_renderer_process("serial", 4321, "EXE_" + "a" * 32)
+    assert adapter.acquire_renderer_process("serial", 4321, "EXE_" + "b" * 32) is True
+    adapter.release_renderer_process("serial", 4321, "EXE_" + "b" * 32)
+    assert adapter._renderer_process_leases == {}
+
+
+def test_spawn_gating_release_failure_retains_one_retry_lease():
+    class FailedDisableDevice(FakeDevice):
+        def __init__(self):
+            super().__init__()
+            self.disable_calls = 0
+
+        def enable_spawn_gating(self, **kwargs):
+            pass
+
+        def disable_spawn_gating(self, **kwargs):
+            self.disable_calls += 1
+            raise RuntimeError("disable failed")
+
+    device = FailedDisableDevice()
+    adapter = adapter_for(device)
+    adapter.acquire_spawn_gating("serial")
+    with pytest.raises(RuntimeEngineError) as caught:
+        adapter.release_spawn_gating("serial")
+    assert caught.value.error_code == "FRIDA_OPERATION_FAILED"
+    assert adapter._spawn_gating_leases == {"serial": 1}
+    assert device.disable_calls == 1

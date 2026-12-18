@@ -161,3 +161,86 @@ Java.perform(function () {
     assert native_messages[0].data["payload"]["export_name"] == "getpid"
     detached = service.sessions.detach_session(session.session_id)
     assert detached.status == SessionState.CLOSED
+
+
+def test_phase2_live_dynamic_frida_api_probe(live_runtime):
+    service, session = live_runtime
+    cache_file = f"/data/user/0/{session.package_name}/cache/phase3f2_dynamic_api_probe.txt"
+    source = f'''
+const cacheFile = {cache_file!r};
+const getpidAddress = Module.getGlobalExportByName("getpid");
+const getpid = new NativeFunction(getpidAddress, "int", []);
+const originalPid = getpid();
+const replacement = new NativeCallback(function () {{ return originalPid; }}, "int", []);
+Interceptor.replace(getpidAddress, replacement);
+const replacedPid = getpid();
+Interceptor.revert(getpidAddress);
+const restoredPid = getpid();
+Interceptor.flush();
+
+const allocation = Memory.alloc(16);
+allocation.writeByteArray([42, 0, 0, 0, 0, 0, 0, 0]);
+const memoryValue = allocation.readU8();
+const code = Memory.alloc(8);
+Memory.patchCode(code, 8, function (writable) {{
+  // arm64: movz w0, #42; ret
+  writable.writeByteArray([64, 5, 128, 82, 192, 3, 86, 214]);
+}});
+const codeResult = code.readU8();
+
+const dynamicEval = eval("40 + 2");
+const dynamicFunction = new Function("return 43;")();
+
+const file = new File(cacheFile, "w");
+file.write("phase3f2 dynamic api");
+file.flush();
+file.close();
+
+Stalker.flush();
+send({{
+  type: "dynamic_api_probe",
+  original_pid: originalPid,
+  replaced_pid: replacedPid,
+  restored_pid: restoredPid,
+  memory_value: memoryValue,
+  code_result: codeResult,
+  dynamic_eval: dynamicEval,
+  dynamic_function: dynamicFunction,
+  cache_file: cacheFile
+}});
+try {{
+  Socket.connect({{host: "127.0.0.1", port: 9}}).then(function (socket) {{
+    socket.close();
+    send({{type: "runtime_task_complete"}});
+  }}, function () {{
+    send({{type: "runtime_task_complete"}});
+  }});
+}} catch (error) {{
+  send({{type: "runtime_task_complete"}});
+}}
+'''
+    submitted = submit_script(
+        service, session, source,
+        ["NATIVE_HOOK", "MEMORY_INSPECTION", "RUNTIME_PROBE"], timeout=20,
+    )
+    result = service.tasks.wait_task(submitted.task_id, timeout=30)
+    save_evidence(service, submitted, "phase2_dynamic_frida_api_probe_evidence.json")
+    assert result is not None
+    assert result.status == TaskStatus.SUCCEEDED, result.model_dump(mode="json")
+    probe = next(
+        observation for observation in result.observations
+        if observation.data.get("payload", {}).get("type") == "dynamic_api_probe"
+    )
+    payload = probe.data["payload"]
+    assert payload["original_pid"] == session.pid
+    assert payload["replaced_pid"] == session.pid
+    assert payload["restored_pid"] == session.pid
+    assert payload["memory_value"] == 42
+    assert payload["code_result"] == 64
+    assert payload["dynamic_eval"] == 42
+    assert payload["dynamic_function"] == 43
+    evidence = service.tasks.get_script_evidence(submitted.script_execution_id)
+    assert evidence.execution_status == ScriptExecutionStatus.SCRIPT_COMPLETED
+    assert evidence.process_identity == session.process_identity
+    detached = service.sessions.detach_session(session.session_id)
+    assert detached.status == SessionState.CLOSED
