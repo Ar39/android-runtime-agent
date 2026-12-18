@@ -390,3 +390,165 @@ def test_renderer_producer_start_failure_does_not_leave_task_lock_listener_or_ga
     assert adapter._spawn_gating_leases == {}
     assert device.disable_calls == 0
     assert not adapter._renderer_task_states.get(("serial", "com.insecureshop"), False)
+
+
+def spawn_for(pid=4321):
+    return SimpleNamespace(
+        identifier="com.google.android.webview:sandboxed_process0",
+        pid=pid, parent=1234,
+    )
+
+
+def test_close_before_spawn_callback_starts_prevents_resource_creation_and_is_idempotent():
+    device = FakeDevice()
+    adapter = FridaAdapter(timeout_seconds=0.2, frida_module=FakeFrida(device))
+    producer = producer_for(device, adapter, "EXE_" + "a" * 32)
+    producer.start()
+
+    producer.close()
+    assert producer._on_spawn(spawn_for()) is False
+    assert adapter._attachments == {}
+    assert adapter._scripts == {}
+    assert adapter._renderer_process_leases == {}
+    assert producer.diagnostics["spawn_events"] == []
+    assert producer.diagnostics["renderers"] == []
+
+    disable_calls = device.disable_calls
+    spawn_gating_leases = dict(adapter._spawn_gating_leases)
+    producer.close()
+    producer.close()
+    assert device.disable_calls == disable_calls
+    assert adapter._spawn_gating_leases == spawn_gating_leases
+    assert adapter._spawn_listeners == {}
+    assert not adapter._renderer_task_states.get(("serial", "com.insecureshop"), False)
+
+
+def test_close_waits_for_active_spawn_callback_and_prevents_late_resource_creation():
+    device = FakeDevice()
+    adapter = FridaAdapter(timeout_seconds=0.2, frida_module=FakeFrida(device))
+    producer = producer_for(device, adapter, "EXE_" + "a" * 32)
+    producer.start()
+    identity_entered = threading.Event()
+    release_identity = threading.Event()
+    original_identity = producer._owned_applications
+
+    def blocking_identity(pid):
+        identity_entered.set()
+        assert release_identity.wait(3), "identity lookup was not released"
+        return original_identity(pid)
+
+    producer._owned_applications = blocking_identity
+    callback_result = []
+    callback_thread = threading.Thread(target=lambda: callback_result.append(producer._on_spawn(spawn_for())))
+    callback_thread.start()
+    assert identity_entered.wait(3)
+
+    close_requested = threading.Event()
+    close_done = threading.Event()
+
+    def close_producer():
+        close_requested.set()
+        producer.close()
+        close_done.set()
+
+    close_thread = threading.Thread(target=close_producer)
+    close_thread.start()
+    assert close_requested.wait(3)
+    # close() is genuinely waiting for the already-running callback. It must not
+    # clean up and expose the Renderer Task lock while this callback is active.
+    assert callback_thread.is_alive()
+    assert not close_done.is_set()
+    assert adapter._renderer_task_states[("serial", "com.insecureshop")] is True
+
+    release_identity.set()
+    callback_thread.join(timeout=3)
+    close_thread.join(timeout=3)
+    assert not callback_thread.is_alive()
+    assert not close_thread.is_alive()
+    assert close_done.is_set()
+    assert callback_result == [False]
+    assert adapter._attachments == {}
+    assert adapter._scripts == {}
+    assert adapter._renderer_process_leases == {}
+    assert producer.diagnostics["renderers"] == []
+    assert adapter._spawn_listeners == {}
+    assert not adapter._renderer_task_states.get(("serial", "com.insecureshop"), False)
+
+
+def test_close_waits_for_failing_spawn_callback_and_still_cleans_resources():
+    device = FakeDevice()
+    adapter = FridaAdapter(timeout_seconds=0.2, frida_module=FakeFrida(device))
+    producer = producer_for(device, adapter, "EXE_" + "a" * 32)
+    producer.start()
+    identity_entered = threading.Event()
+
+    def failing_identity(pid):
+        identity_entered.set()
+        raise RuntimeError("identity lookup failed")
+
+    producer._owned_applications = failing_identity
+    callback_thread = threading.Thread(target=lambda: producer._on_spawn(spawn_for()))
+    callback_thread.start()
+    assert identity_entered.wait(3)
+    close_done = threading.Event()
+    close_thread = threading.Thread(target=lambda: (producer.close(), close_done.set()))
+    close_thread.start()
+    callback_thread.join(timeout=3)
+    close_thread.join(timeout=3)
+    assert not callback_thread.is_alive()
+    assert not close_thread.is_alive()
+    assert close_done.is_set()
+    assert adapter._attachments == {}
+    assert adapter._scripts == {}
+    assert adapter._renderer_process_leases == {}
+    assert adapter._spawn_listeners == {}
+    assert not adapter._renderer_task_states.get(("serial", "com.insecureshop"), False)
+    assert any(item["stage"] == "identity" for item in producer.diagnostics["errors"])
+
+
+def test_repeated_close_does_not_release_another_producer_spawn_gating_lease():
+    device = FakeDevice()
+    adapter = FridaAdapter(timeout_seconds=0.2, frida_module=FakeFrida(device))
+    first = producer_for(device, adapter, "EXE_" + "a" * 32)
+    first.start()
+    first.close()
+
+    second = producer_for(device, adapter, "EXE_" + "b" * 32)
+    second.start()
+    assert adapter._spawn_gating_leases == {"serial": 1}
+    disable_calls = device.disable_calls
+
+    first.close()
+    first.close()
+    assert adapter._spawn_gating_leases == {"serial": 1}
+    assert device.disable_calls == disable_calls
+    assert adapter._renderer_task_states[("serial", "com.insecureshop")] is True
+
+    second.close()
+    assert adapter._spawn_gating_leases == {}
+    assert adapter._spawn_listeners == {}
+    assert not adapter._renderer_task_states.get(("serial", "com.insecureshop"), False)
+
+
+def test_single_app_producer_handles_multiple_renderer_pids_and_closes_all():
+    device = FakeDevice()
+    device.processes.append(SimpleNamespace(
+        pid=4322, name="com.google.android.webview:sandboxed_process0",
+        parameters={"applications": ["com.insecureshop"]},
+    ))
+    adapter = FridaAdapter(timeout_seconds=0.2, frida_module=FakeFrida(device))
+    producer = producer_for(device, adapter, "EXE_" + "a" * 32)
+    producer.start()
+    assert producer._on_spawn(spawn_for(4321)) is True
+    assert producer._on_spawn(spawn_for(4322)) is True
+    assert adapter._renderer_process_leases == {("serial", 4321): producer.execution_id, ("serial", 4322): producer.execution_id}
+    assert len(adapter._scripts) == 2
+    assert len(adapter._attachments) == 2
+    assert device.resume_calls == [4321, 4322]
+
+    producer.close()
+    assert adapter._renderer_process_leases == {}
+    assert adapter._spawn_gating_leases == {}
+    assert adapter._spawn_listeners == {}
+    assert all(handle.destroyed and not handle.loaded for handle in adapter._scripts.values())
+    assert all(attachment.status == FridaSessionState.CLOSED for attachment in adapter._attachments.values())

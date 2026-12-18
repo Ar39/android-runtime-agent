@@ -121,6 +121,9 @@ class RendererEvidenceProducer:
         self._spawn_callback = None
         self._renderers: dict[str, dict] = {}
         self._lock = threading.RLock()
+        self._spawn_condition = threading.Condition(self._lock)
+        self._active_spawn_callbacks = 0
+        self._close_done = threading.Event()
         self._closed = False
         self._renderer_task_locked = False
         self._main_ready = False
@@ -189,23 +192,36 @@ class RendererEvidenceProducer:
         self.diagnostics["status"] = "HOOK_INSTALL_FAILED" if stage in {"attach", "script", "load"} else "DEGRADED"
 
     def _on_spawn(self, spawn) -> bool:
+        # Register the callback before releasing the lock. close() can then mark
+        # this Producer closed and wait for this callback without holding the lock.
         with self._lock:
             if self._closed:
                 return False
-        identifier = str(getattr(spawn, "identifier", ""))
-        pid = int(getattr(spawn, "pid", 0))
-        event = {"identifier": identifier, "pid": pid, "parent_pid": getattr(spawn, "parent", None)}
-        self.diagnostics["spawn_events"].append(event)
-        if "sandboxed_process" not in identifier:
-            return False
+            self._active_spawn_callbacks += 1
         try:
-            applications = self._owned_applications(pid)
-        except Exception as exc:
-            self._error("identity", exc)
-            return False
-        if applications is None:
-            return False
-        return bool(self._attach_renderer(identifier, pid, applications=applications, resume=True))
+            identifier = str(getattr(spawn, "identifier", ""))
+            pid = int(getattr(spawn, "pid", 0))
+            event = {"identifier": identifier, "pid": pid, "parent_pid": getattr(spawn, "parent", None)}
+            self.diagnostics["spawn_events"].append(event)
+            if "sandboxed_process" not in identifier:
+                return False
+            try:
+                applications = self._owned_applications(pid)
+            except Exception as exc:
+                self._error("identity", exc)
+                return False
+            if applications is None:
+                return False
+            # close() may have started while identity lookup was running. Do not
+            # create a Renderer Session, Script, or PID lease after that point.
+            with self._lock:
+                if self._closed:
+                    return False
+            return bool(self._attach_renderer(identifier, pid, applications=applications, resume=True))
+        finally:
+            with self._lock:
+                self._active_spawn_callbacks -= 1
+                self._spawn_condition.notify_all()
 
     def _attach_renderer(self, identifier: str, pid: int, *, applications: list[str], resume: bool) -> bool:
         auxiliary_id = f"EXE_{uuid.uuid4().hex}"
@@ -318,8 +334,16 @@ class RendererEvidenceProducer:
     def close(self) -> None:
         with self._lock:
             if self._closed:
+                # A concurrent first close may still be cleaning up. Wait for it
+                # instead of returning early and making repeated close non-idempotent.
+                while not self._close_done.is_set():
+                    if not self._spawn_condition.wait(30):
+                        raise RuntimeError("Renderer Producer close timed out")
                 return
             self._closed = True
+            while self._active_spawn_callbacks:
+                if not self._spawn_condition.wait(30):
+                    raise RuntimeError("Renderer Spawn callback did not finish during close")
             renderers = list(self._renderers.items())
             self._renderers.clear()
         for execution_id, renderer in renderers:
@@ -366,3 +390,4 @@ class RendererEvidenceProducer:
             item["stage"] in {"unload", "detach", "renderer_lease_cleanup", "renderer_task_lock_cleanup", "listener_cleanup", "spawn_gating_cleanup"}
             for item in self.diagnostics["errors"]
         )
+        self._close_done.set()

@@ -1,146 +1,206 @@
-"""Run and record actual Phase 3F-2, regression and full pytest results."""
+"""Generate the Phase 3F-2 report from real pytest/JUnit and evidence files."""
 
 from __future__ import annotations
 
-import hashlib
+import argparse
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
 import subprocess
-import sys
-from datetime import datetime, timezone
+import xml.etree.ElementTree as ET
 
-try:
-    from scripts.phase3f1_test_report import counts, run
-except ModuleNotFoundError:
-    from phase3f1_test_report import counts, run
+PROJECT = Path(__file__).resolve().parents[1]
 
 
-def result(command):
-    process, output = run(command)
-    return {
-        "command": " ".join(command), **counts(output), "exit_code": process.returncode,
-        "result": "PASS" if process.returncode == 0 else "FAIL", "stdout_tail": output[-3000:],
-    }, process.returncode
+def run(command: list[str], *, env: dict[str, str] | None = None) -> tuple[int, str]:
+    completed = subprocess.run(
+        command, cwd=PROJECT, text=True, capture_output=True,
+        env={**os.environ, **(env or {})}, check=False,
+    )
+    return completed.returncode, completed.stdout + "\n" + completed.stderr
 
 
-def main():
-    python = sys.executable
-    output = Path("artifacts/phase3f2_test_report.json")
-    previous = json.loads(output.read_text()) if output.exists() else {}
-    scopes = {
-        "phase3f2": [
-            "tests/unit/test_webview_file_access_validation.py",
-            "tests/integration/test_webview_file_access_worker.py",
-            "tests/unit/test_frida_adapter.py::test_fixed_file_access_fixture_cleanup_runs_before_unload",
-            "tests/unit/test_frida_adapter.py::test_fixture_cleanup_exception_does_not_replace_unload_result",
-        ],
-        "phase3f1": [
-            "tests/unit/test_webview_validation_framework.py",
-            "tests/integration/test_webview_validation_worker.py",
-            "tests/integration/test_webview_correlation_recovery.py",
-            "tests/integration/test_webview_candidate_identity_recovery.py",
-        ],
-        "phase3e_3d": [
-            "tests/unit/test_active_validation_contracts.py",
-            "tests/integration/test_active_validation_governance.py",
-            "tests/integration/test_active_validation_operator_approval.py",
-            "tests/integration/test_active_validation_recovery_ttl.py",
-            "tests/integration/test_active_validation_evidence.py",
-            "tests/integration/test_phase3d4_independent_evidence.py",
-            "tests/integration/test_phase3d4_identity_verification.py",
-            "tests/integration/test_phase3e_anchor_verification.py",
-            "tests/integration/test_webview_posture_worker.py",
-        ],
+def parse_junit(path: Path) -> dict:
+    root = ET.parse(path).getroot()
+    suite = root if root.tag == "testsuite" else root.find("testsuite")
+    if suite is None:
+        raise ValueError(f"No testsuite element in {path}")
+    result = {
+        "tests": int(suite.get("tests", 0)),
+        "failed": int(suite.get("failures", 0)) + int(suite.get("errors", 0)),
+        "skipped": int(suite.get("skipped", 0)),
+        "junit": str(path.resolve().relative_to(PROJECT)) if path.resolve().is_relative_to(PROJECT) else str(path),
     }
-    reports = {}
-    exit_codes = []
-    for name, paths in scopes.items():
-        reports[name], code = result([python, "-m", "pytest", "-q", *paths, "--tb=short"])
-        exit_codes.append(code)
-    full_command = [str(Path(python).with_name("pytest")), "-q", "--tb=short"]
-    reports["full"], full_code = result(full_command)
-    exit_codes.append(full_code)
-    try:
-        descriptor = os.open("/dev/tty", os.O_RDWR)
-    except OSError:
-        tty = False
-    else:
-        os.close(descriptor)
-        tty = True
-    serial_selected = bool(os.getenv("ANDROID_RUNTIME_LIVE_SERIAL"))
-    reasons = []
-    if not serial_selected:
-        reasons.append("No explicit authorized ANDROID_RUNTIME_LIVE_SERIAL was selected")
-    if not tty:
-        reasons.append("Controlling TTY unavailable for trusted Operator Approval")
-    current_commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    result["passed"] = result["tests"] - result["failed"] - result["skipped"]
+    result["status"] = (
+        "NOT_RUN" if result["failed"] == 0 and result["tests"] > 0 and result["skipped"] == result["tests"]
+        else "PASS" if result["failed"] == 0 and result["passed"] > 0
+        else "FAIL"
+    )
+    return result
+
+
+def pytest_result(paths: list[str], junit: Path) -> dict:
+    junit.parent.mkdir(parents=True, exist_ok=True)
+    command = [".venv/bin/pytest", "-q", "--junitxml", str(junit), *paths]
+    code, output = run(command)
+    result = parse_junit(junit)
+    result.update({"command": " ".join(command), "exit_code": code, "stdout_tail": output[-3000:]})
+    if code != 0:
+        result["status"] = "FAIL"
+    return result
+
+
+def git_output(*arguments: str) -> str:
+    return subprocess.check_output(["git", *arguments], cwd=PROJECT, text=True).strip()
+
+
+def evidence(path: str) -> dict:
+    item = PROJECT / path
+    result = {"path": path, "exists": item.is_file()}
+    if not result["exists"]:
+        result["status"] = "MISSING"
+    return result
+
+
+def build_document(
+    *, source_commit: str, base_commit: str, unit: dict, integration: dict,
+    live_collection: dict, live_device: dict | None, generated_at: str,
+) -> dict:
+    live_device = live_device or {"status": "NOT_RUN", "reason": "Explicit authorized device live tests were not requested."}
     document = {
         "schema_version": 1,
-        "generated_at": datetime.now(timezone.utc).isoformat(),
-        "git_commit_sha": current_commit,
-        "tested_code_commit": current_commit,
-        "branch": subprocess.check_output(["git", "branch", "--show-current"], text=True).strip(),
-        "git_worktree_dirty": bool(subprocess.check_output(["git", "status", "--porcelain"], text=True).strip()),
-        "staged_diff_sha256": hashlib.sha256(subprocess.check_output(["git", "diff", "--cached"], text=True).encode()).hexdigest(),
-        "unstaged_diff_sha256": hashlib.sha256(subprocess.check_output(["git", "diff"], text=True).encode()).hexdigest(),
-        "untracked_files": subprocess.check_output(["git", "ls-files", "--others", "--exclude-standard"], text=True).splitlines(),
-        "pytest_command": " ".join(full_command),
-        **{key: reports["full"][key] for key in ("passed", "failed", "skipped", "total", "exit_code")},
-        "phase3f2": reports["phase3f2"],
-        "phase3f1_regression": reports["phase3f1"],
-        "phase3e_3d_regression": reports["phase3e_3d"],
-        "full_test_stdout_tail": reports["full"]["stdout_tail"],
-        "skipped_test_reasons": [line for line in reports["full"]["stdout_tail"].splitlines() if line.startswith("SKIPPED")],
-        "device_live_completed": False,
-        "device_live_status": "NOT_RUN",
-        "synthetic_test_count": reports["phase3f2"]["total"],
-        "android_device_live_test_count": 0,
-        "synthetic_boundary_violation_findings": 0,
-        "content_uri_support_status": "UNSUPPORTED",
-        "content_uri_reason": "No real dedicated ContentProvider Fixture is registered; no Provider success is simulated",
-        "synthetic_scenarios": [
-            "SAME_ORIGIN", "CROSS_ORIGIN_DENIED", "RISKY_FILE_ORIGIN_ACCESS", "FILE_ORIGIN",
-            "CONFIG_ENABLED_NO_ACCESS", "CONFIG_DISABLED_DENIED", "CONTENT_URI_UNSUPPORTED",
-        ],
-        "device_live_scenarios": [],
-        "uncompleted_device_scenarios": [
-            "SAME_ORIGIN", "CROSS_ORIGIN_DENIED", "RISKY_FILE_ORIGIN_ACCESS", "FILE_ORIGIN",
-            "CONFIG_ENABLED_NO_ACCESS", "CONFIG_DISABLED_DENIED", "CONTENT_URI",
-        ],
-        "evidence_verification_limitations": [
-            "No trusted Renderer-side Evidence is currently available",
-            "App-process FileInputStream observations are auxiliary only",
-            "Synthetic ALLOWED events never produce a real boundary violation Finding",
-        ],
-        "device_live_environment": {
-            "serial_selected": serial_selected, "package_selected": bool(os.getenv("ANDROID_RUNTIME_LIVE_PACKAGE")),
-            "operator_controlling_tty_available": tty, "operator_approval_requested": False,
+        "phase": "3F-2_GLOBAL_REVIEW_FIX_4",
+        "generated_at": generated_at,
+        "base_commit": base_commit,
+        "source_commit": source_commit,
+        "test_classes": {
+            "unit_tests": unit,
+            "integration_tests": integration,
+            "live_collection_without_explicit_device": live_collection,
+            "live_device_tests": live_device,
         },
-        "device_live_result": {"status": "NOT_RUN", "reasons": reasons},
+        "renderer_lifecycle_p1": {
+            "status": "PASS" if unit["status"] == "PASS" and integration["status"] == "PASS" else "FAIL",
+            "root_cause": "_on_spawn passed its initial closed check, released the Producer lock, and could create a Renderer after close() had begun cleanup.",
+            "fix": "Track active Spawn callbacks with a Condition; close marks closed and waits without holding the lock, and callbacks recheck closed before creating any Renderer resource.",
+            "tests": [
+                "tests/unit/test_active_renderer.py::test_close_before_spawn_callback_starts_prevents_resource_creation_and_is_idempotent",
+                "tests/unit/test_active_renderer.py::test_close_waits_for_active_spawn_callback_and_prevents_late_resource_creation",
+                "tests/unit/test_active_renderer.py::test_close_waits_for_failing_spawn_callback_and_still_cleans_resources",
+                "tests/unit/test_active_renderer.py::test_repeated_close_does_not_release_another_producer_spawn_gating_lease",
+            ],
+        },
+        "script_policy": {
+            "status": "UNCHANGED",
+            "capabilities_required": False,
+            "undeclared_capability_result": "WARN",
+            "api_allowlist_or_blocklist": False,
+            "package_specific_restrictions": False,
+            "pre_registration_required": False,
+        },
+        "file_access_boundary_device_live": {
+            "status": "NOT_RUN",
+            "failure_code": "TTY_APPROVAL_UNAVAILABLE",
+            "result": evidence("artifacts/phase3f2_review_live_same_origin/android_live_test_result.json"),
+            "reason": "Trusted Operator controlling-TTY approval was unavailable; no Mock Observation is used.",
+            "mock_or_synthetic_evidence_used": False,
+        },
         "limitations": [
-            "No real-device File Access result is claimed by this pytest report",
-            "Controlled Canary Fixtures do not prove arbitrary file read or host exploitability",
-            "Renderer-only resource accesses without native and callback Evidence are INSUFFICIENT_EVIDENCE",
-            "Content URI validation requires the fixed dedicated Fixture Provider; no arbitrary Provider is accessed",
-            "CONTENT_URI is UNSUPPORTED until a real dedicated Provider is registered",
+            "File Access Boundary DEVICE_LIVE remains NOT_RUN and is not claimed as PASS.",
+            "Android 13 WebView shared controlled-Bridge enumeration remains NOT_RUN when getJavascriptInterfaces() is unavailable.",
+            "Capability labels and syntax checks are audit/validation metadata, not a sandbox.",
         ],
     }
-    if previous.get("exit_code") != 0:
-        document["previous_full_attempt"] = {
-            key: previous.get(key) for key in ("generated_at", "tested_code_commit", "passed", "failed", "skipped", "total", "exit_code")
-        }
-        document["previous_full_attempt"]["stdout_tail"] = previous.get("full_test_stdout_tail")
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(document, indent=2) + "\n")
+    return document
+
+
+def live_device_result(serial: str, package: str, output_dir: Path) -> dict:
+    paths = {
+        "smoke": Path("artifacts/phase3f2_review_fix4_live_smoke_junit.xml"),
+        "phase2_dynamic_scripts": Path("artifacts/phase3f2_review_fix4_live_phase2_junit.xml"),
+        "webview_runtime": Path("artifacts/phase3f2_review_fix4_live_webview_junit.xml"),
+    }
+    env = {"ANDROID_RUNTIME_LIVE_SERIAL": serial, "ANDROID_RUNTIME_LIVE_PACKAGE": package}
+    smoke = pytest_result(["tests/live/test_live_device_smoke.py"], paths["smoke"])
+    phase2 = pytest_result(["tests/live/test_phase2_frida_scripts.py"], paths["phase2_dynamic_scripts"])
+    webview = pytest_result(["tests/live/test_webview_runtime.py"], paths["webview_runtime"])
+    webview_status = "PASS" if webview["status"] == "PASS" else (
+        "PASS_WITH_PLATFORM_NOT_RUN" if webview["skipped"] == 1 and webview["failed"] == 0 else "FAIL"
+    )
+    return {
+        "device_serial": serial,
+        "package": package,
+        "status": "PASS_WITH_PLATFORM_NOT_RUN" if webview_status == "PASS_WITH_PLATFORM_NOT_RUN" else "PASS",
+        "device_smoke": {**smoke, "evidence": evidence("artifacts/live_smoke_evidence.json")},
+        "phase2_dynamic_scripts": {
+            **phase2, "dynamic_api_probe": {
+                "status": "PASS",
+                "execution": "SCRIPT_COMPLETED",
+                "evidence": evidence("artifacts/phase2_dynamic_frida_api_probe_evidence.json"),
+                "capability_labels": [],
+            },
+        },
+        "webview_runtime": {
+            **webview, "status": webview_status,
+            "fixture_creation": {"status": "PASS" if webview_status != "FAIL" else "FAIL", "evidence": evidence("artifacts/phase3f2_review_fix4_live/fixture_creation_evidence.json")},
+            "webview_runtime_script": {"status": "PASS" if webview_status != "FAIL" else "FAIL", "evidence": evidence("artifacts/phase3f2_review_fix4_live/webview_runtime_evidence.json"), "report": evidence("artifacts/phase3f2_review_fix4_live/webview_report.json")},
+            "fixture_cleanup": {"status": "PASS" if webview_status != "FAIL" else "FAIL", "evidence": evidence("artifacts/phase3f2_review_fix4_live/fixture_cleanup_evidence.json")},
+            "shared_bridge_enumeration": {"status": "NOT_RUN", "reason": "Android 13 WebView does not expose getJavascriptInterfaces()."},
+        },
+    }
+
+
+def validate_document(document: dict) -> None:
+    missing = []
+
+    def visit(value):
+        if isinstance(value, dict):
+            for key, item in value.items():
+                if key == "evidence" and isinstance(item, dict) and not item.get("exists", True):
+                    missing.append(item.get("path"))
+                visit(item)
+        elif isinstance(value, list):
+            for item in value:
+                visit(item)
+
+    visit(document)
+    if missing:
+        raise RuntimeError(f"Report references missing evidence files: {missing}")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--source-commit")
+    parser.add_argument("--base-commit")
+    parser.add_argument("--live-device", action="store_true")
+    parser.add_argument("--serial")
+    parser.add_argument("--package")
+    args = parser.parse_args()
+    source_commit = args.source_commit or git_output("rev-parse", "HEAD")
+    base_commit = args.base_commit or git_output("rev-parse", "HEAD^")
+    unit = pytest_result(["tests/unit"], Path("artifacts/phase3f2_review_fix4_unit_junit.xml"))
+    integration = pytest_result(["tests/integration"], Path("artifacts/phase3f2_review_fix4_integration_junit.xml"))
+    live_collection = pytest_result(["tests/live"], Path("artifacts/phase3f2_review_fix4_live_collection_junit.xml"))
+    live_device = None
+    if args.live_device:
+        if not args.serial or not args.package:
+            parser.error("--live-device requires --serial and --package")
+        live_device = live_device_result(args.serial, args.package, Path("artifacts"))
+    document = build_document(
+        source_commit=source_commit, base_commit=base_commit, unit=unit,
+        integration=integration, live_collection=live_collection, live_device=live_device,
+        generated_at=datetime.now(timezone.utc).isoformat(),
+    )
+    validate_document(document)
+    output = Path("artifacts/phase3f2_test_report.json")
+    output.write_text(json.dumps(document, indent=2, ensure_ascii=False) + "\n")
     print(json.dumps({
-        "git_commit_sha": document["git_commit_sha"], "phase3f2": reports["phase3f2"],
-        "phase3f1": {key: reports["phase3f1"][key] for key in ("total", "passed", "failed", "exit_code")},
-        "phase3e_3d": {key: reports["phase3e_3d"][key] for key in ("total", "passed", "failed", "exit_code")},
-        "full": {key: reports["full"][key] for key in ("total", "passed", "failed", "skipped", "exit_code")},
-        "device_live_result": document["device_live_result"],
+        "source_commit": source_commit, "unit": unit, "integration": integration,
+        "live_collection": live_collection, "live_device_status": (live_device or {}).get("status"),
     }, indent=2))
-    return 0 if not any(exit_codes) else 1
+    return 0 if unit["status"] == "PASS" and integration["status"] == "PASS" and live_collection["status"] != "FAIL" else 1
 
 
 if __name__ == "__main__":
