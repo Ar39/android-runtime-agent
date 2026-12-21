@@ -18,7 +18,11 @@ Every test requires:
 
 - `device_serial`, `session_id`, `package_name`, `process_name`, `pid`, and the current start-time `process_identity` returned by Session creation.
 - `test_scope`, selecting one or more of `DISCOVERY`, `CONFIGURATION`, `JAVASCRIPT_BRIDGE`, `NAVIGATION`, `SSL`, and `FILE_ACCESS`.
-- `test_constraints`, normally with `observe_only=true`, `allow_network=false`, and `allow_file_reads=false`.
+- Passive observation uses `test_constraints` with `observe_only=true`, `allow_network=false`, and `allow_file_reads=false`.
+- Active Navigation testing is a separate workflow. Do not set `navigation_test_url` unless an Operator has explicitly authorized a `WEBVIEW_NAVIGATION_VALIDATION`.
+- For active Navigation, first run passive discovery, then prepare `WEBVIEW_NAVIGATION_VALIDATION` with the persisted discovery Task, Candidate, Plan, observed `webview_instance_id`, and `navigation_test_url`. Request and forward the existing one-time TTY Operator Token before submission.
+- `navigation_test_url` is Harness-provided test input. It is not evidence that the target App accepts attacker-controlled input and cannot by itself confirm a vulnerability.
+- `allow_network=true` is required for HTTP/HTTPS navigation. `allow_file_reads=true` is required for file/content navigation. `javascript:`, `intent:`, and custom schemes require explicit authorized Navigation validation and semantic review; they are not ordinary network URLs.
 - Optional `custom_scripts` containing complete Frida JavaScript, factual purpose, version, expected observations, timeout, and optional capability labels used only for audit metadata.
 
 Never infer target identity from a package name alone or reuse an old PID after an App restart. If identity changes, create and attach a new Session first. `allow_runtime_fixture=true` is reserved for a controlled runtime fixture and is not evidence that the host App naturally uses WebView.
@@ -29,6 +33,7 @@ Never infer target identity from a package name alone or reuse an old PID after 
 2. Start with `DISCOVERY` and `CONFIGURATION` when little is known. Add Bridge, Navigation, SSL, and File Access only when relevant to the goal and observed behavior.
 3. Choose whether a complete custom Frida Script is justified. Generate it from current runtime evidence rather than guessing class or method names. The built-in discovery path is not a fixed-template restriction; complete custom source is supported through the same governed Task path.
 4. Call `android_webview_security_test` with the exact input. The Runtime computes all hashes and performs target, syntax, policy, compile, lifecycle, output and Evidence validation.
+5. If active Navigation is required, do not include `navigation_test_url` in the passive call. Prepare and authorize a separate `WEBVIEW_NAVIGATION_VALIDATION`, then execute it through the governed Active Validation workflow. A missing or invalid authorization records the active test as BLOCKED and does not call `loadUrl`, `postUrl`, or `loadDataWithBaseURL`.
 5. Inspect every `executed_tests` Task status and `script_status`, plus `skipped_tests` and `limitations`, before interpreting Observations. `TIMED_OUT`, `STOP_UNCONFIRMED`, cancellation, target mismatch, or missing Evidence is not a successful test.
 6. Use `android_get_webview_test_report` and `android_get_script_evidence` to trace the report to specific Tasks, executions, original/executed source, and messages.
 

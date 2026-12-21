@@ -39,7 +39,7 @@ def device_details(serial: str) -> dict:
     return values
 
 
-def test_live_production_navigation_script_runs_all_entry_points(tmp_path):
+def test_live_passive_navigation_script_blocks_unauthorized_active_navigation(tmp_path):
     config = load_config()
     config.sessions.state_file = str(tmp_path / "sessions.json")
     config.tasks.state_dir = str(tmp_path / "tasks")
@@ -61,6 +61,9 @@ def test_live_production_navigation_script_runs_all_entry_points(tmp_path):
             capture_output=True, text=True, timeout=10, check=False,
         )
         time.sleep(2)
+        # Review Fix: active navigation requires a separately authorized
+        # WEBVIEW_NAVIGATION_VALIDATION. This live regression intentionally runs
+        # passive discovery and records that active execution is blocked.
         report = service.webview.run(WebViewTestInput(
             device_serial=attached.device_serial,
             session_id=attached.session_id,
@@ -108,15 +111,11 @@ def test_live_production_navigation_script_runs_all_entry_points(tmp_path):
         assert installed is not None, "Production Script did not report navigation Hook installation"
         assert installed["enumeration_completed"] is True, installed
         assert installed["base_class_hooks_installed"] > 0, installed
-        assert {"loadUrl", "postUrl", "loadDataWithBaseURL"}.issubset(started_methods), method_results
-        if load_methods != started_methods:
-            report.limitations = list(report.limitations) + [
-                "Some navigation entry methods were attempted but their URL-load hook was not observed; actual method outcomes are retained in script evidence"
-            ]
-        if any(value != "METHOD_RETURNED" for value in method_results.values()):
-            report.limitations = list(report.limitations) + [
-                "Some navigation entry methods did not return normally; method-level failure evidence is retained and is not treated as page-load evidence"
-            ]
+        assert {"loadUrl", "postUrl", "loadDataWithBaseURL"}.isdisjoint(started_methods), method_results
+        assert any(
+            item.test_name == "WEBVIEW_NAVIGATION_ACTIVE_TEST" and item.status == "BLOCKED"
+            for item in report.skipped_tests
+        ), report.skipped_tests
         result = {
             "schema_version": 1,
             "source": "DEVICE_LIVE" if SERIAL and PACKAGE else "NOT_RUN",
@@ -133,6 +132,8 @@ def test_live_production_navigation_script_runs_all_entry_points(tmp_path):
             "navigation_hook_installation": installed,
             "attempted_navigation_entry_methods": sorted(started_methods),
             "observed_navigation_url_load_methods": sorted(load_methods),
+            "active_navigation_authorized": False,
+            "active_navigation_execution": "BLOCKED_AUTHORIZATION_REQUIRED",
             "navigation_method_results": method_results,
             "navigation_method_errors": method_errors,
             "observed_navigation_event_types": sorted(item for item in types if item and item.startswith("webview_navigation")),

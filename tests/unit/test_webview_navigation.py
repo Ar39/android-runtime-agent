@@ -66,7 +66,44 @@ def test_navigation_script_distinguishes_allowed_and_blocked_return_values():
     assert '(result === false ? "ALLOWED"' in source
     assert '"LOAD_STARTED"' in source
     assert '"LOADED"' in source
-    assert "EXTERNAL_LAUNCHED" in source
+    assert "START_REQUEST_ACCEPTED" in source
+
+
+def test_harness_input_is_not_app_untrusted_input():
+    observations = [
+        navigation_obs("webview_url_load", {
+            "navigation_id": "NAV_1", "webview_instance_id": 42,
+            "url": "javascript:alert(1)", "scheme": "javascript", "method": "loadUrl",
+            "source": "HARNESS_PROVIDED", "harness_input": True, "input_source": "HARNESS_PROVIDED",
+            "untrusted_input": False,
+        }),
+        navigation_obs("webview_navigation_callback", {
+            "navigation_id": "NAV_1", "webview_instance_id": 42,
+            "callback": "onPageFinished", "url": "javascript:alert(1)", "load_status": "LOADED",
+        }),
+    ]
+    finding = FindingValidator().analyze(observations).findings[0]
+    assert finding.untrusted_input is False
+    assert finding.validation_status == FindingValidationStatus.INCONCLUSIVE
+    assert any("test harness" in item for item in finding.uncertain_facts)
+
+
+def test_intent_provenance_can_be_app_untrusted_input():
+    observations = [
+        navigation_obs("webview_url_load", {
+            "navigation_id": "NAV_1", "webview_instance_id": 42,
+            "url": "intent://external", "scheme": "intent", "method": "loadUrl",
+            "source": "INTENT_DEEP_LINK", "input_source": "INTENT_DEEP_LINK", "untrusted_input": True,
+        }),
+        navigation_obs("webview_external_navigation", {
+            "navigation_id": "NAV_1", "url": "intent://external", "scheme": "intent",
+            "target_is_external": True,
+            "external_navigation": {"status": "EXTERNAL_OBSERVED", "observed_activity": "com.other.app/.Main"},
+        }),
+    ]
+    finding = FindingValidator().analyze(observations).findings[0]
+    assert finding.untrusted_input is True
+    assert finding.navigation_status.value == "EXTERNAL_LAUNCHED"
 
 
 def test_untrusted_loaded_navigation_is_confirmed_without_hook_only_claim():
@@ -111,7 +148,7 @@ def test_untrusted_allowed_without_final_load_is_inconclusive():
         }),
     ]
     finding = next(item for item in FindingValidator().analyze(observations).findings
-                   if item.title == "Untrusted WebView navigation result is inconclusive")
+                   if item.title == "WebView navigation result is inconclusive")
     assert finding.navigation_status.value == "ALLOWED"
     assert finding.validation_status == FindingValidationStatus.INCONCLUSIVE
     assert "The page load result was not observed" in finding.uncertain_facts
@@ -131,9 +168,9 @@ def test_untrusted_blocked_navigation_is_not_a_vulnerability():
         }),
     ]
     finding = FindingValidator().analyze(observations).findings[0]
-    assert finding.title == "Untrusted WebView navigation was blocked"
+    assert finding.title == "WebView navigation was handled by the App"
     assert finding.severity == FindingSeverity.INFO
-    assert finding.navigation_status.value == "BLOCKED"
+    assert finding.navigation_status.value == "APP_HANDLED"
 
 
 def test_external_launch_requires_external_result_evidence():
@@ -153,15 +190,15 @@ def test_external_launch_requires_external_result_evidence():
             "target_package": "com.other.app", "own_package": "com.example.app",
             "target_is_external": True,
             "external_navigation": {
-                "status": "EXTERNAL_LAUNCHED", "launcher_class": "android.app.IActivityTaskManager$Stub$Proxy",
+                "status": "EXTERNAL_OBSERVED", "launcher_class": "android.app.IActivityTaskManager$Stub$Proxy",
                 "launcher_method": "startActivity", "return_value": 0,
             },
         }),
     ]
     finding = FindingValidator().analyze(observations).findings[0]
-    assert finding.title == "Untrusted WebView navigation launched an external application"
+    assert finding.title == "Untrusted WebView navigation caused an observed external Activity launch"
     assert finding.navigation_status.value == "EXTERNAL_LAUNCHED"
-    assert finding.external_navigation["status"] == "EXTERNAL_LAUNCHED"
+    assert finding.external_navigation["status"] == "EXTERNAL_OBSERVED"
 
 
 def input_for(session, **updates):
@@ -199,49 +236,22 @@ def successful_result(task, observations):
     )
 
 
-def test_runner_passes_observation_to_planner_and_executes_active_navigation(tmp_path):
+def test_runner_blocks_active_navigation_without_authorization(tmp_path):
     session = make_session(status=SessionState.ATTACHED)
-    first = [instance_obs(42)]
-    second = [
-        navigation_obs("webview_url_load", {
-            "navigation_id": "NAV_1", "webview_instance_id": 42,
-            "url": "https://runtime-planner.example", "scheme": "https", "method": "loadUrl",
-            "source": "RUNTIME_NAVIGATION_PLANNER", "untrusted_input": True,
-        }),
-        navigation_obs("webview_navigation_callback", {
-            "navigation_id": "NAV_1", "webview_instance_id": 42,
-            "callback": "onPageFinished", "url": "https://runtime-planner.example",
-            "load_status": "LOADED",
-        }),
-    ]
-    results = [first, second]
     tasks = Mock()
     calls = []
-
-    task_results = {}
-
-    def submit(task):
-        calls.append(task)
-        result = successful_result(task, results[len(calls) - 1])
-        task_results[task.task_id] = result
-        return result
-
-    tasks.submit_task.side_effect = submit
-    tasks.wait_task.side_effect = lambda task_id, timeout=35: task_results[task_id]
+    tasks.submit_task.side_effect = lambda task: calls.append(task) or successful_result(task, [instance_obs(42)])
+    tasks.wait_task.side_effect = lambda task_id, timeout=35: successful_result(
+        type("Task", (), {"task_id": task_id, "task_type": TaskType.FRIDA_SCRIPT_EXECUTE})(),
+        [instance_obs(42)],
+    )
     sessions = Mock()
     sessions.get_session.return_value = session
     runner = WebViewTestRunner(tasks, sessions, tmp_path)
     report = runner.run(input_for(session))
-    assert len(calls) == 2
-    assert 'postUrl' in calls[1].parameters["source"]
-    assert calls[1].parameters["metadata"]["webview_navigation_active_test"] is True
-    assert [item.test_name for item in report.executed_tests] == [
-        "WEBVIEW_RUNTIME_DISCOVERY", "WEBVIEW_NAVIGATION_ACTIVE_TEST"
-    ]
-    assert any(item.title == "Untrusted WebView navigation result is inconclusive" for item in report.findings)
-    persisted = runner.get_report(report.test_plan.test_run_id)
-    assert persisted.test_plan.test_run_id == report.test_plan.test_run_id
-
+    assert len(calls) == 1
+    assert any(item.test_name == "WEBVIEW_NAVIGATION_ACTIVE_TEST" and item.status == "BLOCKED" for item in report.skipped_tests)
+    assert any("authorization is required" in item for item in report.limitations)
 
 def test_planner_reports_missing_webview_without_fabricating_a_task():
     session = make_session(status=SessionState.ATTACHED)
@@ -259,3 +269,85 @@ def test_planner_respects_existing_network_constraint():
     result = WebViewNavigationPlanner().plan([instance_obs(42)], test_input)
     assert result.planned is None
     assert "requires network access" in result.reason
+
+
+def test_navigation_id_is_unique_for_repeated_same_url_calls():
+    source = WebViewScriptGenerator().build([WebViewTestScope.NAVIGATION]).source
+    assert 'navigationSequence += 1;' in source
+    assert 'var navigationId = "NAV_" + navigationSequence;' in source
+    assert 'navigationAssociations[key] = navigationId;' in source
+    assert 'navigationLatestAttempt[instanceId + "\\u0000" + String(url)] = navigationId;' in source
+    # The lookup no longer reuses an existing ID by URL.
+    assert 'var navigationId = navigationAssociations[key];' not in source
+
+
+def test_callback_association_records_latest_attempt_and_uncertainty():
+    source = WebViewScriptGenerator().build([WebViewTestScope.NAVIGATION]).source
+    assert 'var navigationId = navigationLatestAttempt[instanceId + "\\u0000" + String(url)];' in source
+    assert '"UNMATCHED_CALLBACK" : "MATCHED_TO_LATEST_ATTEMPT"' in source
+    assert source.count('navigationAssociations[key] = navigationId;') == 1
+
+
+def test_scheme_constraints_are_semantically_enforced():
+    session = make_session(status=SessionState.ATTACHED)
+    cases = {
+        "https://network.test": "requires network access",
+        "file:///data/local/tmp/test": "file/content access",
+        "content://media/external/test": "file/content access",
+        "javascript:alert(1)": "explicit Active Navigation Validation",
+        "intent://example": "external-launch evidence",
+        "myappscheme://example": "Custom scheme",
+    }
+    for url, expected in cases.items():
+        result = WebViewNavigationPlanner().plan([instance_obs(42)], input_for(
+            session,
+            metadata={"navigation_test_url": url},
+            test_constraints={"observe_only": True, "allow_network": False, "allow_file_reads": False, "max_script_timeout": 12},
+        ))
+        assert result.planned is None
+        assert expected in result.reason
+    allowed = WebViewNavigationPlanner().plan([instance_obs(42)], input_for(
+        session,
+        metadata={"navigation_test_url": "https://network.test"},
+        test_constraints={"observe_only": True, "allow_network": True, "allow_file_reads": False, "max_script_timeout": 12},
+    ))
+    assert allowed.planned is not None
+
+
+def test_external_start_acceptance_is_not_confirmed_launch():
+    observations = [
+        navigation_obs("webview_url_load", {
+            "navigation_id": "NAV_5", "webview_instance_id": 42,
+            "url": "intent://external", "scheme": "intent", "method": "loadUrl",
+            "source": "INTENT_DEEP_LINK", "untrusted_input": True,
+        }),
+        navigation_obs("webview_external_navigation", {
+            "navigation_id": "NAV_5", "url": "intent://external", "scheme": "intent",
+            "target_is_external": True,
+            "external_navigation": {"status": "START_REQUEST_ACCEPTED", "return_value": 0},
+        }),
+    ]
+    finding = FindingValidator().analyze(observations).findings[0]
+    assert finding.title == "WebView navigation result is inconclusive"
+    assert finding.navigation_status.value == "EXTERNAL_START_ACCEPTED"
+    assert finding.validation_status == FindingValidationStatus.INCONCLUSIVE
+    assert "No external Activity launch evidence was observed" not in finding.uncertain_facts
+
+
+def test_load_failure_is_not_policy_block():
+    observations = [
+        navigation_obs("webview_url_load", {
+            "navigation_id": "NAV_6", "webview_instance_id": 42,
+            "url": "https://down.test", "scheme": "https", "method": "loadUrl",
+            "source": "APP_ORIGIN", "untrusted_input": True,
+        }),
+        navigation_obs("webview_navigation_callback", {
+            "navigation_id": "NAV_6", "webview_instance_id": 42,
+            "callback": "onReceivedError", "url": "https://down.test",
+            "main_frame": True, "load_status": None,
+        }),
+    ]
+    finding = FindingValidator().analyze(observations).findings[0]
+    assert finding.title == "WebView navigation load failed"
+    assert finding.navigation_status.value == "LOAD_FAILED"
+    assert finding.severity == FindingSeverity.INFO

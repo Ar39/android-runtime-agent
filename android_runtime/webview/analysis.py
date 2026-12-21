@@ -568,6 +568,8 @@ class FindingValidator:
                     "method": payload.get("method"),
                     "webview_instance_id": FindingValidator._instance_id(payload),
                     "source": payload.get("source"),
+                    "harness_input": payload.get("harness_input") is True,
+                    "input_source": payload.get("input_source") or ("APP_ORIGIN" if payload.get("harness_input") is not True else "HARNESS_PROVIDED"),
                     "untrusted_input": payload.get("untrusted_input") is True,
                 })
             if navigation_id and str(navigation_id) in attempts:
@@ -597,10 +599,10 @@ class FindingValidator:
 
     @staticmethod
     def _navigation_result(group: dict) -> dict:
+        app_handled = False
         allowed = False
-        blocked = False
         loaded = False
-        main_frame_error = False
+        load_failed = False
         external: dict | None = None
         for observation in group["observations"]:
             payload = FindingValidator._payload(observation)
@@ -609,21 +611,26 @@ class FindingValidator:
                     if payload.get("decision") == "ALLOWED":
                         allowed = True
                     elif payload.get("decision") == "BLOCKED":
-                        blocked = True
+                        app_handled = True
                 if payload.get("callback") == "onPageFinished" and payload.get("load_status") == "LOADED":
                     loaded = True
                 if payload.get("callback") == "onReceivedError" and payload.get("main_frame") is True:
-                    main_frame_error = True
+                    load_failed = True
             elif payload.get("type") == "webview_external_navigation":
                 candidate = payload.get("external_navigation")
                 if isinstance(candidate, dict):
                     external = candidate
-        if external is not None and external.get("status") == "EXTERNAL_LAUNCHED":
+        external_status = external.get("status") if external else None
+        if external_status == "EXTERNAL_OBSERVED":
             outcome = "EXTERNAL_LAUNCHED"
         elif loaded:
             outcome = "LOADED"
-        elif blocked or main_frame_error:
-            outcome = "BLOCKED"
+        elif external_status == "START_REQUEST_ACCEPTED":
+            outcome = "EXTERNAL_START_ACCEPTED"
+        elif load_failed:
+            outcome = "LOAD_FAILED"
+        elif app_handled:
+            outcome = "APP_HANDLED"
         elif allowed:
             outcome = "ALLOWED"
         elif group["observations"]:
@@ -632,32 +639,42 @@ class FindingValidator:
             outcome = "UNKNOWN"
         return {
             "outcome": outcome,
-            "decision": "ALLOWED" if allowed else ("BLOCKED" if blocked else "UNKNOWN"),
-            "load_status": "LOADED" if loaded else ("BLOCKED" if main_frame_error else "UNKNOWN"),
+            "decision": "ALLOWED" if allowed else ("APP_HANDLED" if app_handled else "UNKNOWN"),
+            "load_status": "LOADED" if loaded else ("LOAD_FAILED" if load_failed else "UNKNOWN"),
             "external_navigation": external,
         }
 
     @staticmethod
     def _add_navigation_finding(add_finding, group: dict) -> None:
-        if group.get("untrusted_input") is not True:
-            return
         result = FindingValidator._navigation_result(group)
         outcome = result["outcome"]
         url = str(group.get("url") or "")
         scheme = str(group.get("scheme") or urlparse(url).scheme.lower() or "unknown")
         observations = group["observations"]
-        if outcome == "EXTERNAL_LAUNCHED":
+        harness = group.get("harness_input") is True
+        app_untrusted = group.get("untrusted_input") is True
+        limitations = []
+        if harness and not app_untrusted:
+            limitations.append("The URL was supplied by the test harness; no App-side attacker-controlled source was proven")
+        if result["decision"] == "UNKNOWN":
+            limitations.append("The WebViewClient decision could not be confirmed")
+        if result["load_status"] == "UNKNOWN" and outcome not in {"EXTERNAL_LAUNCHED", "EXTERNAL_START_ACCEPTED"}:
+            limitations.append("The page load result was not observed")
+        if result["external_navigation"] is None:
+            limitations.append("No external Activity launch evidence was observed")
+
+        if outcome == "EXTERNAL_LAUNCHED" and app_untrusted:
             add_finding(
-                title="Untrusted WebView navigation launched an external application",
+                title="Untrusted WebView navigation caused an observed external Activity launch",
                 category="WEBVIEW_NAVIGATION",
                 severity=FindingSeverity.HIGH,
                 confidence=FindingConfidence.HIGH,
                 status=FindingValidationStatus.CONFIRMED,
                 observations_for_finding=observations,
                 component=str(group.get("method") or "WebView navigation"),
-                root_cause=f"Runtime-planner input controlled a WebView navigation that reached an external launcher for {url}",
-                impact="Untrusted navigation input can influence which external application or component is opened",
-                remediation="Validate the complete navigation target before delegating it to an external launcher",
+                root_cause=f"App-originated untrusted navigation to {url} was followed by independently observed external Activity launch evidence",
+                impact="Untrusted navigation can influence an external application launch",
+                remediation="Validate navigation targets before delegating them outside the App",
                 navigation_id=group.get("navigation_id"),
                 navigation_status=outcome,
                 webview_instance_id=group.get("webview_instance_id"),
@@ -667,7 +684,8 @@ class FindingValidator:
                 uncertain_facts=[],
             )
             return
-        if outcome == "LOADED" and scheme not in {"http", "https", "about"}:
+
+        if outcome == "LOADED" and app_untrusted and scheme not in {"http", "https", "about"}:
             add_finding(
                 title=f"Untrusted WebView navigation loaded a {scheme} URL",
                 category="WEBVIEW_NAVIGATION",
@@ -676,9 +694,9 @@ class FindingValidator:
                 status=FindingValidationStatus.CONFIRMED,
                 observations_for_finding=observations,
                 component=str(group.get("method") or "WebView navigation"),
-                root_cause=f"Runtime-planner input controlled the final {scheme} navigation target {url}",
-                impact="Untrusted input controlled the actual page origin loaded by the WebView",
-                remediation="Constrain WebView navigation to reviewed HTTPS origins and reject active-content and local schemes",
+                root_cause=f"App-originated untrusted navigation controlled the final {scheme} target {url}",
+                impact="Untrusted input controlled the actual WebView origin",
+                remediation="Constrain WebView navigation to reviewed HTTPS origins",
                 navigation_id=group.get("navigation_id"),
                 navigation_status=outcome,
                 webview_instance_id=group.get("webview_instance_id"),
@@ -688,49 +706,69 @@ class FindingValidator:
                 uncertain_facts=[],
             )
             return
-        if outcome == "BLOCKED":
+
+        if outcome == "APP_HANDLED":
             add_finding(
-                title="Untrusted WebView navigation was blocked",
+                title="WebView navigation was handled by the App",
                 category="WEBVIEW_NAVIGATION",
                 severity=FindingSeverity.INFO,
                 confidence=FindingConfidence.MEDIUM,
                 status=FindingValidationStatus.CONFIRMED,
                 observations_for_finding=observations,
                 component=str(group.get("method") or "WebView navigation"),
-                root_cause=f"WebView navigation control returned a blocking result for {url}",
-                impact="The navigation attempt was observed and blocked; this is not a vulnerability by itself",
-                remediation="Retain the navigation restriction and test additional redirects and schemes",
+                root_cause=f"shouldOverrideUrlLoading returned true for {url}; the App took over this navigation",
+                impact="This proves App handling, not a policy block or vulnerability",
+                remediation="Verify the App handler before making a security conclusion",
                 navigation_id=group.get("navigation_id"),
                 navigation_status=outcome,
                 webview_instance_id=group.get("webview_instance_id"),
                 navigation_source=str(group.get("source") or "UNKNOWN"),
-                untrusted_input=True,
+                untrusted_input=app_untrusted,
                 external_navigation=result["external_navigation"],
+                uncertain_facts=limitations,
+                limitations=limitations,
             )
             return
-        limitations = []
-        if result["load_status"] == "UNKNOWN":
-            limitations.append("The page load result was not observed")
-        if result["external_navigation"] is None:
-            limitations.append("No external launch result was observed")
-        if result["decision"] == "UNKNOWN":
-            limitations.append("The WebViewClient decision could not be confirmed")
+
+        if outcome == "LOAD_FAILED":
+            add_finding(
+                title="WebView navigation load failed",
+                category="WEBVIEW_NAVIGATION",
+                severity=FindingSeverity.INFO,
+                confidence=FindingConfidence.MEDIUM,
+                status=FindingValidationStatus.CONFIRMED,
+                observations_for_finding=observations,
+                component=str(group.get("method") or "WebView navigation"),
+                root_cause=f"A main-frame load error was observed for {url}",
+                impact="This proves load failure, not a security-policy block",
+                remediation="Inspect error details separately from policy handling",
+                navigation_id=group.get("navigation_id"),
+                navigation_status=outcome,
+                webview_instance_id=group.get("webview_instance_id"),
+                navigation_source=str(group.get("source") or "UNKNOWN"),
+                untrusted_input=app_untrusted,
+                external_navigation=result["external_navigation"],
+                uncertain_facts=limitations,
+                limitations=limitations,
+            )
+            return
+
         add_finding(
-            title="Untrusted WebView navigation result is inconclusive",
+            title="WebView navigation result is inconclusive",
             category="WEBVIEW_NAVIGATION",
             severity=FindingSeverity.LOW,
             confidence=FindingConfidence.LOW,
             status=FindingValidationStatus.INCONCLUSIVE,
             observations_for_finding=observations,
             component=str(group.get("method") or "WebView navigation"),
-            root_cause=f"Runtime-planner input controlled a navigation attempt to {url}, but the final result was not established",
-            impact="A hook hit or callback return alone does not establish a navigation vulnerability",
-            remediation="Collect onPageFinished, main-frame error, or external-launch evidence before making a verdict",
+            root_cause=f"Navigation to {url} was observed, but the final App-side result or attacker control was not established",
+            impact="A hook hit, callback return, or accepted Activity request alone does not establish a vulnerability",
+            remediation="Collect page completion, load-error, App-handler, external launch, or trusted input-source evidence before making a verdict",
             navigation_id=group.get("navigation_id"),
             navigation_status="UNKNOWN" if outcome == "ATTEMPTED" else outcome,
             webview_instance_id=group.get("webview_instance_id"),
             navigation_source=str(group.get("source") or "UNKNOWN"),
-            untrusted_input=True,
+            untrusted_input=app_untrusted,
             external_navigation=result["external_navigation"],
             uncertain_facts=limitations,
             limitations=limitations,

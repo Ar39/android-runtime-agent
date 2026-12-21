@@ -142,7 +142,8 @@
       "enum": [
         "RUNTIME_PROBE",
         "INTENT_DELIVERY_PROBE",
-        "WEBVIEW_FILE_ACCESS_VALIDATION"
+        "WEBVIEW_FILE_ACCESS_VALIDATION",
+        "WEBVIEW_NAVIGATION_VALIDATION"
       ],
       "title": "ActiveCapability",
       "type": "string"
@@ -850,7 +851,8 @@
       "enum": [
         "RUNTIME_PROBE",
         "INTENT_DELIVERY_PROBE",
-        "WEBVIEW_FILE_ACCESS_VALIDATION"
+        "WEBVIEW_FILE_ACCESS_VALIDATION",
+        "WEBVIEW_NAVIGATION_VALIDATION"
       ],
       "title": "ActiveValidationType",
       "type": "string"

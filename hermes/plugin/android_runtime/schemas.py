@@ -312,6 +312,11 @@ ANDROID_ORCHESTRATE_INTENT_VALIDATION = _schema(
         "additionalProperties": False,
     },
 )
+ANDROID_PREPARE_WEBVIEW_NAVIGATION_VALIDATION = _schema(
+    "android_prepare_webview_navigation_validation",
+    "Prepare an explicitly governed Active Navigation Validation from a preceding WebView discovery Task. The returned Validation remains PENDING_AUTHORIZATION until a trusted TTY Operator token is supplied.",
+    ANDROID_WEBVIEW_SECURITY_TEST["parameters"],
+)
 ANDROID_GET_WEBVIEW_TEST_REPORT = _schema(
     "android_get_webview_test_report",
     "Get a persisted WebView test plan, execution summary, Observations, Findings, Evidence refs, skipped tests, and limitations by test_run_id.",
@@ -499,6 +504,7 @@ TOOL_SCHEMAS = {
         ANDROID_GET_ACTIVE_VALIDATION_STATUS,
         ANDROID_CANCEL_ACTIVE_VALIDATION,
         ANDROID_WEBVIEW_SECURITY_TEST,
+        ANDROID_PREPARE_WEBVIEW_NAVIGATION_VALIDATION,
         ANDROID_GET_WEBVIEW_TEST_REPORT,
         ANDROID_PREPARE_WEBVIEW_VALIDATION,
         ANDROID_AUTHORIZE_WEBVIEW_VALIDATION,

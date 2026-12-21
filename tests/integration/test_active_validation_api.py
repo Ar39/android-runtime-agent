@@ -271,3 +271,88 @@ def test_active_validation_destructive_action_is_rejected_before_execution(clien
     assert status["validation"]["status"] == "PENDING_AUTHORIZATION"
     assert submit_validation(client, validation_id).status_code == 403
     assert not executions
+
+
+def test_webview_navigation_validation_requires_operator_authorization(client, runtime):
+    service, session, analysis, executions = analysis_binding(client, runtime)
+    selectors = orchestration_selectors(analysis)
+    test_input = {
+        "device_serial": session["device_serial"],
+        "session_id": session["session_id"],
+        "package_name": session["package_name"],
+        "process_name": session["process_name"],
+        "pid": session["pid"],
+        "process_identity": session["process_identity"],
+        "test_scope": ["DISCOVERY", "NAVIGATION"],
+        "test_constraints": {
+            "observe_only": True, "allow_network": True,
+            "allow_file_reads": False, "max_script_timeout": 12,
+        },
+        "custom_scripts": [],
+        "metadata": {
+            "navigation_analysis_task_id": analysis["task_id"],
+            "navigation_candidate_id": selectors["candidate_id"],
+            "navigation_validation_plan_id": selectors["validation_plan_id"],
+            "navigation_test_url": "https://harness.example/navigation",
+        },
+    }
+    # The persisted Intent analysis has no natural WebView instance in this
+    # fixture. Inject a WebView Observation into its persisted Task result to
+    # represent the preceding runtime discovery output; authorization remains
+    # fully exercised through the real Active Validation engine and TTY.
+    task_result = service.tasks.get_task(analysis["task_id"])
+    webview_observation = {
+        "observation_type": "FRIDA_MESSAGE",
+        "source": f"frida://{task_result.script_execution_id}",
+        "target": task_result.observations[0].target.model_dump(mode="json"),
+        "data": {
+            "message_type": "send",
+            "payload": {
+                "type": "webview_instance",
+                "webview_instance_id": 42,
+                "java_class": "android.webkit.WebView",
+                "current_url": "https://current.example",
+            },
+        },
+        "confidence": "RUNTIME_REPORTED",
+        "evidence_ref": f"script://{task_result.script_execution_id}/message/1",
+    }
+    task_result.observations.append(task_result.observations[0].__class__(**webview_observation))
+    service.tasks._apply_outcome(
+        analysis["task_id"], "SUCCEEDED",
+        type("Outcome", (), {
+            "result": task_result.result,
+            "observations": task_result.observations,
+            "evidence_refs": task_result.evidence_refs,
+            "error": None,
+            "operation_may_still_be_running": False,
+        })(),
+    )
+    response = client.post("/api/v1/webview/navigation/active-validation/prepare", json=test_input)
+    assert response.status_code == 201, response.text
+    validation_id = response.json()["validation"]["validation_id"]
+
+    denied = submit_validation(client, validation_id)
+    assert denied.status_code == 403
+    assert denied.json()["error_code"] == "ACTIVE_AUTHORIZATION_REQUIRED"
+    assert not executions
+
+    expiry = datetime.now(timezone.utc) + timedelta(seconds=30)
+    _request, token = issue_operator_token(client, validation_id, expiry)
+    assert token is not None
+    authorized = client.post(f"/api/v1/active-validations/{validation_id}/authorize", json={
+        "level": "ACTIVE_VALIDATION",
+        "allowed_capabilities": ["WEBVIEW_NAVIGATION_VALIDATION"],
+        "expires_at": expiry.isoformat(),
+        "approval_token": token,
+    })
+    assert authorized.status_code == 200, authorized.text
+    submitted = submit_validation(client, validation_id)
+    assert submitted.status_code == 202, submitted.text
+    completed = wait_validation(client, validation_id)
+    assert completed["validation"]["status"] in {"COMPLETED", "FAILED"}
+    assert completed["validation"]["validation_type"] == "WEBVIEW_NAVIGATION_VALIDATION"
+    assert completed["validation"]["script_artifact"]["metadata"]["active_navigation"] is True
+    assert completed["validation"]["script_artifact"]["metadata"]["navigation_test_url"] == "https://harness.example/navigation"
+    assert "navigationHarnessInput = true" in completed["validation"]["script_artifact"]["source"]
+    assert "untrusted_input: false" in completed["validation"]["script_artifact"]["source"]

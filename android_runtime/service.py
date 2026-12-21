@@ -46,7 +46,6 @@ class RuntimeService:
             config.tasks.state_dir,
             max_workers=config.tasks.max_workers,
         )
-        self.webview = WebViewTestRunner(self.tasks, self.sessions, config.tasks.state_dir)
         self.intent_orchestrator = IntentTaskOrchestrator(self.tasks, self.sessions)
         self.active_validation = ActiveValidationEngine(
             self.tasks,
@@ -54,6 +53,10 @@ class RuntimeService:
             f"{config.tasks.state_dir}/active-validations",
         )
         self.tasks.validator.active_validation = self.active_validation
+        self.webview = WebViewTestRunner(
+            self.tasks, self.sessions, config.tasks.state_dir,
+            active_validation=self.active_validation,
+        )
 
     def shutdown(self) -> None:
         self.tasks.shutdown()

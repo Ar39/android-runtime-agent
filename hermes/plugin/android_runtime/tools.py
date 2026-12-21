@@ -669,6 +669,14 @@ def android_orchestrate_intent_validation(args: dict, **kwargs: Any) -> str:
     return _json_result(action)
 
 
+def android_prepare_webview_navigation_validation(args: dict, **kwargs: Any) -> str:
+    def action() -> dict[str, Any]:
+        body = _webview_input(args)
+        return _get_client().request("POST", "/api/v1/webview/navigation/active-validation/prepare", body)
+
+    return _json_result(action)
+
+
 def android_webview_security_test(args: dict, **kwargs: Any) -> str:
     def action() -> dict[str, Any]:
         body = _webview_input(args)
@@ -920,6 +928,7 @@ HANDLERS = {
     "android_get_active_validation_status": android_get_active_validation_status,
     "android_cancel_active_validation": android_cancel_active_validation,
     "android_webview_security_test": android_webview_security_test,
+    "android_prepare_webview_navigation_validation": android_prepare_webview_navigation_validation,
     "android_get_webview_test_report": android_get_webview_test_report,
     "android_prepare_webview_validation": android_prepare_webview_validation,
     "android_authorize_webview_validation": android_authorize_webview_validation,

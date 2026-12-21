@@ -27,6 +27,8 @@ class WebViewTestScope(str, Enum):
 
 
 class WebViewTestConstraints(ContractModel):
+    # Passive observation and an explicitly authorized active navigation test
+    # are separate workflows. observe_only remains immutable in this contract.
     observe_only: Literal[True] = True
     allow_network: bool = False
     allow_file_reads: bool = False
@@ -149,8 +151,10 @@ class FindingSeverity(str, Enum):
 class NavigationOutcome(str, Enum):
     ATTEMPTED = "ATTEMPTED"
     ALLOWED = "ALLOWED"
-    BLOCKED = "BLOCKED"
+    APP_HANDLED = "APP_HANDLED"
     LOADED = "LOADED"
+    LOAD_FAILED = "LOAD_FAILED"
+    EXTERNAL_START_ACCEPTED = "EXTERNAL_START_ACCEPTED"
     EXTERNAL_LAUNCHED = "EXTERNAL_LAUNCHED"
     UNKNOWN = "UNKNOWN"
 

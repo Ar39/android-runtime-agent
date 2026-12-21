@@ -37,6 +37,7 @@ class WebViewTestRunner:
         generator: WebViewScriptGenerator | None = None,
         finding_validator: FindingValidator | None = None,
         navigation_planner: WebViewNavigationPlanner | None = None,
+        active_validation=None,
     ) -> None:
         self.tasks = tasks
         self.sessions = sessions
@@ -44,6 +45,7 @@ class WebViewTestRunner:
         self.generator = generator or WebViewScriptGenerator()
         self.finding_validator = finding_validator or FindingValidator()
         self.navigation_planner = navigation_planner or WebViewNavigationPlanner()
+        self.active_validation = active_validation
 
     def _validate_target(self, test_input: WebViewTestInput):
         session = self.sessions.get_session(test_input.session_id)
@@ -212,40 +214,57 @@ class WebViewTestRunner:
                 skipped=skipped,
                 limitations=limitations,
             )
-            if active_navigation_requested and first_result is not None and first_result.status == TaskStatus.SUCCEEDED:
-                navigation_plan = self.navigation_planner.plan(observations, test_input)
-                if navigation_plan.planned is None:
+            if active_navigation_requested:
+                validation_id = test_input.metadata.get("active_validation_id")
+                if not isinstance(validation_id, str):
                     skipped.append(SkippedWebViewTest(
                         test_name="WEBVIEW_NAVIGATION_ACTIVE_TEST",
-                        reason=navigation_plan.reason,
+                        reason="Active Navigation requires a separately authorized WEBVIEW_NAVIGATION_VALIDATION",
+                        status="BLOCKED",
                     ))
-                    limitations.append(f"WEBVIEW_NAVIGATION_ACTIVE_TEST: {navigation_plan.reason}")
+                    limitations.append("WEBVIEW_NAVIGATION_ACTIVE_TEST: authorization is required before any active navigation method call")
+                elif first_result is None or first_result.status != TaskStatus.SUCCEEDED:
+                    skipped.append(SkippedWebViewTest(
+                        test_name="WEBVIEW_NAVIGATION_ACTIVE_TEST",
+                        reason="The preceding WebView discovery Task did not succeed",
+                        status="BLOCKED",
+                    ))
                 else:
-                    planned = navigation_plan.planned
-                    self._execute_task(
-                        test_name=planned.test_name,
-                        parameters={
-                            "script_version": 1,
-                            "source": planned.script.source,
-                            "purpose": planned.script.purpose,
-                            "capabilities": [item.value for item in planned.script.capabilities],
-                            "expected_observations": planned.script.expected_observations,
-                            "metadata": {
-                                "webview_navigation_active_test": True,
-                                "webview_instance_id": planned.webview_instance_id,
-                                "navigation_test_url": planned.test_url,
-                                "planner_reason": planned.reason,
-                            },
-                        },
-                        timeout=max(test_input.test_constraints.max_script_timeout, 12.0),
-                        test_input=test_input,
-                        test_run_id=test_run_id,
-                        executed=executed,
-                        observations=observations,
-                        evidence_refs=evidence_refs,
-                        skipped=skipped,
-                        limitations=limitations,
-                    )
+                    response = self.active_validation.get_status(validation_id)
+                    if response.validation.validation_type != "WEBVIEW_NAVIGATION_VALIDATION":
+                        skipped.append(SkippedWebViewTest(
+                            test_name="WEBVIEW_NAVIGATION_ACTIVE_TEST",
+                            reason="The supplied Active Validation is not a WEBVIEW_NAVIGATION_VALIDATION",
+                            status="BLOCKED",
+                        ))
+                    elif response.validation.status not in {"AUTHORIZED", "READY", "RUNNING", "COMPLETED"}:
+                        skipped.append(SkippedWebViewTest(
+                            test_name="WEBVIEW_NAVIGATION_ACTIVE_TEST",
+                            reason=f"Active Validation status is {response.validation.status.value}",
+                            status="BLOCKED",
+                        ))
+                    else:
+                        active_response = self.active_validation.submit(validation_id)
+                        active_result = self.tasks.get_task(active_response.runtime_result.task_id)
+                        execution_id = active_response.execution.execution_id
+                        executed.append(ExecutedWebViewTest(
+                            test_name="WEBVIEW_NAVIGATION_ACTIVE_TEST",
+                            task_id=active_response.runtime_result.task_id,
+                            execution_id=execution_id,
+                            task_status=active_result.status,
+                            script_status=active_result.result.get("script_status"),
+                            evidence_ref=f"script://{execution_id}/evidence",
+                        ))
+                        observations.extend(active_result.observations)
+                        evidence_refs.extend(active_result.evidence_refs)
+                        evidence_refs.append(f"script://{execution_id}/evidence")
+                        if active_result.status != TaskStatus.SUCCEEDED:
+                            skipped.append(SkippedWebViewTest(
+                                test_name="WEBVIEW_NAVIGATION_ACTIVE_TEST",
+                                reason=f"Task completed as {active_result.status.value}; results are partial evidence only",
+                                status="BLOCKED",
+                            ))
+                            limitations.append(f"WEBVIEW_NAVIGATION_ACTIVE_TEST: {active_result.status.value}")
             for index, custom in enumerate(test_input.custom_scripts):
                 self._execute_task(
                     test_name=f"CUSTOM_SCRIPT_{index + 1}",

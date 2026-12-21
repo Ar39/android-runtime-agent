@@ -56,12 +56,14 @@ class ActiveCapability(str, Enum):
     RUNTIME_PROBE = "RUNTIME_PROBE"
     INTENT_DELIVERY_PROBE = "INTENT_DELIVERY_PROBE"
     WEBVIEW_FILE_ACCESS_VALIDATION = "WEBVIEW_FILE_ACCESS_VALIDATION"
+    WEBVIEW_NAVIGATION_VALIDATION = "WEBVIEW_NAVIGATION_VALIDATION"
 
 
 class ActiveValidationType(str, Enum):
     RUNTIME_PROBE = "RUNTIME_PROBE"
     INTENT_DELIVERY_PROBE = "INTENT_DELIVERY_PROBE"
     WEBVIEW_FILE_ACCESS_VALIDATION = "WEBVIEW_FILE_ACCESS_VALIDATION"
+    WEBVIEW_NAVIGATION_VALIDATION = "WEBVIEW_NAVIGATION_VALIDATION"
 
 
 class FileAccessScenario(str, Enum):
@@ -298,14 +300,20 @@ class ActiveValidationPrepareRequest(ContractModel):
     @model_validator(mode="after")
     def _intent_defaults(self):
         if self.validation_type in {ActiveValidationType.INTENT_DELIVERY_PROBE,
-                                    ActiveValidationType.WEBVIEW_FILE_ACCESS_VALIDATION}:
+                                    ActiveValidationType.WEBVIEW_FILE_ACCESS_VALIDATION,
+                                    ActiveValidationType.WEBVIEW_NAVIGATION_VALIDATION}:
             capability = ActiveCapability(self.validation_type.value)
             if "requested_actions" not in self.model_fields_set:
                 self.requested_actions = [ActiveValidationAction(action=capability)]
             if "allowed_capabilities" not in self.execution_policy.model_fields_set:
                 self.execution_policy.allowed_capabilities = [capability]
             if "max_script_size" not in self.execution_policy.model_fields_set:
-                self.execution_policy.max_script_size = 32768
+                self.execution_policy.max_script_size = (
+                    131072 if self.validation_type == ActiveValidationType.WEBVIEW_NAVIGATION_VALIDATION else 32768
+                )
+            if (self.validation_type == ActiveValidationType.WEBVIEW_NAVIGATION_VALIDATION
+                    and "max_execution_time" not in self.execution_policy.model_fields_set):
+                self.execution_policy.max_execution_time = 12.0
         if self.validation_type == ActiveValidationType.WEBVIEW_FILE_ACCESS_VALIDATION:
             if self.file_access_fixture is None:
                 raise ValueError("File Access Validation requires a fixed Canary Fixture Binding")

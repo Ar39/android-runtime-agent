@@ -35,8 +35,10 @@
       "enum": [
         "ATTEMPTED",
         "ALLOWED",
-        "BLOCKED",
+        "APP_HANDLED",
         "LOADED",
+        "LOAD_FAILED",
+        "EXTERNAL_START_ACCEPTED",
         "EXTERNAL_LAUNCHED",
         "UNKNOWN"
       ],

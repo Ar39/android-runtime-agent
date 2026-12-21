@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from urllib.parse import urlparse
 
 from ..tasks.models import TaskObservation
 from .models import WebViewTestInput, WebViewTestScope
@@ -16,6 +17,7 @@ class PlannedNavigationTest:
     webview_instance_id: str
     test_url: str
     reason: str
+    input_source: str = "HARNESS_PROVIDED"
 
 
 @dataclass
@@ -43,11 +45,9 @@ class WebViewNavigationPlanner:
                 None,
                 "No navigation_test_url was supplied; only passive navigation Observation was planned",
             )
-        if test_url.lower().startswith(("http://", "https://")) and not test_input.test_constraints.allow_network:
-            return NavigationPlan(
-                None,
-                "The selected navigation_test_url requires network access while allow_network is false",
-            )
+        reason = self._constraint_reason(test_url, test_input.test_constraints)
+        if reason is not None:
+            return NavigationPlan(None, reason)
         instances = [
             item for item in observations
             if item.data.get("payload", item.data).get("type") == "webview_instance"
@@ -70,3 +70,18 @@ class WebViewNavigationPlanner:
             reason="The first observed WebView instance was selected to exercise all three navigation entry points",
         )
         return NavigationPlan(planned, planned.reason)
+
+    @staticmethod
+    def _constraint_reason(test_url: str, constraints) -> str | None:
+        scheme = urlparse(test_url).scheme.lower()
+        if scheme in {"http", "https"} and not constraints.allow_network:
+            return "The selected navigation_test_url requires network access while allow_network is false"
+        if scheme in {"file", "content"} and not constraints.allow_file_reads:
+            return "The selected navigation_test_url requires file/content access while allow_file_reads is false"
+        if scheme == "javascript":
+            return "javascript: navigation requires an explicit Active Navigation Validation; it is not covered by allow_network or allow_file_reads"
+        if scheme == "intent":
+            return "intent: navigation requires an explicit Active Navigation Validation and external-launch evidence; it is not covered by allow_network or allow_file_reads"
+        if scheme not in {"http", "https", "file", "content", "javascript", "intent"}:
+            return f"Custom scheme {scheme or 'missing'} requires an explicit Active Navigation Validation and semantic review before execution"
+        return None

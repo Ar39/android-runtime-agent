@@ -26,6 +26,8 @@ from ..scripts.models import (
     compute_script_hash,
 )
 from ..tasks.manager import TaskManager
+from ..webview.models import WebViewTestInput
+from ..webview.planner import WebViewNavigationPlanner
 from ..tasks.models import RuntimeTask, TaskResult, TaskStatus, TaskType
 from . import delivery
 from .approval import approval_token_digest
@@ -148,6 +150,10 @@ class ActiveValidationEngine:
             policy.max_actions != 1 or policy.max_execution_time > 5 or actions[0].payload
         ):
             raise _error("ACTIVE_INTENT_POLICY_BLOCKED", "One discovered installed-app action, no caller input, maximum five seconds", status=403)
+        if registered == ActiveCapability.WEBVIEW_NAVIGATION_VALIDATION and (
+            policy.max_actions != 1 or policy.max_execution_time > 12 or actions[0].payload
+        ):
+            raise _error("ACTIVE_NAVIGATION_POLICY_BLOCKED", "One navigation action, no caller action payload, maximum twelve seconds", status=403)
         if len(actions) > policy.max_actions:
             raise _error(
                 "ACTIVE_ACTION_LIMIT_EXCEEDED",
@@ -377,6 +383,77 @@ class ActiveValidationEngine:
             f"send({json.dumps(complete, separators=(',', ':'))});"
         )
 
+    def navigation_observations(self, validation_id: str | ActiveValidation) -> list:
+        record = validation_id if isinstance(validation_id, ActiveValidation) else self.store.get(validation_id)
+        result = self.tasks.get_task(record.analysis_task_id)
+        return list(result.observations)
+
+    def _navigation_validation_source(
+        self,
+        record: ActiveValidation,
+        test_input: WebViewTestInput,
+    ) -> str:
+        instances = self.navigation_observations(record)
+        plan = WebViewNavigationPlanner().plan(instances, test_input)
+        if plan.planned is None:
+            raise _error(
+                "ACTIVE_NAVIGATION_PLAN_UNAVAILABLE",
+                plan.reason,
+                status=409,
+                context={"validation_id": record.validation_id},
+            )
+        return plan.planned.script.source
+
+    def prepare_navigation_validation(self, test_input: WebViewTestInput) -> ActiveValidationResponse:
+        analysis_task_id = test_input.metadata.get("navigation_analysis_task_id")
+        if not isinstance(analysis_task_id, str):
+            raise _error(
+                "ACTIVE_NAVIGATION_ANALYSIS_TASK_REQUIRED",
+                "Active Navigation Validation requires the preceding WebView discovery Task ID",
+                status=422,
+            )
+        candidate_id = test_input.metadata.get("navigation_candidate_id")
+        validation_plan_id = test_input.metadata.get("navigation_validation_plan_id")
+        if not isinstance(candidate_id, str) or not isinstance(validation_plan_id, str):
+            raise _error(
+                "ACTIVE_NAVIGATION_SELECTORS_REQUIRED",
+                "Active Navigation Validation requires persisted candidate and validation plan IDs",
+                status=422,
+            )
+        request = ActiveValidationPrepareRequest(
+            analysis_task_id=analysis_task_id,
+            candidate_id=candidate_id,
+            validation_plan_id=validation_plan_id,
+            validation_type=ActiveValidationType.WEBVIEW_NAVIGATION_VALIDATION,
+        )
+        response = self.prepare(request)
+        record = response.validation
+        source = self._navigation_validation_source(record, test_input)
+        script_hash = compute_script_hash(source)
+        artifact_id, script_id = _artifact_ids(record.validation_id, script_hash)
+        artifact = record.script_artifact.model_copy(update={
+            "artifact_id": artifact_id,
+            "script_id": script_id,
+            "source": source,
+            "script_hash": script_hash,
+            "purpose": "Exercise observed WebView navigation entry points with explicitly authorized harness input",
+            "expected_observations": [
+                "webview_navigation_test_started", "webview_url_load",
+                "webview_navigation_callback", "webview_external_navigation",
+                "webview_navigation_hook_installation",
+            ],
+            "metadata": {
+                **record.script_artifact.metadata,
+                "active_navigation": True,
+                "navigation_test_url": test_input.metadata.get("navigation_test_url"),
+                "webview_instance_id": test_input.metadata.get("navigation_webview_instance_id"),
+            },
+        })
+        updated = record.model_copy(update={"script_artifact": artifact})
+        self._validate_script_size(updated)
+        self.store.save(updated)
+        return self._response(updated, None)
+
     def prepare(self, request: ActiveValidationPrepareRequest) -> ActiveValidationResponse:
         context, candidate, plan = self.intents.load_candidate_plan(
             request.analysis_task_id,
@@ -562,6 +639,8 @@ class ActiveValidationEngine:
         if record.intent:
             expected_source = delivery.source(record.intent, record.validation_id, record.runtime_task_id, record.session_id,
                                               file_access_fixture=record.file_access_fixture)
+        elif record.validation_type == ActiveValidationType.WEBVIEW_NAVIGATION_VALIDATION:
+            expected_source = artifact.source
         else:
             expected_source = self._probe_source(record.validation_id, record.runtime_task_id, record.session_id,
                                                  record.requested_actions[0])
@@ -595,7 +674,12 @@ class ActiveValidationEngine:
             script_version=1,
             source=artifact.source,
             purpose=artifact.purpose,
-            capabilities=[ScriptCapability.JAVA_HOOK] if record.intent else [ScriptCapability.RUNTIME_PROBE],
+            capabilities=(
+                [ScriptCapability.JAVA_HOOK] if record.intent else
+                [ScriptCapability.JAVA_HOOK, ScriptCapability.RUNTIME_PROBE]
+                if record.validation_type == ActiveValidationType.WEBVIEW_NAVIGATION_VALIDATION
+                else [ScriptCapability.RUNTIME_PROBE]
+            ),
             expected_observations=list(artifact.expected_observations),
             metadata=metadata,
         )

@@ -320,6 +320,14 @@ def create_app(config: RuntimeConfig | None = None, service: RuntimeService | No
     ) -> ActiveValidationResponse:
         return get_service().active_validation.cancel(validation_id)
 
+    @app.post(
+        "/api/v1/webview/navigation/active-validation/prepare",
+        response_model=ActiveValidationResponse,
+        status_code=status.HTTP_201_CREATED,
+    )
+    def prepare_webview_navigation_validation(test_input: WebViewTestInput) -> ActiveValidationResponse:
+        return get_service().active_validation.prepare_navigation_validation(test_input)
+
     @app.post("/api/v1/webview/tests", response_model=WebViewTestReport)
     def run_webview_test(test_input: WebViewTestInput) -> WebViewTestReport:
         return get_service().webview.run(test_input)
