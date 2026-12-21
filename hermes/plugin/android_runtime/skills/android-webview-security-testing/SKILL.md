@@ -20,7 +20,7 @@ Every test requires:
 - `test_scope`, selecting one or more of `DISCOVERY`, `CONFIGURATION`, `JAVASCRIPT_BRIDGE`, `NAVIGATION`, `SSL`, and `FILE_ACCESS`.
 - Passive observation uses `test_constraints` with `observe_only=true`, `allow_network=false`, and `allow_file_reads=false`.
 - Active Navigation testing is a separate workflow. Do not set `navigation_test_url` unless an Operator has explicitly authorized a `WEBVIEW_NAVIGATION_VALIDATION`.
-- For active Navigation, first run passive discovery, then prepare `WEBVIEW_NAVIGATION_VALIDATION` with the persisted discovery Task, Candidate, Plan, observed `webview_instance_id`, and `navigation_test_url`. Request and forward the existing one-time TTY Operator Token before submission.
+- For active Navigation, first run passive discovery, then prepare `WEBVIEW_NAVIGATION_VALIDATION` with the persisted discovery Task ID, observed `webview_instance_id`, and `navigation_test_url`; no Intent Candidate or Plan is fabricated. Request and forward the existing one-time TTY Operator Token before submission.
 - `navigation_test_url` is Harness-provided test input. It is not evidence that the target App accepts attacker-controlled input and cannot by itself confirm a vulnerability.
 - `allow_network=true` is required for HTTP/HTTPS navigation. `allow_file_reads=true` is required for file/content navigation. `javascript:`, `intent:`, and custom schemes require explicit authorized Navigation validation and semantic review; they are not ordinary network URLs.
 - Optional `custom_scripts` containing complete Frida JavaScript, factual purpose, version, expected observations, timeout, and optional capability labels used only for audit metadata.

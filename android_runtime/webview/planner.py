@@ -51,7 +51,10 @@ class WebViewNavigationPlanner:
         instances = [
             item for item in observations
             if item.data.get("payload", item.data).get("type") == "webview_instance"
-            and item.data.get("payload", item.data).get("webview_instance_id") is not None
+            and (
+                item.data.get("payload", item.data).get("webview_instance_id")
+                or item.data.get("payload", item.data).get("instance_id")
+            ) is not None
         ]
         if not instances:
             return NavigationPlan(
@@ -59,7 +62,7 @@ class WebViewNavigationPlanner:
                 "No live WebView instance was observed for an active navigation test",
             )
         payload = instances[0].data.get("payload", instances[0].data)
-        instance_id = str(payload["webview_instance_id"])
+        instance_id = str(payload.get("webview_instance_id", payload.get("instance_id")))
         generator = self.generator or WebViewScriptGenerator()
         script = generator.build_navigation_test_script(instance_id, test_url)
         planned = PlannedNavigationTest(

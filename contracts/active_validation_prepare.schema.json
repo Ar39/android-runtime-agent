@@ -186,9 +186,17 @@
       "type": "string"
     },
     "candidate_id": {
-      "pattern": "^CAND_[a-f0-9]{24}$",
-      "title": "Candidate Id",
-      "type": "string"
+      "anyOf": [
+        {
+          "pattern": "^CAND_[a-f0-9]{24}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Candidate Id"
     },
     "execution_policy": {
       "$ref": "#/$defs/ActiveExecutionPolicy"
@@ -214,9 +222,17 @@
       "type": "array"
     },
     "validation_plan_id": {
-      "pattern": "^IVP_[a-f0-9]{24}$",
-      "title": "Validation Plan Id",
-      "type": "string"
+      "anyOf": [
+        {
+          "pattern": "^IVP_[a-f0-9]{24}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Validation Plan Id"
     },
     "validation_type": {
       "$ref": "#/$defs/ActiveValidationType",
@@ -224,9 +240,7 @@
     }
   },
   "required": [
-    "analysis_task_id",
-    "candidate_id",
-    "validation_plan_id"
+    "analysis_task_id"
   ],
   "title": "ActiveValidationPrepareRequest",
   "type": "object"

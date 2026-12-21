@@ -286,8 +286,8 @@ def _aware_utc(value: datetime) -> datetime:
 
 class ActiveValidationPrepareRequest(ContractModel):
     analysis_task_id: AnalysisTaskId
-    candidate_id: CandidateId
-    validation_plan_id: ValidationPlanId
+    candidate_id: CandidateId | None = None
+    validation_plan_id: ValidationPlanId | None = None
     validation_type: ActiveValidationType = ActiveValidationType.RUNTIME_PROBE
     execution_policy: ActiveExecutionPolicy = Field(default_factory=ActiveExecutionPolicy)
     requested_actions: list[ActiveValidationAction] = Field(
@@ -336,8 +336,8 @@ class ActiveApprovalRequestView(ContractModel):
     approval_request_id: ApprovalRequestId
     validation_id: ValidationId
     analysis_task_id: AnalysisTaskId
-    candidate_id: CandidateId
-    validation_plan_id: ValidationPlanId
+    candidate_id: CandidateId | None = None
+    validation_plan_id: ValidationPlanId | None = None
     session_id: str
     level: Literal[AuthorizationLevel.ACTIVE_VALIDATION]
     allowed_capabilities: list[ActiveCapability] = Field(min_length=1, max_length=4)
@@ -407,8 +407,8 @@ class ActiveAuthorization(ContractModel):
     device_id: str
     session_id: str
     process_identity: str
-    candidate_id: CandidateId
-    validation_plan_id: ValidationPlanId
+    candidate_id: CandidateId | None = None
+    validation_plan_id: ValidationPlanId | None = None
     intent: IntentBinding | None = None
     allowed_capabilities: list[ActiveCapability] = Field(min_length=1, max_length=4)
     expires_at: datetime
@@ -467,8 +467,8 @@ class ActiveScriptArtifact(ContractModel):
     artifact_id: ArtifactId
     script_id: str = Field(pattern=r"^SCR_[a-f0-9]{32}$")
     validation_id: ValidationId
-    candidate_id: CandidateId
-    validation_plan_id: ValidationPlanId
+    candidate_id: CandidateId | None = None
+    validation_plan_id: ValidationPlanId | None = None
     session_id: str
     target: TaskTarget
     capabilities: list[ActiveCapability] = Field(min_length=1, max_length=4)
@@ -498,8 +498,8 @@ class ActiveValidation(ContractModel):
     file_access_fixture: FileAccessFixtureBinding | None = None
     validation_id: ValidationId
     analysis_task_id: AnalysisTaskId
-    candidate_id: CandidateId
-    validation_plan_id: ValidationPlanId
+    candidate_id: CandidateId | None = None
+    validation_plan_id: ValidationPlanId | None = None
     target_package: str
     target_process: str
     device_id: str

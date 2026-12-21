@@ -25,6 +25,7 @@ from tests.integration.test_runtime_api import (  # noqa: F401 - imported pytest
     submit_task,
     wait_for_task,
 )
+from tests.integration.test_runtime_api import configure_webview_script_mock
 
 
 def configure_active_probe_mock(frida, *, complete=True, fail_after_probe=False, omit_probe=False):
@@ -274,9 +275,10 @@ def test_active_validation_destructive_action_is_rejected_before_execution(clien
 
 
 def test_webview_navigation_validation_requires_operator_authorization(client, runtime):
-    service, session, analysis, executions = analysis_binding(client, runtime)
-    selectors = orchestration_selectors(analysis)
-    test_input = {
+    service, session, analysis, _ = analysis_binding(client, runtime)
+    executions = configure_webview_script_mock(service.devices.frida)
+    # Run the real passive WebView Discovery Task through the public API.
+    webview_input = {
         "device_serial": session["device_serial"],
         "session_id": session["session_id"],
         "package_name": session["package_name"],
@@ -289,53 +291,34 @@ def test_webview_navigation_validation_requires_operator_authorization(client, r
             "allow_file_reads": False, "max_script_timeout": 12,
         },
         "custom_scripts": [],
+        "metadata": {},
+    }
+    discovery_response = client.post("/api/v1/webview/tests", json=webview_input)
+    assert discovery_response.status_code == 200, discovery_response.text
+    discovery = discovery_response.json()
+    discovery_task = discovery["executed_tests"][0]
+    webview_instance = next(
+        item["data"]["payload"] for item in discovery["observations"]
+        if item["data"].get("payload", {}).get("type") == "webview_instance"
+    )
+    webview_instance_id = webview_instance.get("webview_instance_id", webview_instance["instance_id"])
+
+    navigation_input = {
+        **webview_input,
         "metadata": {
-            "navigation_analysis_task_id": analysis["task_id"],
-            "navigation_candidate_id": selectors["candidate_id"],
-            "navigation_validation_plan_id": selectors["validation_plan_id"],
+            "navigation_analysis_task_id": discovery_task["task_id"],
+            "navigation_webview_instance_id": webview_instance_id,
             "navigation_test_url": "https://harness.example/navigation",
         },
     }
-    # The persisted Intent analysis has no natural WebView instance in this
-    # fixture. Inject a WebView Observation into its persisted Task result to
-    # represent the preceding runtime discovery output; authorization remains
-    # fully exercised through the real Active Validation engine and TTY.
-    task_result = service.tasks.get_task(analysis["task_id"])
-    webview_observation = {
-        "observation_type": "FRIDA_MESSAGE",
-        "source": f"frida://{task_result.script_execution_id}",
-        "target": task_result.observations[0].target.model_dump(mode="json"),
-        "data": {
-            "message_type": "send",
-            "payload": {
-                "type": "webview_instance",
-                "webview_instance_id": 42,
-                "java_class": "android.webkit.WebView",
-                "current_url": "https://current.example",
-            },
-        },
-        "confidence": "RUNTIME_REPORTED",
-        "evidence_ref": f"script://{task_result.script_execution_id}/message/1",
-    }
-    task_result.observations.append(task_result.observations[0].__class__(**webview_observation))
-    service.tasks._apply_outcome(
-        analysis["task_id"], "SUCCEEDED",
-        type("Outcome", (), {
-            "result": task_result.result,
-            "observations": task_result.observations,
-            "evidence_refs": task_result.evidence_refs,
-            "error": None,
-            "operation_may_still_be_running": False,
-        })(),
-    )
-    response = client.post("/api/v1/webview/navigation/active-validation/prepare", json=test_input)
+    configure_active_probe_mock(service.devices.frida)
+    response = client.post("/api/v1/webview/navigation/active-validation/prepare", json=navigation_input)
     assert response.status_code == 201, response.text
     validation_id = response.json()["validation"]["validation_id"]
 
     denied = submit_validation(client, validation_id)
     assert denied.status_code == 403
     assert denied.json()["error_code"] == "ACTIVE_AUTHORIZATION_REQUIRED"
-    assert not executions
 
     expiry = datetime.now(timezone.utc) + timedelta(seconds=30)
     _request, token = issue_operator_token(client, validation_id, expiry)
@@ -354,5 +337,6 @@ def test_webview_navigation_validation_requires_operator_authorization(client, r
     assert completed["validation"]["validation_type"] == "WEBVIEW_NAVIGATION_VALIDATION"
     assert completed["validation"]["script_artifact"]["metadata"]["active_navigation"] is True
     assert completed["validation"]["script_artifact"]["metadata"]["navigation_test_url"] == "https://harness.example/navigation"
+    assert completed["validation"]["analysis_task_id"] == discovery_task["task_id"]
     assert "navigationHarnessInput = true" in completed["validation"]["script_artifact"]["source"]
     assert "untrusted_input: false" in completed["validation"]["script_artifact"]["source"]

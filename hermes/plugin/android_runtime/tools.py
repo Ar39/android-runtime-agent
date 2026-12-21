@@ -23,7 +23,10 @@ _TASK_RE = re.compile(r"^TASK_[a-f0-9]{32}$")
 _EXECUTION_RE = re.compile(r"^EXE_[a-f0-9]{32}$")
 _WEBVIEW_RUN_RE = re.compile(r"^WVR_[a-f0-9]{32}$")
 _VALIDATION_RE = re.compile(r"^VAL_[a-f0-9]{32}$")
-_ACTIVE_TYPES = ("RUNTIME_PROBE", "INTENT_DELIVERY_PROBE")
+_ACTIVE_TYPES = (
+    "RUNTIME_PROBE", "INTENT_DELIVERY_PROBE", "WEBVIEW_FILE_ACCESS_VALIDATION",
+    "WEBVIEW_NAVIGATION_VALIDATION",
+)
 _SECRET_RE = re.compile(r"(?i)(token|password|secret|api[_-]?key|authorization)(\s*[:=]\s*)([^\s,;]+)")
 
 

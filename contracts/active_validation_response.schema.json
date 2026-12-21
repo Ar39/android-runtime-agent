@@ -54,9 +54,17 @@
           "type": "string"
         },
         "candidate_id": {
-          "pattern": "^CAND_[a-f0-9]{24}$",
-          "title": "Candidate Id",
-          "type": "string"
+          "anyOf": [
+            {
+              "pattern": "^CAND_[a-f0-9]{24}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Candidate Id"
         },
         "confirmation": {
           "const": "EXPLICIT_HUMAN_APPROVAL",
@@ -113,9 +121,17 @@
           "type": "string"
         },
         "validation_plan_id": {
-          "pattern": "^IVP_[a-f0-9]{24}$",
-          "title": "Validation Plan Id",
-          "type": "string"
+          "anyOf": [
+            {
+              "pattern": "^IVP_[a-f0-9]{24}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Validation Plan Id"
         }
       },
       "required": [
@@ -127,8 +143,6 @@
         "device_id",
         "session_id",
         "process_identity",
-        "candidate_id",
-        "validation_plan_id",
         "allowed_capabilities",
         "expires_at",
         "approval_reference",
@@ -418,9 +432,17 @@
           "type": "string"
         },
         "candidate_id": {
-          "pattern": "^CAND_[a-f0-9]{24}$",
-          "title": "Candidate Id",
-          "type": "string"
+          "anyOf": [
+            {
+              "pattern": "^CAND_[a-f0-9]{24}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Candidate Id"
         },
         "capabilities": {
           "items": {
@@ -519,17 +541,23 @@
           "type": "string"
         },
         "validation_plan_id": {
-          "pattern": "^IVP_[a-f0-9]{24}$",
-          "title": "Validation Plan Id",
-          "type": "string"
+          "anyOf": [
+            {
+              "pattern": "^IVP_[a-f0-9]{24}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Validation Plan Id"
         }
       },
       "required": [
         "artifact_id",
         "script_id",
         "validation_id",
-        "candidate_id",
-        "validation_plan_id",
         "session_id",
         "target",
         "capabilities",
@@ -574,9 +602,17 @@
           "type": "boolean"
         },
         "candidate_id": {
-          "pattern": "^CAND_[a-f0-9]{24}$",
-          "title": "Candidate Id",
-          "type": "string"
+          "anyOf": [
+            {
+              "pattern": "^CAND_[a-f0-9]{24}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Candidate Id"
         },
         "created_at": {
           "format": "date-time",
@@ -754,9 +790,17 @@
           "type": "string"
         },
         "validation_plan_id": {
-          "pattern": "^IVP_[a-f0-9]{24}$",
-          "title": "Validation Plan Id",
-          "type": "string"
+          "anyOf": [
+            {
+              "pattern": "^IVP_[a-f0-9]{24}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Validation Plan Id"
         },
         "validation_type": {
           "$ref": "#/$defs/ActiveValidationType"
@@ -765,8 +809,6 @@
       "required": [
         "validation_id",
         "analysis_task_id",
-        "candidate_id",
-        "validation_plan_id",
         "target_package",
         "target_process",
         "device_id",

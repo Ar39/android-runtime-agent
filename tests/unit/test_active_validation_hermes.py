@@ -10,6 +10,27 @@ from hermes.plugin.android_runtime import tools
 from hermes.plugin.android_runtime.schemas import TOOL_SCHEMAS
 
 
+def webview_navigation_args():
+    args = {
+        "device_serial": "emulator-5554",
+        "session_id": "SES_" + "a" * 32,
+        "package_name": "com.example.app",
+        "process_name": "com.example.app",
+        "pid": 1234,
+        "process_identity": "pi.v1.testidentity",
+        "test_scope": ["DISCOVERY", "NAVIGATION"],
+        "test_constraints": {
+            "observe_only": True, "allow_network": True, "allow_file_reads": False,
+        },
+        "custom_scripts": [],
+        "metadata": {
+            "navigation_analysis_task_id": "TASK_" + "a" * 32,
+            "navigation_test_url": "https://harness.example/navigation",
+        },
+    }
+    return args
+
+
 def _active_prepare_args():
     return {
         "analysis_task_id": "TASK_" + "a" * 32,
@@ -216,3 +237,27 @@ def test_webview_validation_tools_are_only_existing_active_api_wrappers(monkeypa
     assert f"/api/v1/active-validations/{validation_id}/submit" in paths
     assert f"/api/v1/active-validations/{validation_id}/cancel" in paths
     assert f"/api/v1/active-validations/{validation_id}" in paths
+
+
+def test_hermes_navigation_capability_and_preparation_use_governed_tool_chain(monkeypatch):
+    client = Mock()
+    client.request.return_value = {"validation": {"status": "PENDING_AUTHORIZATION"}}
+    monkeypatch.setattr(tools, "_get_client", lambda: client)
+
+    prepare = webview_navigation_args()
+    result = json.loads(tools.android_prepare_webview_navigation_validation(prepare))
+    assert result["validation"]["status"] == "PENDING_AUTHORIZATION"
+    method, path, body = client.request.call_args.args
+    assert (method, path) == ("POST", "/api/v1/webview/navigation/active-validation/prepare")
+    assert body["metadata"]["navigation_test_url"] == prepare["metadata"]["navigation_test_url"]
+
+    authorization = _authorization_args()
+    authorization["allowed_capabilities"] = ["WEBVIEW_NAVIGATION_VALIDATION"]
+    json.loads(tools.android_authorize_active_validation(authorization))
+    assert client.request.call_args.args[2]["allowed_capabilities"] == ["WEBVIEW_NAVIGATION_VALIDATION"]
+
+    validation_id = "VAL_" + "a" * 32
+    json.loads(tools.android_submit_active_validation({"validation_id": validation_id}))
+    assert client.request.call_args.args[:2] == (
+        "POST", f"/api/v1/active-validations/{validation_id}/submit"
+    )

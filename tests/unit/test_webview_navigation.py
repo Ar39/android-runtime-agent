@@ -276,15 +276,14 @@ def test_navigation_id_is_unique_for_repeated_same_url_calls():
     assert 'navigationSequence += 1;' in source
     assert 'var navigationId = "NAV_" + navigationSequence;' in source
     assert 'navigationAssociations[key] = navigationId;' in source
-    assert 'navigationLatestAttempt[instanceId + "\\u0000" + String(url)] = navigationId;' in source
     # The lookup no longer reuses an existing ID by URL.
     assert 'var navigationId = navigationAssociations[key];' not in source
 
 
 def test_callback_association_records_latest_attempt_and_uncertainty():
     source = WebViewScriptGenerator().build([WebViewTestScope.NAVIGATION]).source
-    assert 'var navigationId = navigationLatestAttempt[instanceId + "\\u0000" + String(url)];' in source
-    assert '"UNMATCHED_CALLBACK" : "MATCHED_TO_LATEST_ATTEMPT"' in source
+    assert 'var navigationId = navigationCurrentDecision;' in source
+    assert '"AMBIGUOUS_CALLBACK" : "MATCHED_TO_ACTIVE_CALLBACK"' in source
     assert source.count('navigationAssociations[key] = navigationId;') == 1
 
 
@@ -351,3 +350,61 @@ def test_load_failure_is_not_policy_block():
     assert finding.title == "WebView navigation load failed"
     assert finding.navigation_status.value == "LOAD_FAILED"
     assert finding.severity == FindingSeverity.INFO
+
+
+def test_authorized_active_navigation_runner_waits_for_terminal_task(tmp_path):
+    from types import SimpleNamespace
+    from android_runtime.active.models import ActiveExecutionResult, ActiveValidationStatus
+    session = make_session(status=SessionState.ATTACHED)
+    tasks = Mock()
+    discovery_task = type("Task", (), {"task_id": f"TASK_{uuid.uuid4().hex}", "task_type": TaskType.FRIDA_SCRIPT_EXECUTE})()
+    discovery_result = successful_result(discovery_task, [instance_obs(42)])
+    active_task = type("Task", (), {"task_id": f"TASK_{uuid.uuid4().hex}", "task_type": TaskType.FRIDA_SCRIPT_EXECUTE, "timeout": 12.0})()
+    active_result = successful_result(active_task, [
+        navigation_obs("webview_url_load", {
+            "navigation_id": "NAV_1", "webview_instance_id": 42,
+            "url": "https://runtime-planner.example", "scheme": "https", "method": "loadUrl",
+            "source": "HARNESS_PROVIDED", "harness_input": True, "untrusted_input": False,
+        }),
+    ])
+    task_results = {active_task.task_id: active_result}
+    wait_calls = []
+    def submit_task(task):
+        if task.metadata.get("test_name") == "WEBVIEW_RUNTIME_DISCOVERY":
+            task_results[task.task_id] = discovery_result
+            return discovery_result
+        return active_result
+
+    tasks.submit_task.side_effect = submit_task
+    tasks.wait_task.side_effect = lambda task_id, timeout=35: wait_calls.append((task_id, timeout)) or task_results[task_id]
+    tasks.get_task.side_effect = lambda task_id: task_results[task_id]
+    tasks.get_task_definition.side_effect = lambda task_id: active_task if task_id == active_task.task_id else discovery_task
+    sessions = Mock()
+    sessions.get_session.return_value = session
+    record = SimpleNamespace(validation_type="WEBVIEW_NAVIGATION_VALIDATION", status=ActiveValidationStatus.AUTHORIZED)
+    execution = ActiveExecutionResult(
+        validation_id="VAL_" + "a" * 32,
+        task_id=active_task.task_id,
+        execution_id=active_result.script_execution_id,
+        target_package=session.package_name,
+        device_id=session.device_serial,
+        session_id=session.session_id,
+        execution_status=ActiveValidationStatus.RUNNING,
+        evidence_chain_status="INSUFFICIENT_EVIDENCE",
+    )
+    response = Mock()
+    response.validation = record
+    response.execution = execution
+    response.runtime_result = active_result
+    active = Mock()
+    active.get_status.return_value = response
+    active.submit.return_value = response
+    runner = WebViewTestRunner(tasks, sessions, tmp_path, active_validation=active)
+    report = runner.run(input_for(session, metadata={
+        "navigation_test_url": "https://runtime-planner.example",
+        "active_validation_id": "VAL_" + "a" * 32,
+    }))
+    assert (active_task.task_id, 22.0) in wait_calls
+    assert any(item.test_name == "WEBVIEW_NAVIGATION_ACTIVE_TEST" for item in report.executed_tests)
+    assert report.executed_tests[-1].task_status == TaskStatus.SUCCEEDED
+    assert any(item.observation_id == active_result.observations[0].observation_id for item in report.observations)

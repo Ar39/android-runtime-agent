@@ -245,7 +245,10 @@ class WebViewTestRunner:
                         ))
                     else:
                         active_response = self.active_validation.submit(validation_id)
-                        active_result = self.tasks.get_task(active_response.runtime_result.task_id)
+                        task_id = active_response.runtime_result.task_id
+                        active_result = self.tasks.wait_task(task_id, timeout=self.tasks.get_task_definition(task_id).timeout + 10)
+                        if active_result is None:
+                            active_result = self.tasks.get_task(task_id)
                         execution_id = active_response.execution.execution_id
                         executed.append(ExecutedWebViewTest(
                             test_name="WEBVIEW_NAVIGATION_ACTIVE_TEST",

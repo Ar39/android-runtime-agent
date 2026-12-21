@@ -39,6 +39,7 @@ from .models import (
     ActiveAuthorizationRequest,
     ActiveCapability,
     ActiveExecutionPolicy,
+    ActiveExecutionPolicy,
     ActiveExecutionResult,
     ActiveScriptArtifact,
     ActiveValidation,
@@ -229,7 +230,33 @@ class ActiveValidationEngine:
             )
         return result
 
+    def _webview_navigation_binding(self, record: ActiveValidation) -> None:
+        definition = self._definition_or_none(record.analysis_task_id)
+        result = self.tasks.get_task(record.analysis_task_id)
+        if definition is None or definition.task_type != TaskType.FRIDA_SCRIPT_EXECUTE:
+            raise _error("ACTIVE_NAVIGATION_ANALYSIS_INVALID", "WebView Navigation requires a Frida WebView Discovery Runtime Task", status=403)
+        if definition.session_id != record.session_id or definition.target != record.target:
+            raise _error("ACTIVE_NAVIGATION_TARGET_MISMATCH", "WebView Discovery Task is not bound to the Active Validation Target", status=403)
+        if result.status != TaskStatus.SUCCEEDED:
+            raise _error("ACTIVE_NAVIGATION_ANALYSIS_INCOMPLETE", "WebView Discovery Task did not complete successfully", status=403)
+        instances = [item for item in result.observations if item.data.get("payload", item.data).get("type") == "webview_instance"]
+        if not instances:
+            raise _error("ACTIVE_NAVIGATION_WEBVIEW_NOT_OBSERVED", "The bound WebView Discovery Task contains no WebView instance Observation", status=403)
+        selected = record.script_artifact.metadata.get("webview_instance_id")
+        if selected is not None and not any(
+            str(item.data.get("payload", item.data).get(
+                "webview_instance_id", item.data.get("payload", item.data).get("instance_id")
+            )) == str(selected)
+            for item in instances
+        ):
+            raise _error("ACTIVE_NAVIGATION_INSTANCE_MISMATCH", "The selected WebView instance is absent from the bound Discovery Task", status=403)
+
     def _candidate_binding(self, record: ActiveValidation) -> None:
+        if record.validation_type == ActiveValidationType.WEBVIEW_NAVIGATION_VALIDATION:
+            self._webview_navigation_binding(record)
+            if record.intent:
+                raise _error("ACTIVE_INTENT_BINDING_MISMATCH", "WebView Navigation Validation cannot carry an Intent binding", status=403)
+            return
         context, candidate, plan = self.intents.load_candidate_plan(
             record.analysis_task_id,
             record.candidate_id,
@@ -388,6 +415,18 @@ class ActiveValidationEngine:
         result = self.tasks.get_task(record.analysis_task_id)
         return list(result.observations)
 
+    def _navigation_validation_source_for_task(self, analysis_task_id: str, test_input: WebViewTestInput) -> str:
+        result = self.tasks.get_task(analysis_task_id)
+        plan = WebViewNavigationPlanner().plan(list(result.observations), test_input)
+        if plan.planned is None:
+            raise _error(
+                "ACTIVE_NAVIGATION_PLAN_UNAVAILABLE",
+                plan.reason,
+                status=409,
+                context={"analysis_task_id": analysis_task_id},
+            )
+        return plan.planned.script.source
+
     def _navigation_validation_source(
         self,
         record: ActiveValidation,
@@ -412,47 +451,70 @@ class ActiveValidationEngine:
                 "Active Navigation Validation requires the preceding WebView discovery Task ID",
                 status=422,
             )
-        candidate_id = test_input.metadata.get("navigation_candidate_id")
-        validation_plan_id = test_input.metadata.get("navigation_validation_plan_id")
-        if not isinstance(candidate_id, str) or not isinstance(validation_plan_id, str):
-            raise _error(
-                "ACTIVE_NAVIGATION_SELECTORS_REQUIRED",
-                "Active Navigation Validation requires persisted candidate and validation plan IDs",
-                status=422,
-            )
-        request = ActiveValidationPrepareRequest(
-            analysis_task_id=analysis_task_id,
-            candidate_id=candidate_id,
-            validation_plan_id=validation_plan_id,
-            validation_type=ActiveValidationType.WEBVIEW_NAVIGATION_VALIDATION,
+        validation_id = f"VAL_{uuid.uuid4().hex}"
+        task_id = _runtime_task_id(validation_id)
+        context_task = self._definition_or_none(analysis_task_id)
+        if context_task is None:
+            raise _error("ACTIVE_NAVIGATION_ANALYSIS_TASK_NOT_FOUND", "The preceding WebView discovery Task does not exist", status=404)
+        session = self.tasks.sessions.get_session(context_task.session_id, refresh=False)
+        target = context_task.target
+        source = self._navigation_validation_source_for_task(analysis_task_id, test_input).strip()
+        policy = ActiveExecutionPolicy(
+            allowed_capabilities=[ActiveCapability.WEBVIEW_NAVIGATION_VALIDATION],
+            max_execution_time=12.0,
+            max_script_size=131072,
         )
-        response = self.prepare(request)
-        record = response.validation
-        source = self._navigation_validation_source(record, test_input)
         script_hash = compute_script_hash(source)
-        artifact_id, script_id = _artifact_ids(record.validation_id, script_hash)
-        artifact = record.script_artifact.model_copy(update={
-            "artifact_id": artifact_id,
-            "script_id": script_id,
-            "source": source,
-            "script_hash": script_hash,
-            "purpose": "Exercise observed WebView navigation entry points with explicitly authorized harness input",
-            "expected_observations": [
+        artifact_id, script_id = _artifact_ids(validation_id, script_hash)
+        artifact = ActiveScriptArtifact(
+            artifact_id=artifact_id,
+            script_id=script_id,
+            validation_id=validation_id,
+            candidate_id=None,
+            validation_plan_id=None,
+            session_id=session.session_id,
+            target=target,
+            capabilities=[ActiveCapability.WEBVIEW_NAVIGATION_VALIDATION],
+            source=source,
+            script_hash=script_hash,
+            purpose="Exercise observed WebView navigation entry points with explicitly authorized harness input",
+            expected_observations=[
                 "webview_navigation_test_started", "webview_url_load",
                 "webview_navigation_callback", "webview_external_navigation",
                 "webview_navigation_hook_installation",
             ],
-            "metadata": {
-                **record.script_artifact.metadata,
+            metadata={
+                "active_validation_id": validation_id,
+                "analysis_task_id": analysis_task_id,
+                "candidate_id": None,
+                "validation_plan_id": None,
+                "active_dispatch": False,
                 "active_navigation": True,
                 "navigation_test_url": test_input.metadata.get("navigation_test_url"),
                 "webview_instance_id": test_input.metadata.get("navigation_webview_instance_id"),
             },
-        })
-        updated = record.model_copy(update={"script_artifact": artifact})
-        self._validate_script_size(updated)
-        self.store.save(updated)
-        return self._response(updated, None)
+        )
+        record = ActiveValidation(
+            validation_id=validation_id,
+            analysis_task_id=analysis_task_id,
+            candidate_id=None,
+            validation_plan_id=None,
+            target_package=target.package_name,
+            target_process=target.process_name,
+            device_id=target.device_serial,
+            session_id=session.session_id,
+            target=target,
+            validation_type=ActiveValidationType.WEBVIEW_NAVIGATION_VALIDATION,
+            execution_policy=policy,
+            requested_actions=[ActiveValidationAction(action=ActiveCapability.WEBVIEW_NAVIGATION_VALIDATION)],
+            allowed_capabilities=[ActiveCapability.WEBVIEW_NAVIGATION_VALIDATION],
+            script_artifact=artifact,
+            runtime_task_id=task_id,
+        )
+        self._validate_script_size(record)
+        self._validate_approval_context(record)
+        self.store.add(record)
+        return self._response(record, None)
 
     def prepare(self, request: ActiveValidationPrepareRequest) -> ActiveValidationResponse:
         context, candidate, plan = self.intents.load_candidate_plan(
