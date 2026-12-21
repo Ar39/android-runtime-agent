@@ -20,8 +20,10 @@ from .models import (
     WebViewTestInput,
     WebViewTestPlan,
     WebViewTestReport,
+    WebViewTestScope,
     new_test_run_id,
 )
+from .planner import WebViewNavigationPlanner
 from .script_generator import WebViewScriptGenerator
 
 
@@ -34,12 +36,14 @@ class WebViewTestRunner:
         *,
         generator: WebViewScriptGenerator | None = None,
         finding_validator: FindingValidator | None = None,
+        navigation_planner: WebViewNavigationPlanner | None = None,
     ) -> None:
         self.tasks = tasks
         self.sessions = sessions
         self.state_dir = Path(state_dir) / "webview"
         self.generator = generator or WebViewScriptGenerator()
         self.finding_validator = finding_validator or FindingValidator()
+        self.navigation_planner = navigation_planner or WebViewNavigationPlanner()
 
     def _validate_target(self, test_input: WebViewTestInput):
         session = self.sessions.get_session(test_input.session_id)
@@ -93,6 +97,67 @@ class WebViewTestRunner:
         lowered = source.lower()
         return ".loadurl(" in lowered and ("http://" in lowered or "https://" in lowered)
 
+    def _execute_task(
+        self,
+        *,
+        test_name: str,
+        parameters: dict,
+        timeout: float,
+        test_input: WebViewTestInput,
+        test_run_id: str,
+        executed: list[ExecutedWebViewTest],
+        observations: list,
+        evidence_refs: list[str],
+        skipped: list[SkippedWebViewTest],
+        limitations: list[str],
+    ):
+        task = RuntimeTask(
+            task_type=TaskType.FRIDA_SCRIPT_EXECUTE,
+            session_id=test_input.session_id,
+            target=test_input.task_target(),
+            parameters=parameters,
+            timeout=timeout,
+            metadata={"test_run_id": test_run_id, "test_name": test_name},
+        )
+        submitted = self.tasks.submit_task(task)
+        result = self.tasks.wait_task(task.task_id, timeout=timeout + 10)
+        execution_id = submitted.script_execution_id
+        if result is None:
+            executed.append(ExecutedWebViewTest(
+                test_name=test_name,
+                task_id=task.task_id,
+                execution_id=execution_id,
+                task_status=TaskStatus.TIMED_OUT,
+                evidence_ref=f"script://{execution_id}/evidence",
+            ))
+            skipped.append(SkippedWebViewTest(
+                test_name=test_name,
+                reason="Task status query exceeded its deadline; underlying work may still be running",
+                status="BLOCKED",
+            ))
+            limitations.append(f"{test_name}: Task result was not confirmed within the wait deadline")
+            return None
+        script_status = result.result.get("script_status")
+        executed.append(ExecutedWebViewTest(
+            test_name=test_name,
+            task_id=task.task_id,
+            execution_id=execution_id,
+            task_status=result.status,
+            script_status=script_status,
+            evidence_ref=f"script://{execution_id}/evidence",
+        ))
+        observations.extend(result.observations)
+        evidence_refs.extend(result.evidence_refs)
+        evidence_refs.append(f"script://{execution_id}/evidence")
+        if result.status != TaskStatus.SUCCEEDED:
+            skipped.append(SkippedWebViewTest(
+                test_name=test_name,
+                reason=f"Task completed as {result.status.value}; results are partial evidence only",
+                status="BLOCKED",
+            ))
+            limitations.append(f"{test_name}: {result.status.value}; findings are not inferred from Task success alone")
+        return result
+
     def run(self, test_input: WebViewTestInput) -> WebViewTestReport:
         started_at = utc_now()
         test_run_id = new_test_run_id()
@@ -101,7 +166,14 @@ class WebViewTestRunner:
         if session.status != SessionState.ATTACHED:
             session = self.sessions.attach_session(session.session_id)
             attached_by_runner = True
-        planned_names = ["WEBVIEW_RUNTIME_DISCOVERY"] + [
+        active_navigation_requested = (
+            WebViewTestScope.NAVIGATION in test_input.test_scope
+            and isinstance(test_input.metadata.get("navigation_test_url"), str)
+            and bool(test_input.metadata["navigation_test_url"].strip())
+        )
+        planned_names = ["WEBVIEW_RUNTIME_DISCOVERY"] + (
+            ["WEBVIEW_NAVIGATION_ACTIVE_TEST"] if active_navigation_requested else []
+        ) + [
             f"CUSTOM_SCRIPT_{index + 1}" for index in range(len(test_input.custom_scripts))
         ]
         plan = WebViewTestPlan(
@@ -121,9 +193,9 @@ class WebViewTestRunner:
                 test_input.test_scope,
                 controlled_fixture=bool(test_input.metadata.get("controlled_fixture")),
             )
-            tasks_to_run = [(
-                "WEBVIEW_RUNTIME_DISCOVERY",
-                {
+            first_result = self._execute_task(
+                test_name="WEBVIEW_RUNTIME_DISCOVERY",
+                parameters={
                     "script_version": 1,
                     "source": generated.source,
                     "purpose": generated.purpose,
@@ -131,12 +203,53 @@ class WebViewTestRunner:
                     "expected_observations": generated.expected_observations,
                     "metadata": {"webview_builtin_discovery": True},
                 },
-                test_input.test_constraints.max_script_timeout,
-            )]
+                timeout=test_input.test_constraints.max_script_timeout,
+                test_input=test_input,
+                test_run_id=test_run_id,
+                executed=executed,
+                observations=observations,
+                evidence_refs=evidence_refs,
+                skipped=skipped,
+                limitations=limitations,
+            )
+            if active_navigation_requested and first_result is not None and first_result.status == TaskStatus.SUCCEEDED:
+                navigation_plan = self.navigation_planner.plan(observations, test_input)
+                if navigation_plan.planned is None:
+                    skipped.append(SkippedWebViewTest(
+                        test_name="WEBVIEW_NAVIGATION_ACTIVE_TEST",
+                        reason=navigation_plan.reason,
+                    ))
+                    limitations.append(f"WEBVIEW_NAVIGATION_ACTIVE_TEST: {navigation_plan.reason}")
+                else:
+                    planned = navigation_plan.planned
+                    self._execute_task(
+                        test_name=planned.test_name,
+                        parameters={
+                            "script_version": 1,
+                            "source": planned.script.source,
+                            "purpose": planned.script.purpose,
+                            "capabilities": [item.value for item in planned.script.capabilities],
+                            "expected_observations": planned.script.expected_observations,
+                            "metadata": {
+                                "webview_navigation_active_test": True,
+                                "webview_instance_id": planned.webview_instance_id,
+                                "navigation_test_url": planned.test_url,
+                                "planner_reason": planned.reason,
+                            },
+                        },
+                        timeout=max(test_input.test_constraints.max_script_timeout, 12.0),
+                        test_input=test_input,
+                        test_run_id=test_run_id,
+                        executed=executed,
+                        observations=observations,
+                        evidence_refs=evidence_refs,
+                        skipped=skipped,
+                        limitations=limitations,
+                    )
             for index, custom in enumerate(test_input.custom_scripts):
-                tasks_to_run.append((
-                    f"CUSTOM_SCRIPT_{index + 1}",
-                    {
+                self._execute_task(
+                    test_name=f"CUSTOM_SCRIPT_{index + 1}",
+                    parameters={
                         "script_id": custom.script_id,
                         "script_version": custom.script_version,
                         "source": custom.source,
@@ -145,55 +258,15 @@ class WebViewTestRunner:
                         "expected_observations": custom.expected_observations,
                         "metadata": custom.metadata,
                     },
-                    custom.timeout or test_input.test_constraints.max_script_timeout,
-                ))
-
-            for test_name, parameters, timeout in tasks_to_run:
-                task = RuntimeTask(
-                    task_type=TaskType.FRIDA_SCRIPT_EXECUTE,
-                    session_id=test_input.session_id,
-                    target=test_input.task_target(),
-                    parameters=parameters,
-                    timeout=timeout,
-                    metadata={"test_run_id": test_run_id, "test_name": test_name},
+                    timeout=custom.timeout or test_input.test_constraints.max_script_timeout,
+                    test_input=test_input,
+                    test_run_id=test_run_id,
+                    executed=executed,
+                    observations=observations,
+                    evidence_refs=evidence_refs,
+                    skipped=skipped,
+                    limitations=limitations,
                 )
-                submitted = self.tasks.submit_task(task)
-                result = self.tasks.wait_task(task.task_id, timeout=timeout + 10)
-                execution_id = submitted.script_execution_id
-                if result is None:
-                    executed.append(ExecutedWebViewTest(
-                        test_name=test_name,
-                        task_id=task.task_id,
-                        execution_id=execution_id,
-                        task_status=TaskStatus.TIMED_OUT,
-                        evidence_ref=f"script://{execution_id}/evidence",
-                    ))
-                    skipped.append(SkippedWebViewTest(
-                        test_name=test_name,
-                        reason="Task status query exceeded its deadline; underlying work may still be running",
-                        status="BLOCKED",
-                    ))
-                    limitations.append(f"{test_name}: Task result was not confirmed within the wait deadline")
-                    continue
-                script_status = result.result.get("script_status")
-                executed.append(ExecutedWebViewTest(
-                    test_name=test_name,
-                    task_id=task.task_id,
-                    execution_id=execution_id,
-                    task_status=result.status,
-                    script_status=script_status,
-                    evidence_ref=f"script://{execution_id}/evidence",
-                ))
-                observations.extend(result.observations)
-                evidence_refs.extend(result.evidence_refs)
-                evidence_refs.append(f"script://{execution_id}/evidence")
-                if result.status != TaskStatus.SUCCEEDED:
-                    skipped.append(SkippedWebViewTest(
-                        test_name=test_name,
-                        reason=f"Task completed as {result.status.value}; results are partial evidence only",
-                        status="BLOCKED",
-                    ))
-                    limitations.append(f"{test_name}: {result.status.value}; findings are not inferred from Task success alone")
 
             if any(item.task_status == TaskStatus.SUCCEEDED for item in executed):
                 analysis = self.finding_validator.analyze(observations)

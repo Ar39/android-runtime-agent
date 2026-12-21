@@ -82,6 +82,18 @@
       "title": "FindingValidationStatus",
       "type": "string"
     },
+    "NavigationOutcome": {
+      "enum": [
+        "ATTEMPTED",
+        "ALLOWED",
+        "BLOCKED",
+        "LOADED",
+        "EXTERNAL_LAUNCHED",
+        "UNKNOWN"
+      ],
+      "title": "NavigationOutcome",
+      "type": "string"
+    },
     "ScriptExecutionStatus": {
       "enum": [
         "SCRIPT_CREATED",
@@ -330,6 +342,19 @@
           "title": "Evidence Refs",
           "type": "array"
         },
+        "external_navigation": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "External Navigation"
+        },
         "finding_id": {
           "pattern": "^FND_[a-f0-9]{24}$",
           "title": "Finding Id",
@@ -345,6 +370,43 @@
           },
           "title": "Limitations",
           "type": "array"
+        },
+        "navigation_id": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Navigation Id"
+        },
+        "navigation_source": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Navigation Source"
+        },
+        "navigation_status": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NavigationOutcome"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "observation_refs": {
           "items": {
@@ -443,6 +505,18 @@
           },
           "title": "Uncertain Facts",
           "type": "array"
+        },
+        "untrusted_input": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Untrusted Input"
         },
         "validation_status": {
           "$ref": "#/$defs/FindingValidationStatus"

@@ -146,6 +146,15 @@ class FindingSeverity(str, Enum):
     INFO = "INFO"
 
 
+class NavigationOutcome(str, Enum):
+    ATTEMPTED = "ATTEMPTED"
+    ALLOWED = "ALLOWED"
+    BLOCKED = "BLOCKED"
+    LOADED = "LOADED"
+    EXTERNAL_LAUNCHED = "EXTERNAL_LAUNCHED"
+    UNKNOWN = "UNKNOWN"
+
+
 class FindingConfidence(str, Enum):
     HIGH = "HIGH"
     MEDIUM = "MEDIUM"
@@ -183,6 +192,11 @@ class WebViewFinding(ContractModel):
     observed_result: str | None = None
     renderer_pid: int | None = None
     webview_instance_id: str | int | None = None
+    navigation_id: str | None = Field(default=None, max_length=80)
+    navigation_status: NavigationOutcome | None = None
+    navigation_source: str | None = Field(default=None, max_length=300)
+    untrusted_input: bool | None = None
+    external_navigation: dict[str, Any] | None = None
     uncertain_facts: list[str] = Field(default_factory=list)
 
 

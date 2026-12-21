@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import json
 
 from ..scripts.models import ScriptCapability
 from .models import WebViewTestScope
@@ -40,7 +41,13 @@ class WebViewScriptGenerator:
             capabilities.append(ScriptCapability.ARGUMENT_INSPECTION)
         if WebViewTestScope.NAVIGATION in selected:
             sections.append(self._navigation_section(WebViewTestScope.FILE_ACCESS in selected))
-            expected.extend(["webview_url_load", "webview_navigation_callback", "webview_javascript_evaluation"])
+            expected.extend([
+                "webview_url_load",
+                "webview_navigation_callback",
+                "webview_javascript_evaluation",
+                "webview_external_navigation",
+                "webview_navigation_hook_installation",
+            ])
             capabilities.extend([ScriptCapability.ARGUMENT_INSPECTION, ScriptCapability.RETURN_VALUE_INSPECTION])
         if WebViewTestScope.MIXED_CONTENT in selected:
             sections.append(self._mixed_content_section())
@@ -66,6 +73,96 @@ class WebViewScriptGenerator:
             purpose="Observe authorized WebView instances, configuration, bridges, navigation, SSL handling, and file URL usage without changing their behavior",
             capabilities=list(dict.fromkeys(capabilities)),
             expected_observations=list(dict.fromkeys(expected)),
+        )
+
+    def build_navigation_test_script(self, webview_instance_id: str | int, test_url: str) -> GeneratedWebViewScript:
+        """Build the active test that follows an observed WebView instance."""
+        binding = {
+            "webview_instance_id": str(webview_instance_id),
+            "test_url": test_url,
+        }
+        trigger = r"""
+navigationUntrustedInput = true;
+var navigationTest = __BINDING_JSON__;
+function emitNavigationTest(method, status, error) {
+  emit({
+    type: "webview_navigation_test_started",
+    method: method,
+    status: status,
+    webview_instance_id: navigationTest.webview_instance_id,
+    url: navigationTest.test_url,
+    untrusted_input: true,
+    untrusted_input_source: "RUNTIME_NAVIGATION_PLANNER",
+    timestamp: new Date().toISOString()
+  });
+}
+function triggerNavigationMethod(view, method) {
+  emitNavigationTest(method, "ATTEMPTED", null);
+  try {
+    if (method === "loadUrl") {
+      view.loadUrl(navigationTest.test_url);
+    } else if (method === "postUrl") {
+      view.postUrl(navigationTest.test_url, Java.array("byte", []));
+    } else if (method === "loadDataWithBaseURL") {
+      view.loadDataWithBaseURL(
+        navigationTest.test_url,
+        "<html><body>phase3f4-navigation</body></html>",
+        "text/html", "UTF-8", navigationTest.test_url
+      );
+    }
+    emitNavigationTest(method, "METHOD_RETURNED", null);
+  } catch (error) {
+    emitNavigationTest(method, "METHOD_FAILED", String(error && error.message ? error.message : error));
+  }
+}
+var navigationTestInstanceFound = false;
+Java.scheduleOnMainThread(function () {
+  Java.choose("android.webkit.WebView", {
+    onMatch: function (view) {
+      if (String(bridgeIdentity(view)) !== String(navigationTest.webview_instance_id)) return;
+      navigationTestInstanceFound = true;
+      triggerNavigationMethod(view, "loadUrl");
+      triggerNavigationMethod(view, "postUrl");
+      triggerNavigationMethod(view, "loadDataWithBaseURL");
+    },
+    onComplete: function () {
+      setTimeout(function () {
+        emit({
+          type: "webview_navigation_test_instance_result",
+          webview_instance_id: navigationTest.webview_instance_id,
+          instance_found: navigationTestInstanceFound,
+          url: navigationTest.test_url,
+          untrusted_input: true,
+          timestamp: new Date().toISOString()
+        });
+      }, 100);
+    }
+  });
+});
+setTimeout(function () { send({type: "runtime_task_complete"}); }, 9000);
+""".replace("__BINDING_JSON__", json.dumps(binding)).replace("\\n", "\n")
+        source = "\n\n".join([
+            self._runtime_helpers(),
+            self._navigation_section(False),
+            trigger,
+        ])
+        return GeneratedWebViewScript(
+            source=source,
+            purpose="Exercise loadUrl, postUrl, and loadDataWithBaseURL on an observed WebView and collect navigation decisions",
+            capabilities=[
+                ScriptCapability.JAVA_HOOK,
+                ScriptCapability.METHOD_TRACE,
+                ScriptCapability.ARGUMENT_INSPECTION,
+                ScriptCapability.RETURN_VALUE_INSPECTION,
+                ScriptCapability.RUNTIME_PROBE,
+            ],
+            expected_observations=[
+                "webview_navigation_test_started",
+                "webview_url_load",
+                "webview_navigation_callback",
+                "webview_external_navigation",
+                "webview_navigation_hook_installation",
+            ],
         )
 
     @staticmethod
@@ -724,46 +821,9 @@ hookOverloads(Java.use("android.webkit.WebView"), "destroy", function () {
 
     @staticmethod
     def _navigation_section(include_file_detection: bool) -> str:
-        file_detection = r'''
-  if (url.indexOf("file://") === 0 || url.indexOf("content://") === 0) {
-    emit({type: "webview_file_url_load", webview_instance_id: Java.use("java.lang.System").identityHashCode(this), url: url, method: "loadUrl"});
-  }
-''' if include_file_detection else ""
-        return r'''
-hookOverloads(Java.use("android.webkit.WebView"), "loadUrl", function () {
-  var url = String(arguments[0]);
-  emit({type: "webview_url_load", webview_instance_id: Java.use("java.lang.System").identityHashCode(this), url: url, method: "loadUrl"});
-''' + file_detection + r'''
-  return this.loadUrl.apply(this, arguments);
-});
-hookOverloads(Java.use("android.webkit.WebView"), "evaluateJavascript", function (script, callback) {
-  emit({type: "webview_javascript_evaluation", source_length: String(script).length});
-  return this.evaluateJavascript(script, callback);
-});
-Java.choose("android.webkit.WebViewClient", {
-  onMatch: function (client) {
-    ["shouldOverrideUrlLoading", "shouldInterceptRequest", "onPageStarted", "onPageFinished"].forEach(function (name) {
-      hookOverloads(client, name, function () {
-        var details = {type: "webview_navigation_callback", callback: name};
-        if (arguments.length > 0 && arguments[0] !== null) {
-          details.webview_instance_id = Java.use("java.lang.System").identityHashCode(arguments[0]);
-        }
-        if (arguments.length > 1 && arguments[1] !== null) {
-          details.url = String(arguments[1]);
-        }
-        if (name === "onPageFinished") {
-          details.loading = false;
-        } else if (name === "onPageStarted") {
-          details.loading = true;
-        }
-        emit(details);
-        return this[name].apply(this, arguments);
-      });
-    });
-  },
-  onComplete: function () {}
-});
-'''
+        file_detection = '  if (url.indexOf("file://") === 0 || url.indexOf("content://") === 0) {\n    emit({type: "webview_file_url_load", webview_instance_id: bridgeIdentity(this), url: url, method: "loadUrl", navigation_id: entry.navigation_id});\n  }\n' if include_file_detection else ""
+        return '\nvar navigationSequence = 0;\nvar navigationAssociations = {};\nvar navigationCurrentDecision = null;\nvar navigationCurrentView = null;\nvar navigationUntrustedInput = false;\nvar navigationUntrustedInputSource = null;\nfunction navigationTimestamp() { return new Date().toISOString(); }\nfunction navigationMonotonicMs() {\n  return safeCall(function () { return Java.use("android.os.SystemClock").elapsedRealtime(); });\n}\nfunction schemeOf(url) {\n  var match = /^([A-Za-z][A-Za-z0-9+.-]*):/.exec(String(url || ""));\n  return match === null ? null : match[1].toLowerCase();\n}\nfunction navigationStackSource() {\n  return safeCall(function () {\n    var frames = Java.use("java.lang.Thread").currentThread().getStackTrace();\n    var names = [];\n    for (var index = 0; index < frames.length; index++) {\n      var value = String(frames[index]);\n      if (value.indexOf("java.lang.Thread") === 0 || value.indexOf("dalvik.system.VMStack") === 0) continue;\n      names.push(value);\n      if (names.length === 3) break;\n    }\n    return names.join(" <- ");\n  });\n}\nfunction navigationIdFor(view, url, method, source, untrustedInput) {\n  var instanceId = bridgeIdentity(view);\n  var key = instanceId + "\\u0000" + String(url);\n  var navigationId = navigationAssociations[key];\n  if (navigationId === undefined) {\n    navigationSequence += 1;\n    navigationId = "NAV_" + navigationSequence;\n    navigationAssociations[key] = navigationId;\n  }\n  return {\n    navigation_id: navigationId,\n    webview_instance_id: instanceId,\n    url: String(url),\n    method: method,\n    scheme: schemeOf(url),\n    source: untrustedInput === true && navigationUntrustedInputSource !== null ? navigationUntrustedInputSource : source,\n    untrusted_input: untrustedInput === true,\n    untrusted_input_source: untrustedInput === true ? navigationUntrustedInputSource : null,\n    untrusted_input_status: untrustedInput === true ? "CONFIRMED" : "NOT_OBSERVED",\n    timestamp: navigationTimestamp(),\n    event_monotonic_ms: navigationMonotonicMs()\n  };\n}\nfunction emitNavigationEntry(view, url, method, untrustedInput) {\n  var source = navigationStackSource();\n  return Object.assign(\n    {type: "webview_url_load"},\n    navigationIdFor(view, url, method, source, untrustedInput)\n  );\n}\nfunction navigationArgumentUrl(value) {\n  if (value === null || value === undefined) return null;\n  try {\n    var className = String(value.getClass().getName());\n    if (className === "java.lang.String") return String(value);\n    if (className === "android.net.Uri") return String(value);\n    if (value.getUrl !== undefined) return String(value.getUrl());\n    if (value.getUrlForMainFrame !== undefined) return String(value.getUrlForMainFrame());\n  } catch (_) {}\n  return null;\n}\nfunction currentWebviewUrl(view) {\n  return safeCall(function () { return String(view.getUrl()); });\n}\nfunction requestIsMain(value) {\n  try { return value.isMainFrame(); } catch (_) { return null; }\n}\nfunction navigationClientClass(receiver) {\n  return safeCall(function () { return String(receiver.getClass().getName()); });\n}\nfunction emitNavigationCallback(name, receiver, view, url, result, mainFrame, declared) {\n  var instanceId = view === null || view === undefined ? null : bridgeIdentity(view);\n  if ((url === null || url === undefined) && navigationCurrentView !== null) {\n    var currentUrl = currentWebviewUrl(navigationCurrentView);\n    if (currentUrl.status === "CONFIRMED") url = currentUrl.value;\n  }\n  if ((url === null || url === undefined) && view !== null) {\n    var fallbackUrl = currentWebviewUrl(view);\n    if (fallbackUrl.status === "CONFIRMED") url = fallbackUrl.value;\n  }\n  var key = instanceId + "\\u0000" + String(url);\n  var navigationId = navigationAssociations[key];\n  var decision = "UNKNOWN";\n  if (name === "shouldOverrideUrlLoading" && result !== null && result !== undefined) {\n    decision = result === true ? "BLOCKED" : (result === false ? "ALLOWED" : "UNKNOWN");\n  }\n  emit({\n    type: "webview_navigation_callback",\n    callback: name,\n    webview_instance_id: instanceId,\n    java_class: navigationClientClass(receiver),\n    runtime_override: declared === true,\n    url: url === null ? null : String(url),\n    scheme: schemeOf(url),\n    navigation_id: navigationId === undefined ? null : navigationId,\n    association_status: navigationId === undefined ? "UNMATCHED_CALLBACK" : "MATCHED_TO_ATTEMPT",\n    decision: decision,\n    main_frame: mainFrame,\n    load_status: name === "onPageStarted" ? "LOAD_STARTED" : (name === "onPageFinished" ? "LOADED" : null),\n    source: navigationStackSource(),\n    timestamp: navigationTimestamp(),\n    event_monotonic_ms: navigationMonotonicMs(),\n    return_value: result === undefined ? null : result\n  });\n  return navigationId === undefined ? null : navigationId;\n}\nfunction setNavigationDecisionContext(navigationId, view) {\n  navigationCurrentDecision = navigationId;\n  navigationCurrentView = view;\n}\nfunction clearNavigationDecisionContext() {\n  navigationCurrentDecision = null;\n  navigationCurrentView = null;\n}\nfunction currentPackageName() {\n  return safeCall(function () {\n    return String(Java.use("android.app.ActivityThread").currentApplication().getPackageName());\n  });\n}\nfunction intentTarget(intent) {\n  if (intent === null || intent === undefined) return {};\n  var details = safeCall(function () {\n    var component = intent.getComponent();\n    return {\n      action: String(intent.getAction()),\n      data: String(intent.getData()),\n      component: component === null ? null : String(component),\n      target_package: component === null ? null : String(component.getPackageName()),\n      intent_uri: String(intent.toUri(0))\n    };\n  });\n  return details.value || {};\n}\nfunction externalNavigationStatus(className, method, result, error) {\n  var status = "ATTEMPTED";\n  if (error !== null) status = "FAILED";\n  else if (result !== undefined && result !== null && result === 0) status = "EXTERNAL_LAUNCHED";\n  return {\n    launcher_class: className,\n    launcher_method: method,\n    status: status,\n    return_value: result === undefined ? null : result\n  };\n}\nfunction emitExternalNavigation(kind, className, methodName, result, error, intent) {\n  var target = intentTarget(intent);\n  var ownPackage = currentPackageName();\n  var ownValue = ownPackage.value === undefined ? null : ownPackage.value;\n  var targetPackage = target.target_package || null;\n  emit({\n    type: "webview_external_navigation",\n    navigation_id: navigationCurrentDecision,\n    association_status: navigationCurrentDecision === null ? "NO_ACTIVE_NAVIGATION_CALLBACK" : "MATCHED_TO_DECISION",\n    launcher_kind: kind,\n    webview_instance_id: null,\n    url: target.data || null,\n    scheme: schemeOf(target.data),\n    target_package: targetPackage,\n    own_package: ownValue,\n    target_is_external: targetPackage !== null && targetPackage !== ownValue,\n    intent: target,\n    external_navigation: externalNavigationStatus(className, methodName, result, error),\n    source: navigationStackSource(),\n    timestamp: navigationTimestamp(),\n    event_monotonic_ms: navigationMonotonicMs()\n  });\n}\nhookOverloads(Java.use("android.webkit.WebView"), "loadUrl", function () {\n  var url = String(arguments[0]);\n  var entry = emitNavigationEntry(this, url, "loadUrl", navigationUntrustedInput);\n  emit(Object.assign({}, entry));\n__FILE_DETECTION__\n  var result = this.loadUrl.apply(this, arguments);\n  entry.load_return_status = "RETURNED";\n  emit(entry);\n  return result;\n});\nhookOverloads(Java.use("android.webkit.WebView"), "postUrl", function () {\n  var entry = emitNavigationEntry(this, arguments[0], "postUrl", navigationUntrustedInput);\n  emit(Object.assign({}, entry));\n  var result = this.postUrl.apply(this, arguments);\n  entry.load_return_status = "RETURNED";\n  emit(entry);\n  return result;\n});\nhookOverloads(Java.use("android.webkit.WebView"), "loadDataWithBaseURL", function () {\n  var entry = emitNavigationEntry(this, arguments[0], "loadDataWithBaseURL", navigationUntrustedInput);\n  entry.history_url = arguments.length > 4 ? String(arguments[4]) : null;\n  emit(Object.assign({}, entry));\n  var result = this.loadDataWithBaseURL.apply(this, arguments);\n  entry.load_return_status = "RETURNED";\n  emit(entry);\n  return result;\n});\nhookOverloads(Java.use("android.webkit.WebView"), "evaluateJavascript", function (script, callback) {\n  emit({type: "webview_javascript_evaluation", source_length: String(script).length});\n  return this.evaluateJavascript(script, callback);\n});\ntry {\n  hookOverloads(Java.use("android.content.Context"), "startActivity", function () {\n    var intent = null;\n    for (var index = 0; index < arguments.length; index++) {\n      if (arguments[index] !== null && arguments[index] !== undefined) {\n        try {\n          if (String(arguments[index].getClass().getName()) === "android.content.Intent") intent = arguments[index];\n        } catch (_) {}\n      }\n    }\n    var result;\n    try {\n      result = this.startActivity.apply(this, arguments);\n      emitExternalNavigation("APP_START_ACTIVITY", "android.content.Context", "startActivity", result, null, intent);\n    } catch (error) {\n      emitExternalNavigation("APP_START_ACTIVITY", "android.content.Context", "startActivity", undefined, String(error), intent);\n      throw error;\n    }\n    return result;\n  });\n} catch (error) {\n  emit({type: "hook_unavailable", method: "Context.startActivity", error: String(error)});\n}\n["android.app.IActivityTaskManager$Stub$Proxy", "android.app.IActivityManager$Stub$Proxy"].forEach(function (className) {\n  try {\n    var ProxyClass = Java.use(className);\n    if (ProxyClass.startActivity === undefined || ProxyClass.startActivity === null) return;\n    ProxyClass.startActivity.overloads.forEach(function (overload) {\n      var signature = bridgeOverloadSignature(overload);\n      overload.implementation = function () {\n        var intent = null;\n        for (var index = 0; index < arguments.length; index++) {\n          if (arguments[index] !== null && arguments[index] !== undefined) {\n            try {\n              if (String(arguments[index].getClass().getName()) === "android.content.Intent") intent = arguments[index];\n            } catch (_) {}\n          }\n        }\n        var result = overload.apply(this, arguments);\n        emitExternalNavigation("BINDER_START_ACTIVITY", className, "startActivity(" + signature + ")", result, null, intent);\n        return result;\n      };\n    });\n  } catch (_) {}\n});\nvar navigationBaseHooks = [];\nvar navigationSubclassHooks = [];\nvar navigationHookFailures = [];\nvar navigationDiscoveredClients = 0;\nvar navigationDiscoveredClientClasses = {};\nvar navigationEnumerationCompleted = false;\nvar navigationClientHookKeys = {};\nfunction navigationDeclaredMethods(runtimeClass) {\n  var names = {};\n  var methods = runtimeClass.getDeclaredMethods();\n  for (var index = 0; index < methods.length; index++) names[String(methods[index].getName())] = true;\n  return names;\n}\nfunction navigationClassWrapper(runtimeClass) {\n  var className = String(runtimeClass.getName());\n  var loader = runtimeClass.getClassLoader();\n  if (loader !== null && loader !== undefined && Java.ClassFactory && Java.ClassFactory.get) {\n    return Java.ClassFactory.get(loader).use(className);\n  }\n  return Java.use(className);\n}\nfunction installNavigationClientHook(wrapper, className, name, overload, kind) {\n  var signature = bridgeOverloadSignature(overload);\n  var key = className + "." + name + "(" + signature + ")";\n  if (navigationClientHookKeys[key]) return false;\n  try {\n    overload.implementation = function () {\n      var view = arguments.length > 0 ? arguments[0] : null;\n      var url = arguments.length > 1 ? navigationArgumentUrl(arguments[1]) : null;\n      var mainFrame = arguments.length > 1 ? requestIsMain(arguments[1]) : null;\n      var result;\n      var navigationId = emitNavigationCallback(name, this, view, url, undefined, mainFrame, kind === "subclass");\n      setNavigationDecisionContext(navigationId, view);\n      try {\n        result = overload.apply(this, arguments);\n      } finally {\n        clearNavigationDecisionContext();\n        emitNavigationCallback(name, this, view, url, result, mainFrame, kind === "subclass");\n      }\n      return result;\n    };\n    navigationClientHookKeys[key] = true;\n    (kind === "base" ? navigationBaseHooks : navigationSubclassHooks).push(key);\n    return true;\n  } catch (error) {\n    navigationHookFailures.push({class_name: className, method: name, signature: signature, error: String(error)});\n    return false;\n  }\n}\nfunction installNavigationBaseClass() {\n  ["shouldOverrideUrlLoading", "onPageStarted", "onPageFinished", "onReceivedError"].forEach(function (name) {\n    Java.use("android.webkit.WebViewClient")[name].overloads.forEach(function (overload) {\n      installNavigationClientHook(\n        Java.use("android.webkit.WebViewClient"), "android.webkit.WebViewClient", name, overload, "base"\n      );\n    });\n  });\n}\nfunction installNavigationClientOverride(client) {\n  navigationDiscoveredClients += 1;\n  var runtimeClass = client.getClass();\n  var className = String(runtimeClass.getName());\n  navigationDiscoveredClientClasses[className] = true;\n  if (className === "android.webkit.WebViewClient") return;\n  var declared = navigationDeclaredMethods(runtimeClass);\n  var wrapper = navigationClassWrapper(runtimeClass);\n  ["shouldOverrideUrlLoading", "onPageStarted", "onPageFinished", "onReceivedError"].forEach(function (name) {\n    if (!declared[name]) return;\n    wrapper[name].overloads.forEach(function (overload) {\n      installNavigationClientHook(wrapper, className, name, overload, "subclass");\n    });\n  });\n}\nfunction reportNavigationHooks(error) {\n  var payload = {\n    type: error === null ? "webview_navigation_hook_installation" : "webview_navigation_hook_unavailable",\n    discovered_clients: navigationDiscoveredClients,\n    discovered_client_classes: Object.keys(navigationDiscoveredClientClasses),\n    base_class_hooks_installed: navigationBaseHooks.length,\n    base_hooks: navigationBaseHooks,\n    subclass_override_hooks_installed: navigationSubclassHooks.length,\n    subclass_hooks: navigationSubclassHooks,\n    hook_failures: navigationHookFailures,\n    enumeration_completed: navigationEnumerationCompleted\n  };\n  if (error !== null) payload.hook_failures = navigationHookFailures.concat([{error: String(error)}]);\n  emit(payload);\n}\ninstallNavigationBaseClass();\ntry {\n  Java.choose("android.webkit.WebViewClient", {\n    onMatch: function (client) {\n      try { installNavigationClientOverride(client); } catch (error) {\n        navigationHookFailures.push({\n          class_name: String(client.getClass().getName()), method: "Java.choose.onMatch",\n          signature: "instance", error: String(error)\n        });\n      }\n    },\n    onComplete: function () {\n      navigationEnumerationCompleted = true;\n      reportNavigationHooks(null);\n    }\n  });\n} catch (error) {\n  reportNavigationHooks(error);\n}\n'.replace("__FILE_DETECTION__", file_detection)
+
 
     @staticmethod
     def _mixed_content_section() -> str:

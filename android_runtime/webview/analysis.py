@@ -60,6 +60,11 @@ class FindingValidator:
             observed_result: str | None = None,
             renderer_pid: int | None = None,
             webview_instance_id: str | int | None = None,
+            navigation_id: str | None = None,
+            navigation_status: str | None = None,
+            navigation_source: str | None = None,
+            untrusted_input: bool | None = None,
+            external_navigation: dict | None = None,
             uncertain_facts: list[str] | None = None,
         ) -> None:
             observation_refs = list(dict.fromkeys(item.observation_id for item in observations_for_finding))
@@ -96,6 +101,11 @@ class FindingValidator:
                 observed_result=observed_result,
                 renderer_pid=renderer_pid,
                 webview_instance_id=webview_instance_id,
+                navigation_id=navigation_id,
+                navigation_status=navigation_status,
+                navigation_source=navigation_source,
+                untrusted_input=untrusted_input,
+                external_navigation=external_navigation,
                 uncertain_facts=uncertain_facts or [],
             ))
 
@@ -271,6 +281,10 @@ class FindingValidator:
                     remediation="Retain strict origin allowlists and validate Native method arguments and side effects",
                     limitations=["Trusted-origin invocation is not treated as a confirmed vulnerability"],
                 )
+
+        navigation_groups = self._navigation_groups(observations)
+        for group in navigation_groups:
+            self._add_navigation_finding(add_finding, group)
 
         for observation in self._of_type(observations, "webview_url_load"):
             url = str(self._payload(observation).get("url", ""))
@@ -530,6 +544,197 @@ class FindingValidator:
                         limitations=association_limitations,
                     )
         return result
+
+    @staticmethod
+    def _navigation_groups(observations: list[TaskObservation]) -> list[dict]:
+        attempts: dict[str, dict] = {}
+        unmatched_callbacks: list[TaskObservation] = []
+        unmatched_external: list[TaskObservation] = []
+        navigation_types = {
+            "webview_url_load", "webview_navigation_callback", "webview_external_navigation",
+            "webview_navigation_test_started",
+        }
+        for observation in observations:
+            payload = FindingValidator._payload(observation)
+            if payload.get("type") not in navigation_types:
+                continue
+            navigation_id = payload.get("navigation_id")
+            if payload.get("type") == "webview_url_load" and navigation_id:
+                attempts.setdefault(str(navigation_id), {
+                    "navigation_id": str(navigation_id),
+                    "observations": [],
+                    "url": payload.get("url"),
+                    "scheme": payload.get("scheme"),
+                    "method": payload.get("method"),
+                    "webview_instance_id": FindingValidator._instance_id(payload),
+                    "source": payload.get("source"),
+                    "untrusted_input": payload.get("untrusted_input") is True,
+                })
+            if navigation_id and str(navigation_id) in attempts:
+                attempts[str(navigation_id)]["observations"].append(observation)
+            elif payload.get("type") in {"webview_navigation_callback", "webview_external_navigation"}:
+                if payload.get("type") == "webview_navigation_callback":
+                    unmatched_callbacks.append(observation)
+                else:
+                    unmatched_external.append(observation)
+
+        for observation in unmatched_callbacks:
+            payload = FindingValidator._payload(observation)
+            instance_id = FindingValidator._instance_id(payload)
+            url = payload.get("url")
+            for group in attempts.values():
+                if group["webview_instance_id"] == instance_id and group["url"] == url:
+                    group["observations"].append(observation)
+                    break
+        for observation in unmatched_external:
+            payload = FindingValidator._payload(observation)
+            url = payload.get("url")
+            for group in attempts.values():
+                if url is not None and group["url"] == url:
+                    group["observations"].append(observation)
+                    break
+        return list(attempts.values())
+
+    @staticmethod
+    def _navigation_result(group: dict) -> dict:
+        allowed = False
+        blocked = False
+        loaded = False
+        main_frame_error = False
+        external: dict | None = None
+        for observation in group["observations"]:
+            payload = FindingValidator._payload(observation)
+            if payload.get("type") == "webview_navigation_callback":
+                if payload.get("callback") == "shouldOverrideUrlLoading":
+                    if payload.get("decision") == "ALLOWED":
+                        allowed = True
+                    elif payload.get("decision") == "BLOCKED":
+                        blocked = True
+                if payload.get("callback") == "onPageFinished" and payload.get("load_status") == "LOADED":
+                    loaded = True
+                if payload.get("callback") == "onReceivedError" and payload.get("main_frame") is True:
+                    main_frame_error = True
+            elif payload.get("type") == "webview_external_navigation":
+                candidate = payload.get("external_navigation")
+                if isinstance(candidate, dict):
+                    external = candidate
+        if external is not None and external.get("status") == "EXTERNAL_LAUNCHED":
+            outcome = "EXTERNAL_LAUNCHED"
+        elif loaded:
+            outcome = "LOADED"
+        elif blocked or main_frame_error:
+            outcome = "BLOCKED"
+        elif allowed:
+            outcome = "ALLOWED"
+        elif group["observations"]:
+            outcome = "ATTEMPTED"
+        else:
+            outcome = "UNKNOWN"
+        return {
+            "outcome": outcome,
+            "decision": "ALLOWED" if allowed else ("BLOCKED" if blocked else "UNKNOWN"),
+            "load_status": "LOADED" if loaded else ("BLOCKED" if main_frame_error else "UNKNOWN"),
+            "external_navigation": external,
+        }
+
+    @staticmethod
+    def _add_navigation_finding(add_finding, group: dict) -> None:
+        if group.get("untrusted_input") is not True:
+            return
+        result = FindingValidator._navigation_result(group)
+        outcome = result["outcome"]
+        url = str(group.get("url") or "")
+        scheme = str(group.get("scheme") or urlparse(url).scheme.lower() or "unknown")
+        observations = group["observations"]
+        if outcome == "EXTERNAL_LAUNCHED":
+            add_finding(
+                title="Untrusted WebView navigation launched an external application",
+                category="WEBVIEW_NAVIGATION",
+                severity=FindingSeverity.HIGH,
+                confidence=FindingConfidence.HIGH,
+                status=FindingValidationStatus.CONFIRMED,
+                observations_for_finding=observations,
+                component=str(group.get("method") or "WebView navigation"),
+                root_cause=f"Runtime-planner input controlled a WebView navigation that reached an external launcher for {url}",
+                impact="Untrusted navigation input can influence which external application or component is opened",
+                remediation="Validate the complete navigation target before delegating it to an external launcher",
+                navigation_id=group.get("navigation_id"),
+                navigation_status=outcome,
+                webview_instance_id=group.get("webview_instance_id"),
+                navigation_source=str(group.get("source") or "UNKNOWN"),
+                untrusted_input=True,
+                external_navigation=result["external_navigation"],
+                uncertain_facts=[],
+            )
+            return
+        if outcome == "LOADED" and scheme not in {"http", "https", "about"}:
+            add_finding(
+                title=f"Untrusted WebView navigation loaded a {scheme} URL",
+                category="WEBVIEW_NAVIGATION",
+                severity=FindingSeverity.MEDIUM,
+                confidence=FindingConfidence.HIGH,
+                status=FindingValidationStatus.CONFIRMED,
+                observations_for_finding=observations,
+                component=str(group.get("method") or "WebView navigation"),
+                root_cause=f"Runtime-planner input controlled the final {scheme} navigation target {url}",
+                impact="Untrusted input controlled the actual page origin loaded by the WebView",
+                remediation="Constrain WebView navigation to reviewed HTTPS origins and reject active-content and local schemes",
+                navigation_id=group.get("navigation_id"),
+                navigation_status=outcome,
+                webview_instance_id=group.get("webview_instance_id"),
+                navigation_source=str(group.get("source") or "UNKNOWN"),
+                untrusted_input=True,
+                external_navigation=result["external_navigation"],
+                uncertain_facts=[],
+            )
+            return
+        if outcome == "BLOCKED":
+            add_finding(
+                title="Untrusted WebView navigation was blocked",
+                category="WEBVIEW_NAVIGATION",
+                severity=FindingSeverity.INFO,
+                confidence=FindingConfidence.MEDIUM,
+                status=FindingValidationStatus.CONFIRMED,
+                observations_for_finding=observations,
+                component=str(group.get("method") or "WebView navigation"),
+                root_cause=f"WebView navigation control returned a blocking result for {url}",
+                impact="The navigation attempt was observed and blocked; this is not a vulnerability by itself",
+                remediation="Retain the navigation restriction and test additional redirects and schemes",
+                navigation_id=group.get("navigation_id"),
+                navigation_status=outcome,
+                webview_instance_id=group.get("webview_instance_id"),
+                navigation_source=str(group.get("source") or "UNKNOWN"),
+                untrusted_input=True,
+                external_navigation=result["external_navigation"],
+            )
+            return
+        limitations = []
+        if result["load_status"] == "UNKNOWN":
+            limitations.append("The page load result was not observed")
+        if result["external_navigation"] is None:
+            limitations.append("No external launch result was observed")
+        if result["decision"] == "UNKNOWN":
+            limitations.append("The WebViewClient decision could not be confirmed")
+        add_finding(
+            title="Untrusted WebView navigation result is inconclusive",
+            category="WEBVIEW_NAVIGATION",
+            severity=FindingSeverity.LOW,
+            confidence=FindingConfidence.LOW,
+            status=FindingValidationStatus.INCONCLUSIVE,
+            observations_for_finding=observations,
+            component=str(group.get("method") or "WebView navigation"),
+            root_cause=f"Runtime-planner input controlled a navigation attempt to {url}, but the final result was not established",
+            impact="A hook hit or callback return alone does not establish a navigation vulnerability",
+            remediation="Collect onPageFinished, main-frame error, or external-launch evidence before making a verdict",
+            navigation_id=group.get("navigation_id"),
+            navigation_status="UNKNOWN" if outcome == "ATTEMPTED" else outcome,
+            webview_instance_id=group.get("webview_instance_id"),
+            navigation_source=str(group.get("source") or "UNKNOWN"),
+            untrusted_input=True,
+            external_navigation=result["external_navigation"],
+            uncertain_facts=limitations,
+            limitations=limitations,
+        )
 
     @staticmethod
     def _payload(observation: TaskObservation) -> dict:
