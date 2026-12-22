@@ -141,7 +141,7 @@ Java.scheduleOnMainThread(function () {
     }
   });
 });
-setTimeout(function () { send({type: "runtime_task_complete"}); }, 9000);
+setTimeout(function () { send({type: "runtime_task_complete"}); }, 2000);
 """.replace("__BINDING_JSON__", json.dumps(binding)).replace("\\n", "\n")
         source = "\n\n".join([
             self._runtime_helpers(),
