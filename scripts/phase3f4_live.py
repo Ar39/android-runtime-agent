@@ -78,89 +78,212 @@ def navigation_method_evidence(
     execution_id: str,
     selected_instance: str,
     evidence_refs: set[str],
-) -> tuple[set[str], set[str], set[str], set[tuple[str, str]], list[dict]]:
-    attempts = {}
-    returned = {}
-    failed = {}
-    invalid = []
+) -> dict:
     all_methods = {"loadUrl", "postUrl", "loadDataWithBaseURL"}
+    attempted: dict[tuple[str, str], object] = {}
+    hooks: dict[tuple[str, str], object] = {}
+    returned: dict[tuple[str, str], object] = {}
+    failed: dict[tuple[str, str], object] = {}
+    invalid: list[dict] = []
 
+    def context_valid(observation, payload):
+        return (
+            payload.get("method") in all_methods
+            and observation.source == f"frida://{execution_id}"
+            and message_execution(observation.evidence_ref) == execution_id
+            and observation.evidence_ref in evidence_refs
+        )
+
+    result_observations = []
     for observation in observations:
         payload = observation.data.get("payload", observation.data)
-        if payload.get("type") != "webview_navigation_test_result":
-            continue
+        observation_type = payload.get("type")
+        if observation_type == "webview_url_load":
+            method = payload.get("method")
+            navigation_id = payload.get("navigation_id")
+            instance_id = payload.get("webview_instance_id")
+            key = (method, navigation_id)
+            if not (
+                context_valid(observation, payload)
+                and valid_navigation_id(navigation_id)
+                and str(instance_id) == str(selected_instance)
+            ):
+                invalid.append({
+                    "method": method,
+                    "status": "HOOK_INVOCATION",
+                    "navigation_id": navigation_id,
+                    "webview_instance_id": instance_id,
+                    "evidence_ref": observation.evidence_ref,
+                    "reason": "invalid Hook Invocation context",
+                })
+                continue
+            if key in hooks:
+                invalid.append({
+                    "method": method,
+                    "status": "HOOK_INVOCATION",
+                    "navigation_id": navigation_id,
+                    "webview_instance_id": instance_id,
+                    "evidence_ref": observation.evidence_ref,
+                    "reason": "duplicate Hook Invocation",
+                })
+                continue
+            hooks[key] = observation
+        elif observation_type == "webview_navigation_test_result":
+            result_observations.append(observation)
+
+    for observation in result_observations:
+        payload = observation.data.get("payload", observation.data)
         method = payload.get("method")
         status = payload.get("status")
         navigation_id = payload.get("navigation_id")
         instance_id = payload.get("webview_instance_id")
-        ref = observation.evidence_ref
-        context_valid = (
-            method in all_methods
-            and observation.source == f"frida://{execution_id}"
-            and message_execution(ref) == execution_id
-            and ref in evidence_refs
+        key = (method, navigation_id)
+        context_ok = (
+            context_valid(observation, payload)
+            and valid_navigation_id(navigation_id)
+            and str(instance_id) == str(selected_instance)
         )
         if status == "METHOD_ATTEMPTED":
-            valid = (
-                context_valid
-                and valid_navigation_id(navigation_id)
-                and str(instance_id) == str(selected_instance)
-            )
-            if valid:
-                attempts[(method, navigation_id)] = observation
-            else:
+            if not context_ok:
                 invalid.append({
                     "method": method,
                     "status": status,
                     "navigation_id": navigation_id,
                     "webview_instance_id": instance_id,
-                    "evidence_ref": ref,
+                    "evidence_ref": observation.evidence_ref,
                     "reason": "invalid Attempt context",
                 })
-        elif status == "METHOD_RETURNED":
-            valid = (
-                context_valid
-                and valid_navigation_id(navigation_id)
-                and str(instance_id) == str(selected_instance)
-                and (method, navigation_id) in attempts
-                and attempts[(method, navigation_id)].target == observation.target
-                and attempts[(method, navigation_id)].source == observation.source
-            )
-            if valid:
-                returned[method] = observation
-            else:
+                continue
+            if key in attempted:
                 invalid.append({
                     "method": method,
                     "status": status,
                     "navigation_id": navigation_id,
                     "webview_instance_id": instance_id,
-                    "evidence_ref": ref,
+                    "evidence_ref": observation.evidence_ref,
+                    "reason": "duplicate Attempt",
+                })
+                continue
+            attempted[key] = observation
+            continue
+        if status == "METHOD_RETURNED":
+            if not context_ok:
+                invalid.append({
+                    "method": method,
+                    "status": status,
+                    "navigation_id": navigation_id,
+                    "webview_instance_id": instance_id,
+                    "evidence_ref": observation.evidence_ref,
+                    "reason": "invalid Returned context",
+                })
+                continue
+            attempt = attempted.get(key)
+            hook = hooks.get(key)
+            if attempt is None:
+                invalid.append({
+                    "method": method,
+                    "status": status,
+                    "navigation_id": navigation_id,
+                    "webview_instance_id": instance_id,
+                    "evidence_ref": observation.evidence_ref,
                     "reason": "Returned Observation is not bound to a valid Attempt",
                 })
-        elif status == "METHOD_FAILED":
-            valid = (
-                context_valid
-                and valid_navigation_id(navigation_id)
-                and str(instance_id) == str(selected_instance)
-            )
-            if valid:
-                failed[method] = observation
-            else:
+                continue
+            if hook is None:
                 invalid.append({
                     "method": method,
                     "status": status,
                     "navigation_id": navigation_id,
                     "webview_instance_id": instance_id,
-                    "evidence_ref": ref,
+                    "evidence_ref": observation.evidence_ref,
+                    "reason": "Returned Observation is not bound to a valid Hook Invocation",
+                })
+                continue
+            if attempt.target != observation.target or attempt.source != observation.source:
+                invalid.append({
+                    "method": method,
+                    "status": status,
+                    "navigation_id": navigation_id,
+                    "webview_instance_id": instance_id,
+                    "evidence_ref": observation.evidence_ref,
+                    "reason": "Returned Observation target/source differs from Attempt",
+                })
+                continue
+            if key in returned:
+                invalid.append({
+                    "method": method,
+                    "status": status,
+                    "navigation_id": navigation_id,
+                    "webview_instance_id": instance_id,
+                    "evidence_ref": observation.evidence_ref,
+                    "reason": "duplicate Returned",
+                })
+                continue
+            returned[key] = observation
+            continue
+        if status == "METHOD_FAILED":
+            if not context_ok:
+                invalid.append({
+                    "method": method,
+                    "status": status,
+                    "navigation_id": navigation_id,
+                    "webview_instance_id": instance_id,
+                    "evidence_ref": observation.evidence_ref,
                     "reason": "invalid Failed context",
                 })
+                continue
+            if key in failed:
+                invalid.append({
+                    "method": method,
+                    "status": status,
+                    "navigation_id": navigation_id,
+                    "webview_instance_id": instance_id,
+                    "evidence_ref": observation.evidence_ref,
+                    "reason": "duplicate Failed",
+                })
+                continue
+            failed[key] = observation
+            continue
 
     conflicted = sorted(set(returned) & set(failed))
-    for method in conflicted:
-        returned.pop(method, None)
-    attempted_methods = {method for method, _navigation_id in attempts}
-    attempted_invocations = set(attempts)
-    return set(returned), set(failed), attempted_methods, attempted_invocations, invalid
+    for key in conflicted:
+        returned.pop(key, None)
+
+    unmatched_attempts = sorted(set(attempted) - set(returned))
+    unmatched_returns = sorted(set(returned) - set(attempted))
+    unmatched_hooks = sorted(set(hooks) - set(returned))
+    if unmatched_hooks:
+        invalid.extend({
+            "method": method,
+            "status": "HOOK_INVOCATION",
+            "navigation_id": navigation_id,
+            "reason": "Hook Invocation has no matching METHOD_RETURNED",
+        } for method, navigation_id in unmatched_hooks)
+    if unmatched_attempts:
+        invalid.extend({
+            "method": method,
+            "status": "METHOD_ATTEMPTED",
+            "navigation_id": navigation_id,
+            "reason": "METHOD_ATTEMPTED has no matching METHOD_RETURNED",
+        } for method, navigation_id in unmatched_attempts)
+    if unmatched_returns:
+        invalid.extend({
+            "method": method,
+            "status": "METHOD_RETURNED",
+            "navigation_id": navigation_id,
+            "reason": "METHOD_RETURNED has no matching METHOD_ATTEMPTED",
+        } for method, navigation_id in unmatched_returns)
+
+    return {
+        "attempted_methods": {method for method, _ in attempted},
+        "returned_methods": {method for method, _ in returned},
+        "failed_methods": {method for method, _ in failed},
+        "attempted_invocations": set(attempted),
+        "hook_invocations": set(hooks),
+        "returned_invocations": set(returned),
+        "failed_invocations": set(failed),
+        "invalid": invalid,
+    }
 
 
 def terminal_response(service: RuntimeService, validation_id: str, timeout: float = 25.0) -> dict:
@@ -263,12 +386,20 @@ def main() -> int:
         execution_id = submitted.execution.execution_id
         script_evidence = service.tasks.get_script_evidence(execution_id)
         canonical_observation_refs = set(script_evidence.observation_refs)
-        returned_methods, failed_methods, attempted_methods, attempted_invocations, invalid_method_evidence = navigation_method_evidence(
+        navigation_evidence = navigation_method_evidence(
             active_result.observations,
             execution_id=execution_id,
             selected_instance=selected_instance,
             evidence_refs=canonical_observation_refs,
         )
+        returned_methods = navigation_evidence["returned_methods"]
+        failed_methods = navigation_evidence["failed_methods"]
+        attempted_methods = navigation_evidence["attempted_methods"]
+        attempted_invocations = navigation_evidence["attempted_invocations"]
+        hook_invocations = navigation_evidence["hook_invocations"]
+        returned_invocations = navigation_evidence["returned_invocations"]
+        failed_invocations = navigation_evidence["failed_invocations"]
+        invalid_method_evidence = navigation_evidence["invalid"]
         observations = [item.data.get("payload", item.data) for item in active_result.observations]
         all_methods = {"loadUrl", "postUrl", "loadDataWithBaseURL"}
         not_observed_methods = all_methods - attempted_methods
@@ -320,6 +451,15 @@ def main() -> int:
             "navigation_api_attempted_invocations": sorted(
                 {"method:" + method + ";navigation_id:" + navigation_id for method, navigation_id in attempted_invocations}
             ),
+            "navigation_api_hook_invocations": sorted(
+                {"method:" + method + ";navigation_id:" + navigation_id for method, navigation_id in hook_invocations}
+            ),
+            "navigation_api_returned_invocations": sorted(
+                {"method:" + method + ";navigation_id:" + navigation_id for method, navigation_id in returned_invocations}
+            ),
+            "navigation_api_failed_invocations": sorted(
+                {"method:" + method + ";navigation_id:" + navigation_id for method, navigation_id in failed_invocations}
+            ),
             "navigation_api_returned": sorted(returned_methods),
             "navigation_api_failed": sorted(failed_methods),
             "navigation_api_not_observed": sorted(not_observed_methods),
@@ -329,7 +469,9 @@ def main() -> int:
                 "active_validation_completed": response_json["validation"]["status"] == "COMPLETED",
                 "evidence_chain_complete": response_json["execution"]["evidence_chain_status"] == "COMPLETE",
                 "all_methods_returned": returned_methods == all_methods,
-                "no_failed_methods": not failed_methods,
+                "all_attempts_returned": attempted_invocations == returned_invocations,
+                "all_hooks_returned": hook_invocations == returned_invocations,
+                "no_failed_invocations": not failed_invocations,
                 "no_invalid_method_evidence": not invalid_method_evidence,
             },
             "limitations": response_json["execution"]["limitations"],
@@ -348,7 +490,9 @@ def main() -> int:
             and response_json["validation"]["status"] == "COMPLETED"
             and response_json["execution"]["evidence_chain_status"] == "COMPLETE"
             and returned_methods == all_methods
-            and not failed_methods
+            and attempted_invocations == returned_invocations
+            and hook_invocations == returned_invocations
+            and not failed_invocations
             and not invalid_method_evidence
         )
         return 0 if success else 2

@@ -1006,8 +1006,11 @@ class ActiveValidationEngine:
             selected_instance = record.script_artifact.metadata.get("webview_instance_id")
             instance_result_valid = False
             invocation_observations = 0
+            attempted_invocations: set[tuple[str, str]] = set()
+            hook_invocations: set[tuple[str, str]] = set()
+            returned_invocations: set[tuple[str, str]] = set()
+            failed_invocations: set[tuple[str, str]] = set()
             invocation_methods: set[str] = set()
-            navigation_attempts: set[str] = set()
             for observation in result.observations:
                 value = observation.data.get("payload", observation.data)
                 if not isinstance(value, dict):
@@ -1044,7 +1047,7 @@ class ActiveValidationEngine:
                             evidence_valid = False
                             limitations.append("A Navigation METHOD_ATTEMPTED Observation has invalid Invocation identity or Evidence provenance")
                         else:
-                            navigation_attempts.add(str(value.get("method")))
+                            attempted_invocations.add((str(value.get("method")), str(value.get("navigation_id"))))
                         continue
                     if value.get("status") == "METHOD_RETURNED":
                         if not (navigation_id_valid and observation_context_valid):
@@ -1066,11 +1069,13 @@ class ActiveValidationEngine:
                             evidence_valid = False
                             limitations.append("A Navigation METHOD_RETURNED Observation is not bound to a matching METHOD_ATTEMPTED")
                             continue
+                        returned_invocations.add((str(value.get("method")), str(value.get("navigation_id"))))
                         invocation_methods.add(str(value.get("method")))
                         continue
                     if value.get("status") == "METHOD_FAILED":
                         if method_valid:
                             evidence_valid = False
+                            failed_invocations.add((str(value.get("method")), str(value.get("navigation_id"))))
                             limitations.append(
                                 f"Navigation API {value.get('method')} failed: {value.get('error') or 'unknown error'}"
                             )
@@ -1094,7 +1099,7 @@ class ActiveValidationEngine:
                     limitations.append("A Navigation Invocation Observation has incomplete Task/Execution/Instance Evidence provenance")
                     continue
                 invocation_observations += 1
-                invocation_methods.add(str(value.get("method")))
+                hook_invocations.add((str(value.get("method")), str(value.get("navigation_id"))))
                 matching_observations += 1
                 if message_ref and message_ref not in observation_refs:
                     observation_refs.append(message_ref)
@@ -1109,18 +1114,19 @@ class ActiveValidationEngine:
                 if not invocation_methods:
                     evidence_valid = False
                     limitations.append("No Navigation API method returned successfully for the selected WebView Instance")
-                if navigation_attempts != invocation_methods:
+                if attempted_invocations != returned_invocations:
                     evidence_valid = False
+                    limitations.append("Navigation METHOD_ATTEMPTED and METHOD_RETURNED Invocations do not match")
+                if hook_invocations != returned_invocations:
+                    evidence_valid = False
+                    limitations.append("Navigation Hook and METHOD_RETURNED Invocations do not match")
+                if not failed_invocations.isdisjoint(returned_invocations):
+                    evidence_valid = False
+                    limitations.append("Navigation Invocations contain conflicting METHOD_RETURNED and METHOD_FAILED evidence")
+                if evidence_valid:
                     limitations.append(
-                        "Navigation METHOD_ATTEMPTED and METHOD_RETURNED methods do not match: attempted="
-                        + ",".join(sorted(navigation_attempts))
-                        + "; returned="
-                        + ",".join(sorted(invocation_methods))
-                    )
-                else:
-                    limitations.append(
-                        "Navigation API methods that returned successfully: "
-                        + ", ".join(sorted(invocation_methods))
+                        "Navigation API Invocations that returned successfully: "
+                        + ", ".join(method + "/" + navigation_id for method, navigation_id in sorted(returned_invocations))
                     )
                 if invocation_observations:
                     limitations.append("Navigation API Invocation Evidence proves execution, not a security outcome")
