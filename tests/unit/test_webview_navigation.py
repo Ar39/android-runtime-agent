@@ -275,7 +275,7 @@ def test_planner_respects_existing_network_constraint():
 def test_navigation_id_is_unique_for_repeated_same_url_calls():
     source = WebViewScriptGenerator().build([WebViewTestScope.NAVIGATION]).source
     assert 'navigationSequence += 1;' in source
-    assert 'var navigationId = "NAV_" + navigationSequence;' in source
+    assert 'navigationId = "NAV_" + navigationSequence;' in source
     assert 'navigationAssociations[key] = navigationId;' in source
     # The lookup no longer reuses an existing ID by URL.
     assert 'var navigationId = navigationAssociations[key];' not in source

@@ -1007,6 +1007,7 @@ class ActiveValidationEngine:
             instance_result_valid = False
             invocation_observations = 0
             invocation_methods: set[str] = set()
+            navigation_attempts: set[str] = set()
             for observation in result.observations:
                 value = observation.data.get("payload", observation.data)
                 if not isinstance(value, dict):
@@ -1025,26 +1026,55 @@ class ActiveValidationEngine:
                         instance_result_valid = True
                     continue
                 if observation_type == "webview_navigation_test_result":
-                    if (
-                        value.get("status") == "METHOD_FAILED"
-                        and value.get("method") in {"loadUrl", "postUrl", "loadDataWithBaseURL"}
-                    ):
-                        evidence_valid = False
-                        limitations.append(
-                            f"Navigation API {value.get('method')} failed: {value.get('error') or 'unknown error'}"
-                        )
-                    if (
-                        value.get("method") in {"loadUrl", "postUrl", "loadDataWithBaseURL"}
-                        and value.get("status") == "METHOD_RETURNED"
-                        and isinstance(value.get("navigation_id"), str)
+                    method_valid = value.get("method") in {"loadUrl", "postUrl", "loadDataWithBaseURL"}
+                    navigation_id_valid = (
+                        isinstance(value.get("navigation_id"), str)
                         and bool(value.get("navigation_id").strip())
+                    )
+                    observation_context_valid = (
+                        method_valid
                         and str(value.get("webview_instance_id")) == str(selected_instance)
                         and observation.target == record.target
                         and observation.source == f"frida://{execution_id}"
                         and _message_execution(observation.evidence_ref) == execution_id
                         and observation.evidence_ref in canonical_observation_refs
-                    ):
+                    )
+                    if value.get("status") == "METHOD_ATTEMPTED":
+                        if not (navigation_id_valid and observation_context_valid):
+                            evidence_valid = False
+                            limitations.append("A Navigation METHOD_ATTEMPTED Observation has invalid Invocation identity or Evidence provenance")
+                        else:
+                            navigation_attempts.add(str(value.get("method")))
+                        continue
+                    if value.get("status") == "METHOD_RETURNED":
+                        if not (navigation_id_valid and observation_context_valid):
+                            evidence_valid = False
+                            limitations.append("A Navigation METHOD_RETURNED Observation has invalid Invocation identity or Evidence provenance")
+                            continue
+                        corresponding_attempt = next((
+                            item for item in result.observations
+                            if (
+                                item.data.get("payload", item.data).get("type") == "webview_navigation_test_result"
+                                and item.data.get("payload", item.data).get("status") == "METHOD_ATTEMPTED"
+                                and item.data.get("payload", item.data).get("method") == value.get("method")
+                                and item.data.get("payload", item.data).get("navigation_id") == value.get("navigation_id")
+                                and item.target == observation.target
+                                and item.source == observation.source
+                            )
+                        ), None)
+                        if corresponding_attempt is None:
+                            evidence_valid = False
+                            limitations.append("A Navigation METHOD_RETURNED Observation is not bound to a matching METHOD_ATTEMPTED")
+                            continue
                         invocation_methods.add(str(value.get("method")))
+                        continue
+                    if value.get("status") == "METHOD_FAILED":
+                        if method_valid:
+                            evidence_valid = False
+                            limitations.append(
+                                f"Navigation API {value.get('method')} failed: {value.get('error') or 'unknown error'}"
+                            )
+                        continue
                     continue
                 if observation_type != "webview_url_load":
                     continue
@@ -1079,6 +1109,14 @@ class ActiveValidationEngine:
                 if not invocation_methods:
                     evidence_valid = False
                     limitations.append("No Navigation API method returned successfully for the selected WebView Instance")
+                if navigation_attempts != invocation_methods:
+                    evidence_valid = False
+                    limitations.append(
+                        "Navigation METHOD_ATTEMPTED and METHOD_RETURNED methods do not match: attempted="
+                        + ",".join(sorted(navigation_attempts))
+                        + "; returned="
+                        + ",".join(sorted(invocation_methods))
+                    )
                 else:
                     limitations.append(
                         "Navigation API methods that returned successfully: "

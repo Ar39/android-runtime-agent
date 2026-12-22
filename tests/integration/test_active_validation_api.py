@@ -308,6 +308,7 @@ def configure_navigation_validation_script_mock(
                 "type": "webview_navigation_test_result",
                 "method": "loadUrl",
                 "status": "METHOD_ATTEMPTED",
+                "navigation_id": "NAV_1",
                 "webview_instance_id": instance_id,
                 "url": validation_url,
                 "error": None,
@@ -319,6 +320,15 @@ def configure_navigation_validation_script_mock(
             )
 
         if evidence_mode in {"complete", "instance_mismatch", "all_failed"}:
+            send(state, {
+                "type": "webview_navigation_test_result",
+                "method": "loadUrl",
+                "status": "METHOD_ATTEMPTED",
+                "navigation_id": "NAV_1",
+                "webview_instance_id": instance_id,
+                "url": validation_url,
+                "error": None,
+            })
             send(state, {
                 "type": "webview_url_load",
                 "navigation_id": "NAV_1",
