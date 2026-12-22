@@ -284,64 +284,88 @@ def configure_navigation_validation_script_mock(
     executions = {}
 
     def create(attachment_id, execution_id, source, message_handler):
-        assert "webview_navigation_test_started" in source
+        assert "webview_navigation_test_result" in source
         executions[execution_id] = {"handler": message_handler, "loaded": False, "destroyed": False}
         return FridaScriptRuntimeStatus(
             execution_id=execution_id, attachment_id=attachment_id, loaded=False, destroyed=False
         )
 
+    def send(state, payload):
+        state["handler"]({"type": "send", "payload": payload})
+
     def load(execution_id):
         state = executions[execution_id]
         state["loaded"] = True
-        state["handler"]({"type": "send", "payload": {
+        send(state, {
             "type": "webview_navigation_hook_installation",
             "base_class_hooks_installed": 6,
             "hook_failures": [],
             "enumeration_completed": True,
-        }})
+        })
+
         if evidence_mode in {"hook_only", "hook_and_complete", "started_only", "instance_missing", "instance_mismatch"}:
-            state["handler"]({"type": "send", "payload": {
-                "type": "webview_navigation_test_started",
+            send(state, {
+                "type": "webview_navigation_test_result",
                 "method": "loadUrl",
-                "status": "ATTEMPTED",
+                "status": "METHOD_ATTEMPTED",
                 "webview_instance_id": instance_id,
                 "url": validation_url,
-            }})
+                "error": None,
+            })
         if evidence_mode in {"hook_only", "hook_and_complete"}:
-            state["handler"]({"type": "send", "payload": {"type": "runtime_task_complete"}})
+            send(state, {"type": "runtime_task_complete"})
             return FridaScriptRuntimeStatus(
                 execution_id=execution_id, attachment_id=ATTACHMENT_ID, loaded=True, destroyed=False
             )
-        if evidence_mode in {"complete", "instance_mismatch"}:
-            state["handler"]({"type": "send", "payload": {
+
+        if evidence_mode in {"complete", "instance_mismatch", "all_failed"}:
+            send(state, {
                 "type": "webview_url_load",
                 "navigation_id": "NAV_1",
                 "webview_instance_id": instance_id,
                 "url": validation_url,
                 "method": "loadUrl",
-            }})
+            })
+            send(state, {
+                "type": "webview_navigation_test_result",
+                "method": "loadUrl",
+                "status": "METHOD_RETURNED" if evidence_mode != "all_failed" else "METHOD_FAILED",
+                "navigation_id": "NAV_1",
+                "webview_instance_id": instance_id,
+                "url": validation_url,
+                "error": None if evidence_mode != "all_failed" else "injected failure",
+            })
+
         if evidence_mode == "complete":
-            state["handler"]({"type": "send", "payload": {
+            send(state, {
                 "type": "webview_navigation_test_instance_result",
                 "webview_instance_id": instance_id,
                 "instance_found": True,
                 "url": validation_url,
-            }})
+            })
         elif evidence_mode == "instance_missing":
-            state["handler"]({"type": "send", "payload": {
+            send(state, {
                 "type": "webview_navigation_test_instance_result",
                 "webview_instance_id": None,
                 "instance_found": False,
                 "url": validation_url,
-            }})
+            })
         elif evidence_mode == "instance_mismatch":
-            state["handler"]({"type": "send", "payload": {
+            send(state, {
                 "type": "webview_navigation_test_instance_result",
                 "webview_instance_id": 999,
                 "instance_found": True,
                 "url": validation_url,
-            }})
-        state["handler"]({"type": "send", "payload": {"type": "runtime_task_complete"}})
+            })
+        elif evidence_mode == "all_failed":
+            send(state, {
+                "type": "webview_navigation_test_instance_result",
+                "webview_instance_id": instance_id,
+                "instance_found": True,
+                "url": validation_url,
+            })
+
+        send(state, {"type": "runtime_task_complete"})
         return FridaScriptRuntimeStatus(
             execution_id=execution_id, attachment_id=ATTACHMENT_ID, loaded=True, destroyed=False
         )
@@ -368,6 +392,7 @@ def configure_navigation_validation_script_mock(
     frida.unload_script.side_effect = unload
     frida.get_script_runtime_status.side_effect = status
     return executions
+
 
 
 def test_webview_navigation_validation_requires_operator_authorization(client, runtime):
@@ -458,6 +483,7 @@ def test_webview_navigation_validation_requires_operator_authorization(client, r
     ("started_only", "No Navigation API Invocation Observation was produced"),
     ("instance_missing", "The selected WebView Instance was not confirmed"),
     ("instance_mismatch", "The selected WebView Instance was not confirmed"),
+    ("all_failed", "Navigation API loadUrl failed: injected failure"),
 ])
 def test_navigation_validation_rejects_incomplete_invocation_evidence(
     client, runtime, evidence_mode, expected_limitation

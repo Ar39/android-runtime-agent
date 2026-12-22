@@ -1024,6 +1024,27 @@ class ActiveValidationEngine:
                     ):
                         instance_result_valid = True
                     continue
+                if observation_type == "webview_navigation_test_result":
+                    if (
+                        value.get("status") == "METHOD_FAILED"
+                        and value.get("method") in {"loadUrl", "postUrl", "loadDataWithBaseURL"}
+                    ):
+                        evidence_valid = False
+                        limitations.append(
+                            f"Navigation API {value.get('method')} failed: {value.get('error') or 'unknown error'}"
+                        )
+                    if (
+                        value.get("method") in {"loadUrl", "postUrl", "loadDataWithBaseURL"}
+                        and value.get("status") == "METHOD_RETURNED"
+                        and value.get("navigation_id") is not None
+                        and str(value.get("webview_instance_id")) == str(selected_instance)
+                        and observation.target == record.target
+                        and observation.source == f"frida://{execution_id}"
+                        and _message_execution(observation.evidence_ref) == execution_id
+                        and observation.evidence_ref in canonical_observation_refs
+                    ):
+                        invocation_methods.add(str(value.get("method")))
+                    continue
                 if observation_type != "webview_url_load":
                     continue
                 message_ref = observation.evidence_ref
@@ -1054,6 +1075,14 @@ class ActiveValidationEngine:
                 if invocation_observations == 0:
                     evidence_valid = False
                     limitations.append("No Navigation API Invocation Observation was produced for the selected WebView Instance")
+                if not invocation_methods:
+                    evidence_valid = False
+                    limitations.append("No Navigation API method returned successfully for the selected WebView Instance")
+                else:
+                    limitations.append(
+                        "Navigation API methods that returned successfully: "
+                        + ", ".join(sorted(invocation_methods))
+                    )
                 if invocation_observations:
                     limitations.append("Navigation API Invocation Evidence proves execution, not a security outcome")
                 limitations.append("Navigation Script completion proves execution, not a security outcome")

@@ -157,6 +157,26 @@ def main() -> int:
         response_json = terminal_response(service, validation_id)
 
         observations = [item.data.get("payload", item.data) for item in active_result.observations]
+        attempts = [
+            item for item in observations
+            if item.get("type") == "webview_navigation_test_result"
+            and item.get("status") == "METHOD_ATTEMPTED"
+        ]
+        returned = [
+            item for item in observations
+            if item.get("type") == "webview_navigation_test_result"
+            and item.get("status") == "METHOD_RETURNED"
+        ]
+        failed = [
+            item for item in observations
+            if item.get("type") == "webview_navigation_test_result"
+            and item.get("status") == "METHOD_FAILED"
+        ]
+        all_methods = {"loadUrl", "postUrl", "loadDataWithBaseURL"}
+        attempted_methods = {item.get("method") for item in attempts}
+        returned_methods = {item.get("method") for item in returned}
+        failed_methods = {item.get("method") for item in failed}
+        not_observed_methods = all_methods - attempted_methods
         invocations = [
             item for item in observations
             if item.get("type") == "webview_url_load"
@@ -201,7 +221,38 @@ def main() -> int:
                 }
                 for item in callbacks
             ],
-            "observed_navigation_api_methods": sorted({item.get("method") for item in invocations}),
+            "navigation_api_attempts": sorted(attempted_methods),
+            "navigation_api_returned": sorted(returned_methods),
+            "navigation_api_failed": sorted(failed_methods),
+            "navigation_api_not_observed": sorted(not_observed_methods),
+            "navigation_api_attempts_evidence": [
+                {
+                    "method": item.get("method"),
+                    "navigation_id": item.get("navigation_id"),
+                    "webview_instance_id": item.get("webview_instance_id"),
+                    "url": item.get("url"),
+                }
+                for item in attempts
+            ],
+            "navigation_api_returned_evidence": [
+                {
+                    "method": item.get("method"),
+                    "navigation_id": item.get("navigation_id"),
+                    "webview_instance_id": item.get("webview_instance_id"),
+                    "url": item.get("url"),
+                }
+                for item in returned
+            ],
+            "navigation_api_failed_evidence": [
+                {
+                    "method": item.get("method"),
+                    "navigation_id": item.get("navigation_id"),
+                    "webview_instance_id": item.get("webview_instance_id"),
+                    "url": item.get("url"),
+                    "error": item.get("error"),
+                }
+                for item in failed
+            ],
             "limitations": response_json["execution"]["limitations"],
             "vulnerability_claimed": False,
         }
@@ -213,7 +264,13 @@ def main() -> int:
                 evidence.model_dump_json(indent=2) + "\n"
             )
         print(json.dumps(result, indent=2))
-        return 0 if active_result.status in TERMINAL_TASKS else 2
+        success = (
+            active_result.status == TaskStatus.SUCCEEDED
+            and response_json["validation"]["status"] == "COMPLETED"
+            and response_json["execution"]["evidence_chain_status"] == "COMPLETE"
+            and returned_methods == all_methods
+        )
+        return 0 if success else 2
     finally:
         if console is not None:
             console.close()
