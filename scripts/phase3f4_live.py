@@ -59,6 +59,103 @@ def device_details(serial: str) -> dict:
     }
 
 
+def message_execution(ref: str | None) -> str | None:
+    if not ref or not ref.startswith("script://") or "/message/" not in ref:
+        return None
+    try:
+        return ref.split("/")[2]
+    except IndexError:
+        return None
+
+
+def navigation_method_evidence(
+    observations,
+    *,
+    execution_id: str,
+    selected_instance: str,
+    evidence_refs: set[str],
+) -> tuple[set[str], set[str], set[str], list[dict]]:
+    attempts = {}
+    returned = {}
+    failed = {}
+    invalid = []
+    all_methods = {"loadUrl", "postUrl", "loadDataWithBaseURL"}
+
+    for observation in observations:
+        payload = observation.data.get("payload", observation.data)
+        if payload.get("type") != "webview_navigation_test_result":
+            continue
+        method = payload.get("method")
+        status = payload.get("status")
+        navigation_id = payload.get("navigation_id")
+        instance_id = payload.get("webview_instance_id")
+        ref = observation.evidence_ref
+        context_valid = (
+            method in all_methods
+            and observation.source == f"frida://{execution_id}"
+            and message_execution(ref) == execution_id
+            and ref in evidence_refs
+        )
+        if status == "METHOD_ATTEMPTED":
+            valid = (
+                context_valid
+                and str(instance_id) == str(selected_instance)
+            )
+            if valid:
+                attempts[(method, str(navigation_id))] = observation
+            else:
+                invalid.append({
+                    "method": method,
+                    "status": status,
+                    "navigation_id": navigation_id,
+                    "webview_instance_id": instance_id,
+                    "evidence_ref": ref,
+                    "reason": "invalid Attempt context",
+                })
+        elif status == "METHOD_RETURNED":
+            valid = (
+                context_valid
+                and navigation_id is not None
+                and str(instance_id) == str(selected_instance)
+                and (method, str(navigation_id)) in attempts
+                and attempts[(method, str(navigation_id))].target == observation.target
+                and attempts[(method, str(navigation_id))].source == observation.source
+            )
+            if valid:
+                returned[method] = observation
+            else:
+                invalid.append({
+                    "method": method,
+                    "status": status,
+                    "navigation_id": navigation_id,
+                    "webview_instance_id": instance_id,
+                    "evidence_ref": ref,
+                    "reason": "Returned Observation is not bound to a valid Attempt",
+                })
+        elif status == "METHOD_FAILED":
+            valid = (
+                context_valid
+                and navigation_id is not None
+                and str(instance_id) == str(selected_instance)
+            )
+            if valid:
+                failed[method] = observation
+            else:
+                invalid.append({
+                    "method": method,
+                    "status": status,
+                    "navigation_id": navigation_id,
+                    "webview_instance_id": instance_id,
+                    "evidence_ref": ref,
+                    "reason": "invalid Failed context",
+                })
+
+    conflicted = sorted(set(returned) & set(failed))
+    for method in conflicted:
+        returned.pop(method, None)
+    return set(returned), set(failed), set(attempts), invalid
+
+
 def terminal_response(service: RuntimeService, validation_id: str, timeout: float = 25.0) -> dict:
     deadline = time.monotonic() + timeout
     response = None
@@ -156,26 +253,17 @@ def main() -> int:
             time.sleep(0.2)
         response_json = terminal_response(service, validation_id)
 
+        execution_id = submitted.execution.execution_id
+        script_evidence = service.tasks.get_script_evidence(execution_id)
+        canonical_observation_refs = set(script_evidence.observation_refs)
+        returned_methods, failed_methods, attempted_methods, invalid_method_evidence = navigation_method_evidence(
+            active_result.observations,
+            execution_id=execution_id,
+            selected_instance=selected_instance,
+            evidence_refs=canonical_observation_refs,
+        )
         observations = [item.data.get("payload", item.data) for item in active_result.observations]
-        attempts = [
-            item for item in observations
-            if item.get("type") == "webview_navigation_test_result"
-            and item.get("status") == "METHOD_ATTEMPTED"
-        ]
-        returned = [
-            item for item in observations
-            if item.get("type") == "webview_navigation_test_result"
-            and item.get("status") == "METHOD_RETURNED"
-        ]
-        failed = [
-            item for item in observations
-            if item.get("type") == "webview_navigation_test_result"
-            and item.get("status") == "METHOD_FAILED"
-        ]
         all_methods = {"loadUrl", "postUrl", "loadDataWithBaseURL"}
-        attempted_methods = {item.get("method") for item in attempts}
-        returned_methods = {item.get("method") for item in returned}
-        failed_methods = {item.get("method") for item in failed}
         not_observed_methods = all_methods - attempted_methods
         invocations = [
             item for item in observations
@@ -225,34 +313,15 @@ def main() -> int:
             "navigation_api_returned": sorted(returned_methods),
             "navigation_api_failed": sorted(failed_methods),
             "navigation_api_not_observed": sorted(not_observed_methods),
-            "navigation_api_attempts_evidence": [
-                {
-                    "method": item.get("method"),
-                    "navigation_id": item.get("navigation_id"),
-                    "webview_instance_id": item.get("webview_instance_id"),
-                    "url": item.get("url"),
-                }
-                for item in attempts
-            ],
-            "navigation_api_returned_evidence": [
-                {
-                    "method": item.get("method"),
-                    "navigation_id": item.get("navigation_id"),
-                    "webview_instance_id": item.get("webview_instance_id"),
-                    "url": item.get("url"),
-                }
-                for item in returned
-            ],
-            "navigation_api_failed_evidence": [
-                {
-                    "method": item.get("method"),
-                    "navigation_id": item.get("navigation_id"),
-                    "webview_instance_id": item.get("webview_instance_id"),
-                    "url": item.get("url"),
-                    "error": item.get("error"),
-                }
-                for item in failed
-            ],
+            "navigation_api_invalid_evidence": invalid_method_evidence,
+            "navigation_api_success_conditions": {
+                "runtime_task_succeeded": active_result.status == TaskStatus.SUCCEEDED,
+                "active_validation_completed": response_json["validation"]["status"] == "COMPLETED",
+                "evidence_chain_complete": response_json["execution"]["evidence_chain_status"] == "COMPLETE",
+                "all_methods_returned": returned_methods == all_methods,
+                "no_failed_methods": not failed_methods,
+                "no_invalid_method_evidence": not invalid_method_evidence,
+            },
             "limitations": response_json["execution"]["limitations"],
             "vulnerability_claimed": False,
         }
@@ -269,6 +338,8 @@ def main() -> int:
             and response_json["validation"]["status"] == "COMPLETED"
             and response_json["execution"]["evidence_chain_status"] == "COMPLETE"
             and returned_methods == all_methods
+            and not failed_methods
+            and not invalid_method_evidence
         )
         return 0 if success else 2
     finally:

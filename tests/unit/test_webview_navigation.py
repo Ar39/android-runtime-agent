@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import pytest
 import stat
 import uuid
 from unittest.mock import Mock
 
 from android_runtime.models import SessionState
-from android_runtime.tasks.models import TaskResult, TaskStatus, TaskType
+from android_runtime.tasks.models import TaskObservation, TaskResult, TaskStatus, TaskType
 from android_runtime.webview.analysis import FindingValidator
 from android_runtime.webview.models import (
     FindingSeverity,
@@ -578,3 +579,80 @@ def test_external_observation_without_invocation_id_stays_independent():
     findings = [item for item in FindingValidator().analyze(observations).findings if item.category == "WEBVIEW_NAVIGATION"]
     assert findings
     assert all(item.navigation_status.value != "EXTERNAL_LAUNCHED" for item in findings)
+
+
+def navigation_result_obs(method, status, navigation_id="NAV_1", instance=42, execution="EXE_" + "a"*32, ref_sequence=1):
+    payload = {
+        "type": "webview_navigation_test_result",
+        "method": method,
+        "status": status,
+        "navigation_id": navigation_id,
+        "webview_instance_id": instance,
+        "url": "https://strict.test",
+        "error": None,
+    }
+    return TaskObservation(
+        observation_type="FRIDA_MESSAGE",
+        source=f"frida://{execution}",
+        target=make_target(make_session()),
+        data={"message_type": "send", "payload": payload},
+        confidence="RUNTIME_REPORTED",
+        evidence_ref=f"script://{execution}/message/{ref_sequence}",
+    )
+
+
+def test_live_navigation_method_evidence_accepts_strict_attempt_returned_pairs():
+    from scripts.phase3f4_live import navigation_method_evidence
+    execution = "EXE_" + "a"*32
+    observations = []
+    sequence = 1
+    for method in ("loadUrl", "postUrl", "loadDataWithBaseURL"):
+        observations.append(navigation_result_obs(method, "METHOD_ATTEMPTED", ref_sequence=sequence)); sequence += 1
+        observations.append(navigation_result_obs(method, "METHOD_RETURNED", ref_sequence=sequence)); sequence += 1
+    refs = {item.evidence_ref for item in observations}
+    returned, failed, attempted, invalid = navigation_method_evidence(
+        observations, execution_id=execution, selected_instance="42", evidence_refs=refs
+    )
+    assert returned == {"loadUrl", "postUrl", "loadDataWithBaseURL"}
+    assert failed == set()
+    assert attempted == {("loadUrl", "NAV_1"), ("postUrl", "NAV_1"), ("loadDataWithBaseURL", "NAV_1")}
+    assert invalid == []
+
+
+@pytest.mark.parametrize("mutation", [
+    lambda observations: observations[1].data["payload"].update({"navigation_id": None}),
+    lambda observations: observations[1].data["payload"].update({"webview_instance_id": 999}),
+    lambda observations: observations.__setitem__(1, observations[1].model_copy(update={"evidence_ref": "script://EXE_" + "b"*32 + "/message/2"})),
+    lambda observations: observations.pop(0),
+])
+def test_live_navigation_method_evidence_rejects_invalid_returned(mutation):
+    from scripts.phase3f4_live import navigation_method_evidence
+    execution = "EXE_" + "a"*32
+    observations = [
+        navigation_result_obs("loadUrl", "METHOD_ATTEMPTED", ref_sequence=1),
+        navigation_result_obs("loadUrl", "METHOD_RETURNED", ref_sequence=2),
+    ]
+    mutation(observations)
+    refs = {item.evidence_ref for item in observations}
+    returned, failed, attempted, invalid = navigation_method_evidence(
+        observations, execution_id=execution, selected_instance="42", evidence_refs=refs
+    )
+    assert "loadUrl" not in returned
+    assert invalid
+
+
+def test_live_navigation_method_evidence_rejects_failed_and_conflict():
+    from scripts.phase3f4_live import navigation_method_evidence
+    execution = "EXE_" + "a"*32
+    observations = [
+        navigation_result_obs("loadUrl", "METHOD_ATTEMPTED", ref_sequence=1),
+        navigation_result_obs("loadUrl", "METHOD_FAILED", ref_sequence=2),
+        navigation_result_obs("loadUrl", "METHOD_RETURNED", ref_sequence=3),
+    ]
+    refs = {item.evidence_ref for item in observations}
+    returned, failed, attempted, invalid = navigation_method_evidence(
+        observations, execution_id=execution, selected_instance="42", evidence_refs=refs
+    )
+    assert "loadUrl" not in returned
+    assert "loadUrl" in failed
+    assert invalid == []
