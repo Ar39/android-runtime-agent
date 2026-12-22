@@ -81,6 +81,8 @@ def navigation_method_evidence(
 ) -> dict:
     all_methods = {"loadUrl", "postUrl", "loadDataWithBaseURL"}
     attempted: dict[tuple[str, str], object] = {}
+    hook_entries: dict[tuple[str, str], object] = {}
+    hook_returns: dict[tuple[str, str], object] = {}
     hooks: dict[tuple[str, str], object] = {}
     returned: dict[tuple[str, str], object] = {}
     failed: dict[tuple[str, str], object] = {}
@@ -102,11 +104,13 @@ def navigation_method_evidence(
             method = payload.get("method")
             navigation_id = payload.get("navigation_id")
             instance_id = payload.get("webview_instance_id")
+            hook_phase = payload.get("hook_phase")
             key = (method, navigation_id)
             if not (
                 context_valid(observation, payload)
                 and valid_navigation_id(navigation_id)
                 and str(instance_id) == str(selected_instance)
+                and hook_phase in {"HOOK_ENTRY", "HOOK_RETURN"}
             ):
                 invalid.append({
                     "method": method,
@@ -114,19 +118,23 @@ def navigation_method_evidence(
                     "navigation_id": navigation_id,
                     "webview_instance_id": instance_id,
                     "evidence_ref": observation.evidence_ref,
+                    "hook_phase": hook_phase,
                     "reason": "invalid Hook Invocation context",
                 })
                 continue
-            if key in hooks:
+            phase_map = hook_entries if hook_phase == "HOOK_ENTRY" else hook_returns
+            if key in phase_map:
                 invalid.append({
                     "method": method,
                     "status": "HOOK_INVOCATION",
                     "navigation_id": navigation_id,
                     "webview_instance_id": instance_id,
                     "evidence_ref": observation.evidence_ref,
-                    "reason": "duplicate Hook Invocation",
+                    "hook_phase": hook_phase,
+                    "reason": "duplicate Hook Invocation phase",
                 })
                 continue
+            phase_map[key] = observation
             hooks[key] = observation
         elif observation_type == "webview_navigation_test_result":
             result_observations.append(observation)
@@ -179,6 +187,8 @@ def navigation_method_evidence(
                 continue
             attempt = attempted.get(key)
             hook = hooks.get(key)
+            hook_entry = hook_entries.get(key)
+            hook_return = hook_returns.get(key)
             if attempt is None:
                 invalid.append({
                     "method": method,
@@ -207,6 +217,36 @@ def navigation_method_evidence(
                     "webview_instance_id": instance_id,
                     "evidence_ref": observation.evidence_ref,
                     "reason": "Returned Observation target/source differs from Attempt",
+                })
+                continue
+            if hook_entry is None or hook_return is None:
+                invalid.append({
+                    "method": method,
+                    "status": status,
+                    "navigation_id": navigation_id,
+                    "webview_instance_id": instance_id,
+                    "evidence_ref": observation.evidence_ref,
+                    "reason": "Returned Observation lacks matching HOOK_ENTRY and HOOK_RETURN phases",
+                })
+                continue
+            if hook_entry.target != observation.target or hook_entry.source != observation.source:
+                invalid.append({
+                    "method": method,
+                    "status": status,
+                    "navigation_id": navigation_id,
+                    "webview_instance_id": instance_id,
+                    "evidence_ref": observation.evidence_ref,
+                    "reason": "Returned Observation target/source differs from Hook ENTRY",
+                })
+                continue
+            if hook_return.target != observation.target or hook_return.source != observation.source:
+                invalid.append({
+                    "method": method,
+                    "status": status,
+                    "navigation_id": navigation_id,
+                    "webview_instance_id": instance_id,
+                    "evidence_ref": observation.evidence_ref,
+                    "reason": "Returned Observation target/source differs from Hook RETURN",
                 })
                 continue
             if hook.target != observation.target or hook.source != observation.source:
@@ -271,6 +311,22 @@ def navigation_method_evidence(
 
     unmatched_attempts = sorted(set(attempted) - set(returned))
     unmatched_returns = sorted(set(returned) - set(attempted))
+    unmatched_hook_entries = sorted(set(hook_entries) - set(returned))
+    unmatched_hook_returns = sorted(set(hook_returns) - set(returned))
+    if set(hook_entries) != set(returned):
+        invalid.extend({
+            "method": method,
+            "status": "HOOK_ENTRY",
+            "navigation_id": navigation_id,
+            "reason": "HOOK_ENTRY Invocations do not match METHOD_RETURNED Invocations",
+        } for method, navigation_id in unmatched_hook_entries)
+    if set(hook_returns) != set(returned):
+        invalid.extend({
+            "method": method,
+            "status": "HOOK_RETURN",
+            "navigation_id": navigation_id,
+            "reason": "HOOK_RETURN Invocations do not match METHOD_RETURNED Invocations",
+        } for method, navigation_id in unmatched_hook_returns)
     unmatched_hooks = sorted(set(hooks) - set(returned))
     if unmatched_hooks:
         invalid.extend({
@@ -300,6 +356,8 @@ def navigation_method_evidence(
         "failed_methods": {method for method, _ in failed},
         "attempted_invocations": set(attempted),
         "hook_invocations": set(hooks),
+        "hook_entry_invocations": set(hook_entries),
+        "hook_return_invocations": set(hook_returns),
         "returned_invocations": set(returned),
         "failed_invocations": set(failed),
         "invalid": invalid,

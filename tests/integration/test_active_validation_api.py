@@ -335,6 +335,16 @@ def configure_navigation_validation_script_mock(
                 "webview_instance_id": instance_id,
                 "url": validation_url,
                 "method": "loadUrl",
+                "hook_phase": "HOOK_ENTRY",
+            })
+            send(state, {
+                "type": "webview_url_load",
+                "navigation_id": "NAV_1",
+                "webview_instance_id": instance_id,
+                "url": validation_url,
+                "method": "loadUrl",
+                "hook_phase": "HOOK_RETURN",
+                "load_return_status": "RETURNED",
             })
             send(state, {
                 "type": "webview_navigation_test_result",

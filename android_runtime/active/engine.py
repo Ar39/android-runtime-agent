@@ -1011,7 +1011,9 @@ class ActiveValidationEngine:
             returned_invocations: set[tuple[str, str]] = set()
             failed_invocations: set[tuple[str, str]] = set()
             attempted_evidence: list[tuple[str, str]] = []
-            hook_evidence: list[tuple[str, str]] = []
+            hook_evidence: list[tuple[str, str, str]] = []
+            hook_entry_invocations: set[tuple[str, str]] = set()
+            hook_return_invocations: set[tuple[str, str]] = set()
             returned_evidence: list[tuple[str, str]] = []
             failed_evidence: list[tuple[str, str]] = []
             invocation_methods: set[str] = set()
@@ -1106,7 +1108,21 @@ class ActiveValidationEngine:
                     limitations.append("A Navigation Invocation Observation has incomplete Task/Execution/Instance Evidence provenance")
                     continue
                 invocation_observations += 1
-                hook_evidence.append((str(value.get("method")), str(value.get("navigation_id"))))
+                hook_phase = value.get("hook_phase")
+                if hook_phase not in {"HOOK_ENTRY", "HOOK_RETURN"}:
+                    evidence_valid = False
+                    limitations.append("A Navigation Hook Invocation Observation has an invalid hook_phase")
+                    continue
+                hook_key = (str(value.get("method")), str(value.get("navigation_id")), str(hook_phase))
+                if hook_key in hook_evidence:
+                    evidence_valid = False
+                    limitations.append("Duplicate Navigation Hook Invocation phase Evidence was observed")
+                    continue
+                hook_evidence.append(hook_key)
+                if hook_phase == "HOOK_ENTRY":
+                    hook_entry_invocations.add((str(value.get("method")), str(value.get("navigation_id"))))
+                else:
+                    hook_return_invocations.add((str(value.get("method")), str(value.get("navigation_id"))))
                 hook_invocations.add((str(value.get("method")), str(value.get("navigation_id"))))
                 matching_observations += 1
                 if message_ref and message_ref not in observation_refs:
@@ -1137,6 +1153,12 @@ class ActiveValidationEngine:
                 if attempted_invocations != returned_invocations:
                     evidence_valid = False
                     limitations.append("Navigation METHOD_ATTEMPTED and METHOD_RETURNED Invocations do not match")
+                if hook_entry_invocations != returned_invocations:
+                    evidence_valid = False
+                    limitations.append("Navigation Hook ENTRY and METHOD_RETURNED Invocations do not match")
+                if hook_return_invocations != returned_invocations:
+                    evidence_valid = False
+                    limitations.append("Navigation Hook RETURN and METHOD_RETURNED Invocations do not match")
                 if hook_invocations != returned_invocations:
                     evidence_valid = False
                     limitations.append("Navigation Hook and METHOD_RETURNED Invocations do not match")
