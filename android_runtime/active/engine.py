@@ -1036,7 +1036,8 @@ class ActiveValidationEngine:
                     if (
                         value.get("method") in {"loadUrl", "postUrl", "loadDataWithBaseURL"}
                         and value.get("status") == "METHOD_RETURNED"
-                        and value.get("navigation_id") is not None
+                        and isinstance(value.get("navigation_id"), str)
+                        and bool(value.get("navigation_id").strip())
                         and str(value.get("webview_instance_id")) == str(selected_instance)
                         and observation.target == record.target
                         and observation.source == f"frida://{execution_id}"

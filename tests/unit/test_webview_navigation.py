@@ -610,12 +610,13 @@ def test_live_navigation_method_evidence_accepts_strict_attempt_returned_pairs()
         observations.append(navigation_result_obs(method, "METHOD_ATTEMPTED", ref_sequence=sequence)); sequence += 1
         observations.append(navigation_result_obs(method, "METHOD_RETURNED", ref_sequence=sequence)); sequence += 1
     refs = {item.evidence_ref for item in observations}
-    returned, failed, attempted, invalid = navigation_method_evidence(
+    returned, failed, attempted_methods, attempted_invocations, invalid = navigation_method_evidence(
         observations, execution_id=execution, selected_instance="42", evidence_refs=refs
     )
     assert returned == {"loadUrl", "postUrl", "loadDataWithBaseURL"}
     assert failed == set()
-    assert attempted == {("loadUrl", "NAV_1"), ("postUrl", "NAV_1"), ("loadDataWithBaseURL", "NAV_1")}
+    assert attempted_methods == {"loadUrl", "postUrl", "loadDataWithBaseURL"}
+    assert attempted_invocations == {("loadUrl", "NAV_1"), ("postUrl", "NAV_1"), ("loadDataWithBaseURL", "NAV_1")}
     assert invalid == []
 
 
@@ -634,7 +635,7 @@ def test_live_navigation_method_evidence_rejects_invalid_returned(mutation):
     ]
     mutation(observations)
     refs = {item.evidence_ref for item in observations}
-    returned, failed, attempted, invalid = navigation_method_evidence(
+    returned, failed, attempted_methods, attempted_invocations, invalid = navigation_method_evidence(
         observations, execution_id=execution, selected_instance="42", evidence_refs=refs
     )
     assert "loadUrl" not in returned
@@ -650,9 +651,50 @@ def test_live_navigation_method_evidence_rejects_failed_and_conflict():
         navigation_result_obs("loadUrl", "METHOD_RETURNED", ref_sequence=3),
     ]
     refs = {item.evidence_ref for item in observations}
-    returned, failed, attempted, invalid = navigation_method_evidence(
+    returned, failed, attempted_methods, attempted_invocations, invalid = navigation_method_evidence(
         observations, execution_id=execution, selected_instance="42", evidence_refs=refs
     )
     assert "loadUrl" not in returned
     assert "loadUrl" in failed
     assert invalid == []
+
+
+@pytest.mark.parametrize("attempt_id,return_id", [
+    (None, "NAV_1"),
+    ("", "NAV_1"),
+    ("   ", "NAV_1"),
+    ("NAV_1", None),
+    ("NAV_1", ""),
+    ("NAV_1", "   "),
+    ("NAV_1", "NAV_OTHER"),
+])
+def test_live_navigation_method_evidence_requires_matching_nonempty_ids(attempt_id, return_id):
+    from scripts.phase3f4_live import navigation_method_evidence
+    execution = "EXE_" + "a"*32
+    attempt = navigation_result_obs("loadUrl", "METHOD_ATTEMPTED", navigation_id=attempt_id, ref_sequence=1)
+    returned_obs = navigation_result_obs("loadUrl", "METHOD_RETURNED", navigation_id=return_id, ref_sequence=2)
+    refs = {attempt.evidence_ref, returned_obs.evidence_ref}
+    returned, failed, attempted_methods, attempted_invocations, invalid = navigation_method_evidence(
+        [attempt, returned_obs],
+        execution_id=execution,
+        selected_instance="42",
+        evidence_refs=refs,
+    )
+    assert "loadUrl" not in returned
+    assert invalid
+
+
+def test_live_navigation_method_evidence_requires_canonical_evidence_ref():
+    from scripts.phase3f4_live import navigation_method_evidence
+    execution = "EXE_" + "a"*32
+    attempt = navigation_result_obs("loadUrl", "METHOD_ATTEMPTED", ref_sequence=1)
+    returned_obs = navigation_result_obs("loadUrl", "METHOD_RETURNED", ref_sequence=2)
+    refs = {attempt.evidence_ref}
+    returned, failed, attempted_methods, attempted_invocations, invalid = navigation_method_evidence(
+        [attempt, returned_obs],
+        execution_id=execution,
+        selected_instance="42",
+        evidence_refs=refs,
+    )
+    assert "loadUrl" not in returned
+    assert invalid

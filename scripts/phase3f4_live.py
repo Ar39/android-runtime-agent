@@ -68,13 +68,17 @@ def message_execution(ref: str | None) -> str | None:
         return None
 
 
+def valid_navigation_id(value) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
 def navigation_method_evidence(
     observations,
     *,
     execution_id: str,
     selected_instance: str,
     evidence_refs: set[str],
-) -> tuple[set[str], set[str], set[str], list[dict]]:
+) -> tuple[set[str], set[str], set[str], set[tuple[str, str]], list[dict]]:
     attempts = {}
     returned = {}
     failed = {}
@@ -99,10 +103,11 @@ def navigation_method_evidence(
         if status == "METHOD_ATTEMPTED":
             valid = (
                 context_valid
+                and valid_navigation_id(navigation_id)
                 and str(instance_id) == str(selected_instance)
             )
             if valid:
-                attempts[(method, str(navigation_id))] = observation
+                attempts[(method, navigation_id)] = observation
             else:
                 invalid.append({
                     "method": method,
@@ -115,11 +120,11 @@ def navigation_method_evidence(
         elif status == "METHOD_RETURNED":
             valid = (
                 context_valid
-                and navigation_id is not None
+                and valid_navigation_id(navigation_id)
                 and str(instance_id) == str(selected_instance)
-                and (method, str(navigation_id)) in attempts
-                and attempts[(method, str(navigation_id))].target == observation.target
-                and attempts[(method, str(navigation_id))].source == observation.source
+                and (method, navigation_id) in attempts
+                and attempts[(method, navigation_id)].target == observation.target
+                and attempts[(method, navigation_id)].source == observation.source
             )
             if valid:
                 returned[method] = observation
@@ -135,7 +140,7 @@ def navigation_method_evidence(
         elif status == "METHOD_FAILED":
             valid = (
                 context_valid
-                and navigation_id is not None
+                and valid_navigation_id(navigation_id)
                 and str(instance_id) == str(selected_instance)
             )
             if valid:
@@ -153,7 +158,9 @@ def navigation_method_evidence(
     conflicted = sorted(set(returned) & set(failed))
     for method in conflicted:
         returned.pop(method, None)
-    return set(returned), set(failed), set(attempts), invalid
+    attempted_methods = {method for method, _navigation_id in attempts}
+    attempted_invocations = set(attempts)
+    return set(returned), set(failed), attempted_methods, attempted_invocations, invalid
 
 
 def terminal_response(service: RuntimeService, validation_id: str, timeout: float = 25.0) -> dict:
@@ -256,7 +263,7 @@ def main() -> int:
         execution_id = submitted.execution.execution_id
         script_evidence = service.tasks.get_script_evidence(execution_id)
         canonical_observation_refs = set(script_evidence.observation_refs)
-        returned_methods, failed_methods, attempted_methods, invalid_method_evidence = navigation_method_evidence(
+        returned_methods, failed_methods, attempted_methods, attempted_invocations, invalid_method_evidence = navigation_method_evidence(
             active_result.observations,
             execution_id=execution_id,
             selected_instance=selected_instance,
@@ -310,6 +317,9 @@ def main() -> int:
                 for item in callbacks
             ],
             "navigation_api_attempts": sorted(attempted_methods),
+            "navigation_api_attempted_invocations": sorted(
+                {"method:" + method + ";navigation_id:" + navigation_id for method, navigation_id in attempted_invocations}
+            ),
             "navigation_api_returned": sorted(returned_methods),
             "navigation_api_failed": sorted(failed_methods),
             "navigation_api_not_observed": sorted(not_observed_methods),
