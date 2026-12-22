@@ -548,8 +548,6 @@ class FindingValidator:
     @staticmethod
     def _navigation_groups(observations: list[TaskObservation]) -> list[dict]:
         attempts: dict[str, dict] = {}
-        unmatched_callbacks: list[TaskObservation] = []
-        unmatched_external: list[TaskObservation] = []
         navigation_types = {
             "webview_url_load", "webview_navigation_callback", "webview_external_navigation",
             "webview_navigation_test_started",
@@ -559,42 +557,35 @@ class FindingValidator:
             if payload.get("type") not in navigation_types:
                 continue
             navigation_id = payload.get("navigation_id")
-            if payload.get("type") == "webview_url_load" and navigation_id:
-                attempts.setdefault(str(navigation_id), {
-                    "navigation_id": str(navigation_id),
-                    "observations": [],
-                    "url": payload.get("url"),
-                    "scheme": payload.get("scheme"),
-                    "method": payload.get("method"),
-                    "webview_instance_id": FindingValidator._instance_id(payload),
-                    "source": payload.get("source"),
-                    "harness_input": payload.get("harness_input") is True,
-                    "input_source": payload.get("input_source") or ("APP_ORIGIN" if payload.get("harness_input") is not True else "HARNESS_PROVIDED"),
-                    "untrusted_input": payload.get("untrusted_input") is True,
-                })
-            if navigation_id and str(navigation_id) in attempts:
-                attempts[str(navigation_id)]["observations"].append(observation)
-            elif payload.get("type") in {"webview_navigation_callback", "webview_external_navigation"}:
-                if payload.get("type") == "webview_navigation_callback":
-                    unmatched_callbacks.append(observation)
-                else:
-                    unmatched_external.append(observation)
+            if payload.get("type") != "webview_url_load" or not navigation_id:
+                # Callbacks and external-navigation events are associated only
+                # when they carry an Invocation ID that matches an actual
+                # Navigation API Invocation Observation. URL/Instance fallback
+                # matching is intentionally not performed.
+                continue
+            key = str(navigation_id)
+            group = attempts.setdefault(key, {
+                "navigation_id": key,
+                "observations": [],
+                "url": payload.get("url"),
+                "scheme": payload.get("scheme"),
+                "method": payload.get("method"),
+                "webview_instance_id": FindingValidator._instance_id(payload),
+                "source": payload.get("source"),
+                "harness_input": payload.get("harness_input") is True,
+                "input_source": payload.get("input_source") or ("APP_ORIGIN" if payload.get("harness_input") is not True else "HARNESS_PROVIDED"),
+                "untrusted_input": payload.get("untrusted_input") is True,
+            })
+            group["observations"].append(observation)
 
-        for observation in unmatched_callbacks:
+        for observation in observations:
             payload = FindingValidator._payload(observation)
-            instance_id = FindingValidator._instance_id(payload)
-            url = payload.get("url")
-            for group in attempts.values():
-                if group["webview_instance_id"] == instance_id and group["url"] == url:
-                    group["observations"].append(observation)
-                    break
-        for observation in unmatched_external:
-            payload = FindingValidator._payload(observation)
-            url = payload.get("url")
-            for group in attempts.values():
-                if url is not None and group["url"] == url:
-                    group["observations"].append(observation)
-                    break
+            if payload.get("type") not in {"webview_navigation_callback", "webview_external_navigation"}:
+                continue
+            navigation_id = payload.get("navigation_id")
+            if not navigation_id or str(navigation_id) not in attempts:
+                continue
+            attempts[str(navigation_id)]["observations"].append(observation)
         return list(attempts.values())
 
     @staticmethod

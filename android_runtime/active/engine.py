@@ -1003,15 +1003,28 @@ class ActiveValidationEngine:
         elif (record.validation_type == ActiveValidationType.WEBVIEW_NAVIGATION_VALIDATION
               and evidence is not None and script_identity_valid):
             canonical_observation_refs = set(evidence.observation_refs)
-            navigation_observation_types = {
-                "webview_navigation_test_started", "webview_url_load",
-                "webview_navigation_callback", "webview_external_navigation",
-                "webview_navigation_hook_installation",
-            }
             selected_instance = record.script_artifact.metadata.get("webview_instance_id")
+            instance_result_valid = False
+            invocation_observations = 0
+            invocation_methods: set[str] = set()
             for observation in result.observations:
                 value = observation.data.get("payload", observation.data)
-                if not isinstance(value, dict) or value.get("type") not in navigation_observation_types:
+                if not isinstance(value, dict):
+                    continue
+                observation_type = value.get("type")
+                if observation_type == "webview_navigation_test_instance_result":
+                    if (
+                        value.get("instance_found") is True
+                        and value.get("webview_instance_id") is not None
+                        and str(value.get("webview_instance_id")) == str(selected_instance)
+                        and observation.target == record.target
+                        and observation.source == f"frida://{execution_id}"
+                        and _message_execution(observation.evidence_ref) == execution_id
+                        and observation.evidence_ref in canonical_observation_refs
+                    ):
+                        instance_result_valid = True
+                    continue
+                if observation_type != "webview_url_load":
                     continue
                 message_ref = observation.evidence_ref
                 valid_observation = (
@@ -1019,23 +1032,30 @@ class ActiveValidationEngine:
                     and observation.source == f"frida://{execution_id}"
                     and _message_execution(message_ref) == execution_id
                     and message_ref in canonical_observation_refs
-                    and (
-                        observation.data.get("payload", observation.data).get("webview_instance_id") is None
-                        or str(observation.data.get("payload", observation.data).get("webview_instance_id")) == str(selected_instance)
-                    )
+                    and value.get("webview_instance_id") is not None
+                    and str(value.get("webview_instance_id")) == str(selected_instance)
+                    and value.get("navigation_id")
+                    and value.get("method") in {"loadUrl", "postUrl", "loadDataWithBaseURL"}
                 )
                 if not valid_observation:
                     evidence_valid = False
-                    limitations.append("A Navigation Observation has incomplete Task/Execution/Instance Evidence provenance")
+                    limitations.append("A Navigation Invocation Observation has incomplete Task/Execution/Instance Evidence provenance")
                     continue
+                invocation_observations += 1
+                invocation_methods.add(str(value.get("method")))
                 matching_observations += 1
                 if message_ref and message_ref not in observation_refs:
                     observation_refs.append(message_ref)
                     refs.append(message_ref)
-            if task_status == TaskStatus.SUCCEEDED and matching_observations == 0:
-                evidence_valid = False
-                limitations.append("Runtime completion alone is not Navigation security Evidence")
             if task_status == TaskStatus.SUCCEEDED:
+                if not instance_result_valid:
+                    evidence_valid = False
+                    limitations.append("The selected WebView Instance was not confirmed by the Navigation Test")
+                if invocation_observations == 0:
+                    evidence_valid = False
+                    limitations.append("No Navigation API Invocation Observation was produced for the selected WebView Instance")
+                if invocation_observations:
+                    limitations.append("Navigation API Invocation Evidence proves execution, not a security outcome")
                 limitations.append("Navigation Script completion proves execution, not a security outcome")
         elif evidence is not None and script_identity_valid:
             canonical_observation_refs = set(evidence.observation_refs)

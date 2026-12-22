@@ -527,3 +527,54 @@ def test_same_url_different_navigation_apis_get_unique_ids_and_ambiguous_callbac
     findings = [item for item in FindingValidator().analyze(observations).findings if item.category == "WEBVIEW_NAVIGATION"]
     assert findings
     assert all(item.validation_status != FindingValidationStatus.CONFIRMED for item in findings)
+
+
+def test_callback_and_external_observations_do_not_group_by_url_or_instance():
+    observations = [
+        navigation_obs("webview_url_load", {
+            "navigation_id": "NAV_1", "webview_instance_id": 42,
+            "url": "https://same.test", "method": "loadUrl",
+        }),
+        navigation_obs("webview_url_load", {
+            "navigation_id": "NAV_2", "webview_instance_id": 42,
+            "url": "https://same.test", "method": "postUrl",
+        }),
+        navigation_obs("webview_navigation_callback", {
+            "navigation_id": None, "webview_instance_id": 42,
+            "url": "https://same.test", "callback": "onPageFinished",
+            "load_status": "LOADED", "association_status": "AMBIGUOUS_CALLBACK",
+        }),
+        navigation_obs("webview_external_navigation", {
+            "navigation_id": None, "webview_instance_id": 42,
+            "url": "https://same.test", "external_navigation": {"status": "EXTERNAL_OBSERVED"},
+        }),
+        navigation_obs("webview_navigation_callback", {
+            "navigation_id": "NAV_2", "webview_instance_id": 42,
+            "url": "https://same.test", "callback": "onPageFinished",
+            "load_status": "LOADED", "association_status": "MATCHED_TO_ACTIVE_CALLBACK",
+        }),
+    ]
+    findings = [item for item in FindingValidator().analyze(observations).findings if item.category == "WEBVIEW_NAVIGATION"]
+    assert findings
+    nav_1 = [item for item in findings if item.navigation_id == "NAV_1"]
+    nav_2 = [item for item in findings if item.navigation_id == "NAV_2"]
+    assert nav_1 and nav_1[0].navigation_status.value == "UNKNOWN"
+    assert nav_1[0].validation_status == FindingValidationStatus.INCONCLUSIVE
+    assert nav_2 and nav_2[0].navigation_status.value == "LOADED"
+
+
+def test_external_observation_without_invocation_id_stays_independent():
+    observations = [
+        navigation_obs("webview_url_load", {
+            "navigation_id": "NAV_1", "webview_instance_id": 42,
+            "url": "https://external.test", "method": "loadUrl",
+        }),
+        navigation_obs("webview_external_navigation", {
+            "navigation_id": None, "url": "https://external.test",
+            "target_is_external": True,
+            "external_navigation": {"status": "EXTERNAL_OBSERVED"},
+        }),
+    ]
+    findings = [item for item in FindingValidator().analyze(observations).findings if item.category == "WEBVIEW_NAVIGATION"]
+    assert findings
+    assert all(item.navigation_status.value != "EXTERNAL_LAUNCHED" for item in findings)

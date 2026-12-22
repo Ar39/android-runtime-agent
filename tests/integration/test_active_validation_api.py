@@ -274,7 +274,13 @@ def test_active_validation_destructive_action_is_rejected_before_execution(clien
     assert not executions
 
 
-def configure_navigation_validation_script_mock(frida, *, validation_url: str):
+def configure_navigation_validation_script_mock(
+    frida,
+    *,
+    validation_url: str,
+    evidence_mode: str = "complete",
+    instance_id: int | str = 42,
+):
     executions = {}
 
     def create(attachment_id, execution_id, source, message_handler):
@@ -293,20 +299,48 @@ def configure_navigation_validation_script_mock(frida, *, validation_url: str):
             "hook_failures": [],
             "enumeration_completed": True,
         }})
-        state["handler"]({"type": "send", "payload": {
-            "type": "webview_navigation_test_started",
-            "method": "loadUrl",
-            "status": "ATTEMPTED",
-            "webview_instance_id": 42,
-            "url": validation_url,
-        }})
-        state["handler"]({"type": "send", "payload": {
-            "type": "webview_url_load",
-            "navigation_id": "NAV_1",
-            "webview_instance_id": 42,
-            "url": validation_url,
-            "method": "loadUrl",
-        }})
+        if evidence_mode in {"hook_only", "hook_and_complete", "started_only", "instance_missing", "instance_mismatch"}:
+            state["handler"]({"type": "send", "payload": {
+                "type": "webview_navigation_test_started",
+                "method": "loadUrl",
+                "status": "ATTEMPTED",
+                "webview_instance_id": instance_id,
+                "url": validation_url,
+            }})
+        if evidence_mode in {"hook_only", "hook_and_complete"}:
+            state["handler"]({"type": "send", "payload": {"type": "runtime_task_complete"}})
+            return FridaScriptRuntimeStatus(
+                execution_id=execution_id, attachment_id=ATTACHMENT_ID, loaded=True, destroyed=False
+            )
+        if evidence_mode in {"complete", "instance_mismatch"}:
+            state["handler"]({"type": "send", "payload": {
+                "type": "webview_url_load",
+                "navigation_id": "NAV_1",
+                "webview_instance_id": instance_id,
+                "url": validation_url,
+                "method": "loadUrl",
+            }})
+        if evidence_mode == "complete":
+            state["handler"]({"type": "send", "payload": {
+                "type": "webview_navigation_test_instance_result",
+                "webview_instance_id": instance_id,
+                "instance_found": True,
+                "url": validation_url,
+            }})
+        elif evidence_mode == "instance_missing":
+            state["handler"]({"type": "send", "payload": {
+                "type": "webview_navigation_test_instance_result",
+                "webview_instance_id": None,
+                "instance_found": False,
+                "url": validation_url,
+            }})
+        elif evidence_mode == "instance_mismatch":
+            state["handler"]({"type": "send", "payload": {
+                "type": "webview_navigation_test_instance_result",
+                "webview_instance_id": 999,
+                "instance_found": True,
+                "url": validation_url,
+            }})
         state["handler"]({"type": "send", "payload": {"type": "runtime_task_complete"}})
         return FridaScriptRuntimeStatus(
             execution_id=execution_id, attachment_id=ATTACHMENT_ID, loaded=True, destroyed=False
@@ -416,3 +450,72 @@ def test_webview_navigation_validation_requires_operator_authorization(client, r
     )
     assert "navigationHarnessInput = true" in completed["validation"]["script_artifact"]["source"]
     assert "untrusted_input: false" in completed["validation"]["script_artifact"]["source"]
+
+
+@pytest.mark.parametrize("evidence_mode,expected_limitation", [
+    ("hook_only", "No Navigation API Invocation Observation was produced"),
+    ("hook_and_complete", "No Navigation API Invocation Observation was produced"),
+    ("started_only", "No Navigation API Invocation Observation was produced"),
+    ("instance_missing", "The selected WebView Instance was not confirmed"),
+    ("instance_mismatch", "The selected WebView Instance was not confirmed"),
+])
+def test_navigation_validation_rejects_incomplete_invocation_evidence(
+    client, runtime, evidence_mode, expected_limitation
+):
+    service, session, _analysis, _ = analysis_binding(client, runtime)
+    configure_webview_script_mock(service.devices.frida)
+    webview_input = {
+        "device_serial": session["device_serial"],
+        "session_id": session["session_id"],
+        "package_name": session["package_name"],
+        "process_name": session["process_name"],
+        "pid": session["pid"],
+        "process_identity": session["process_identity"],
+        "test_scope": ["DISCOVERY", "NAVIGATION"],
+        "test_constraints": {
+            "observe_only": True, "allow_network": True,
+            "allow_file_reads": False, "max_script_timeout": 12,
+        },
+        "custom_scripts": [],
+        "metadata": {},
+    }
+    discovery = client.post("/api/v1/webview/tests", json=webview_input).json()
+    discovery_task = discovery["executed_tests"][0]
+    instance_payload = next(
+        item["data"]["payload"] for item in discovery["observations"]
+        if item["data"].get("payload", {}).get("type") == "webview_instance"
+    )
+    selected_instance = instance_payload.get("webview_instance_id", instance_payload.get("instance_id"))
+    navigation_input = {
+        **webview_input,
+        "metadata": {
+            "navigation_analysis_task_id": discovery_task["task_id"],
+            "navigation_webview_instance_id": selected_instance,
+            "navigation_test_url": "https://harness.example/navigation",
+        },
+    }
+    configure_navigation_validation_script_mock(
+        service.devices.frida,
+        validation_url="https://harness.example/navigation",
+        evidence_mode=evidence_mode,
+        instance_id=selected_instance,
+    )
+    prepared = client.post("/api/v1/webview/navigation/active-validation/prepare", json=navigation_input)
+    assert prepared.status_code == 201, prepared.text
+    validation_id = prepared.json()["validation"]["validation_id"]
+    expiry = datetime.now(timezone.utc) + timedelta(seconds=30)
+    _request, token = issue_operator_token(client, validation_id, expiry)
+    assert token is not None
+    authorized = client.post(f"/api/v1/active-validations/{validation_id}/authorize", json={
+        "level": "ACTIVE_VALIDATION",
+        "allowed_capabilities": ["WEBVIEW_NAVIGATION_VALIDATION"],
+        "expires_at": expiry.isoformat(),
+        "approval_token": token,
+    })
+    assert authorized.status_code == 200, authorized.text
+    submitted = submit_validation(client, validation_id)
+    assert submitted.status_code == 202, submitted.text
+    completed = wait_validation(client, validation_id)
+    assert completed["validation"]["status"] == "FAILED"
+    assert completed["execution"]["evidence_chain_status"] != "COMPLETE"
+    assert any(expected_limitation in item for item in completed["execution"]["limitations"])
