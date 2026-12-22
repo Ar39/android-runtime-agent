@@ -1000,6 +1000,43 @@ class ActiveValidationEngine:
                 limitations.append("The governed trace completed without Intent delivery")
             if not intent.events and intent.dispatched_at:
                 limitations.append("Submission alone does not prove receipt or handling")
+        elif (record.validation_type == ActiveValidationType.WEBVIEW_NAVIGATION_VALIDATION
+              and evidence is not None and script_identity_valid):
+            canonical_observation_refs = set(evidence.observation_refs)
+            navigation_observation_types = {
+                "webview_navigation_test_started", "webview_url_load",
+                "webview_navigation_callback", "webview_external_navigation",
+                "webview_navigation_hook_installation",
+            }
+            selected_instance = record.script_artifact.metadata.get("webview_instance_id")
+            for observation in result.observations:
+                value = observation.data.get("payload", observation.data)
+                if not isinstance(value, dict) or value.get("type") not in navigation_observation_types:
+                    continue
+                message_ref = observation.evidence_ref
+                valid_observation = (
+                    observation.target == record.target
+                    and observation.source == f"frida://{execution_id}"
+                    and _message_execution(message_ref) == execution_id
+                    and message_ref in canonical_observation_refs
+                    and (
+                        observation.data.get("payload", observation.data).get("webview_instance_id") is None
+                        or str(observation.data.get("payload", observation.data).get("webview_instance_id")) == str(selected_instance)
+                    )
+                )
+                if not valid_observation:
+                    evidence_valid = False
+                    limitations.append("A Navigation Observation has incomplete Task/Execution/Instance Evidence provenance")
+                    continue
+                matching_observations += 1
+                if message_ref and message_ref not in observation_refs:
+                    observation_refs.append(message_ref)
+                    refs.append(message_ref)
+            if task_status == TaskStatus.SUCCEEDED and matching_observations == 0:
+                evidence_valid = False
+                limitations.append("Runtime completion alone is not Navigation security Evidence")
+            if task_status == TaskStatus.SUCCEEDED:
+                limitations.append("Navigation Script completion proves execution, not a security outcome")
         elif evidence is not None and script_identity_valid:
             canonical_observation_refs = set(evidence.observation_refs)
             for observation in result.observations:
@@ -1032,7 +1069,8 @@ class ActiveValidationEngine:
                 if message_ref and message_ref not in observation_refs:
                     observation_refs.append(message_ref)
                     refs.append(message_ref)
-        if task_status == TaskStatus.SUCCEEDED and matching_observations != 1:
+        if (task_status == TaskStatus.SUCCEEDED and matching_observations != 1
+                and record.validation_type != ActiveValidationType.WEBVIEW_NAVIGATION_VALIDATION):
             evidence_valid = False
             limitations.append("Exactly one bound Active Validation completion/probe Observation is required")
         if task_status == TaskStatus.SUCCEEDED and script_status != ScriptExecutionStatus.SCRIPT_COMPLETED:

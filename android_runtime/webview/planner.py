@@ -61,8 +61,27 @@ class WebViewNavigationPlanner:
                 None,
                 "No live WebView instance was observed for an active navigation test",
             )
-        payload = instances[0].data.get("payload", instances[0].data)
-        instance_id = str(payload.get("webview_instance_id", payload.get("instance_id")))
+        def instance_id_of(item):
+            payload = item.data.get("payload", item.data)
+            value = payload.get("webview_instance_id", payload.get("instance_id"))
+            return None if value is None else str(value)
+
+        selected = test_input.metadata.get("navigation_webview_instance_id")
+        if selected is not None:
+            selected = str(selected)
+            matching = [item for item in instances if instance_id_of(item) == selected]
+            if not matching:
+                return NavigationPlan(
+                    None,
+                    f"The selected WebView instance {selected} was not observed in the bound Discovery Task",
+                )
+            payload = matching[0].data.get("payload", matching[0].data)
+            instance_id = instance_id_of(matching[0])
+            reason = f"The explicitly selected WebView instance {instance_id} was used"
+        else:
+            payload = instances[0].data.get("payload", instances[0].data)
+            instance_id = instance_id_of(instances[0])
+            reason = f"The observed WebView instance {instance_id} was selected; no explicit instance was supplied"
         generator = self.generator or WebViewScriptGenerator()
         script = generator.build_navigation_test_script(instance_id, test_url)
         planned = PlannedNavigationTest(
@@ -70,7 +89,7 @@ class WebViewNavigationPlanner:
             script=script,
             webview_instance_id=instance_id,
             test_url=test_url,
-            reason="The first observed WebView instance was selected to exercise all three navigation entry points",
+            reason=reason,
         )
         return NavigationPlan(planned, planned.reason)
 

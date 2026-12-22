@@ -274,6 +274,68 @@ def test_active_validation_destructive_action_is_rejected_before_execution(clien
     assert not executions
 
 
+def configure_navigation_validation_script_mock(frida, *, validation_url: str):
+    executions = {}
+
+    def create(attachment_id, execution_id, source, message_handler):
+        assert "webview_navigation_test_started" in source
+        executions[execution_id] = {"handler": message_handler, "loaded": False, "destroyed": False}
+        return FridaScriptRuntimeStatus(
+            execution_id=execution_id, attachment_id=attachment_id, loaded=False, destroyed=False
+        )
+
+    def load(execution_id):
+        state = executions[execution_id]
+        state["loaded"] = True
+        state["handler"]({"type": "send", "payload": {
+            "type": "webview_navigation_hook_installation",
+            "base_class_hooks_installed": 6,
+            "hook_failures": [],
+            "enumeration_completed": True,
+        }})
+        state["handler"]({"type": "send", "payload": {
+            "type": "webview_navigation_test_started",
+            "method": "loadUrl",
+            "status": "ATTEMPTED",
+            "webview_instance_id": 42,
+            "url": validation_url,
+        }})
+        state["handler"]({"type": "send", "payload": {
+            "type": "webview_url_load",
+            "navigation_id": "NAV_1",
+            "webview_instance_id": 42,
+            "url": validation_url,
+            "method": "loadUrl",
+        }})
+        state["handler"]({"type": "send", "payload": {"type": "runtime_task_complete"}})
+        return FridaScriptRuntimeStatus(
+            execution_id=execution_id, attachment_id=ATTACHMENT_ID, loaded=True, destroyed=False
+        )
+
+    def unload(execution_id):
+        state = executions[execution_id]
+        state["loaded"] = False
+        state["destroyed"] = True
+        return FridaScriptRuntimeStatus(
+            execution_id=execution_id, attachment_id=ATTACHMENT_ID, loaded=False, destroyed=True
+        )
+
+    def status(execution_id):
+        state = executions[execution_id]
+        return FridaScriptRuntimeStatus(
+            execution_id=execution_id,
+            attachment_id=ATTACHMENT_ID,
+            loaded=state["loaded"],
+            destroyed=state["destroyed"],
+        )
+
+    frida.create_script.side_effect = create
+    frida.load_script.side_effect = load
+    frida.unload_script.side_effect = unload
+    frida.get_script_runtime_status.side_effect = status
+    return executions
+
+
 def test_webview_navigation_validation_requires_operator_authorization(client, runtime):
     service, session, analysis, _ = analysis_binding(client, runtime)
     executions = configure_webview_script_mock(service.devices.frida)
@@ -311,7 +373,7 @@ def test_webview_navigation_validation_requires_operator_authorization(client, r
             "navigation_test_url": "https://harness.example/navigation",
         },
     }
-    configure_active_probe_mock(service.devices.frida)
+    configure_navigation_validation_script_mock(service.devices.frida, validation_url="https://harness.example/navigation")
     response = client.post("/api/v1/webview/navigation/active-validation/prepare", json=navigation_input)
     assert response.status_code == 201, response.text
     validation_id = response.json()["validation"]["validation_id"]
@@ -338,5 +400,19 @@ def test_webview_navigation_validation_requires_operator_authorization(client, r
     assert completed["validation"]["script_artifact"]["metadata"]["active_navigation"] is True
     assert completed["validation"]["script_artifact"]["metadata"]["navigation_test_url"] == "https://harness.example/navigation"
     assert completed["validation"]["analysis_task_id"] == discovery_task["task_id"]
+    assert completed["execution"]["evidence_chain_status"] == "COMPLETE"
+    assert completed["runtime_result"]["observations"]
+    assert all(
+        item["data"].get("payload", item["data"]).get("type") != "active_validation_probe"
+        for item in completed["runtime_result"]["observations"]
+    )
+    assert any(
+        item["data"].get("payload", item["data"]).get("type") in {
+            "webview_navigation_test_started", "webview_url_load",
+            "webview_navigation_callback", "webview_external_navigation",
+            "webview_navigation_hook_installation",
+        }
+        for item in completed["runtime_result"]["observations"]
+    )
     assert "navigationHarnessInput = true" in completed["validation"]["script_artifact"]["source"]
     assert "untrusted_input: false" in completed["validation"]["script_artifact"]["source"]

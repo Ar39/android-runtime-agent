@@ -246,9 +246,14 @@ class WebViewTestRunner:
                     else:
                         active_response = self.active_validation.submit(validation_id)
                         task_id = active_response.runtime_result.task_id
-                        active_result = self.tasks.wait_task(task_id, timeout=self.tasks.get_task_definition(task_id).timeout + 10)
+                        active_timeout = self.tasks.get_task_definition(task_id).timeout + 10
+                        active_result = self.tasks.wait_task(task_id, timeout=active_timeout)
                         if active_result is None:
                             active_result = self.tasks.get_task(task_id)
+                        nonterminal = {
+                            TaskStatus.PENDING, TaskStatus.VALIDATING,
+                            TaskStatus.RUNNING, TaskStatus.CANCEL_REQUESTED,
+                        }
                         execution_id = active_response.execution.execution_id
                         executed.append(ExecutedWebViewTest(
                             test_name="WEBVIEW_NAVIGATION_ACTIVE_TEST",
@@ -258,16 +263,29 @@ class WebViewTestRunner:
                             script_status=active_result.result.get("script_status"),
                             evidence_ref=f"script://{execution_id}/evidence",
                         ))
-                        observations.extend(active_result.observations)
                         evidence_refs.extend(active_result.evidence_refs)
                         evidence_refs.append(f"script://{execution_id}/evidence")
-                        if active_result.status != TaskStatus.SUCCEEDED:
+                        if active_result.status in nonterminal:
                             skipped.append(SkippedWebViewTest(
                                 test_name="WEBVIEW_NAVIGATION_ACTIVE_TEST",
-                                reason=f"Task completed as {active_result.status.value}; results are partial evidence only",
+                                reason=(
+                                    "Active Navigation Runtime Task did not reach a terminal state within its wait deadline; "
+                                    "partial Observations are not used for a complete report"
+                                ),
                                 status="BLOCKED",
                             ))
-                            limitations.append(f"WEBVIEW_NAVIGATION_ACTIVE_TEST: {active_result.status.value}")
+                            limitations.append(
+                                "WEBVIEW_NAVIGATION_ACTIVE_TEST: execution incomplete; task remained non-terminal"
+                            )
+                        else:
+                            observations.extend(active_result.observations)
+                            if active_result.status != TaskStatus.SUCCEEDED:
+                                skipped.append(SkippedWebViewTest(
+                                    test_name="WEBVIEW_NAVIGATION_ACTIVE_TEST",
+                                    reason=f"Task completed as {active_result.status.value}; results are partial evidence only",
+                                    status="BLOCKED",
+                                ))
+                                limitations.append(f"WEBVIEW_NAVIGATION_ACTIVE_TEST: {active_result.status.value}")
             for index, custom in enumerate(test_input.custom_scripts):
                 self._execute_task(
                     test_name=f"CUSTOM_SCRIPT_{index + 1}",

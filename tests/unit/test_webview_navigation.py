@@ -408,3 +408,122 @@ def test_authorized_active_navigation_runner_waits_for_terminal_task(tmp_path):
     assert any(item.test_name == "WEBVIEW_NAVIGATION_ACTIVE_TEST" for item in report.executed_tests)
     assert report.executed_tests[-1].task_status == TaskStatus.SUCCEEDED
     assert any(item.observation_id == active_result.observations[0].observation_id for item in report.observations)
+
+
+def test_planner_uses_explicit_second_webview_instance():
+    session = make_session(status=SessionState.ATTACHED)
+    observations = [instance_obs(1), instance_obs(2)]
+    plan = WebViewNavigationPlanner().plan(observations, input_for(
+        session,
+        metadata={
+            "navigation_test_url": "https://runtime-planner.example",
+            "navigation_webview_instance_id": 2,
+        },
+    ))
+    assert plan.planned is not None
+    assert plan.planned.webview_instance_id == "2"
+    assert "explicitly selected WebView instance 2" in plan.planned.reason
+    assert 'var navigationTest = {"webview_instance_id": "2"' in plan.planned.script.source
+
+
+def test_planner_rejects_missing_explicit_instance_without_fallback():
+    session = make_session(status=SessionState.ATTACHED)
+    result = WebViewNavigationPlanner().plan([instance_obs(1)], input_for(
+        session,
+        metadata={
+            "navigation_test_url": "https://runtime-planner.example",
+            "navigation_webview_instance_id": 999,
+        },
+    ))
+    assert result.planned is None
+    assert "instance 999 was not observed" in result.reason
+
+
+def test_runner_does_not_use_nonterminal_active_navigation_observations(tmp_path):
+    from types import SimpleNamespace
+    from android_runtime.active.models import ActiveExecutionResult, ActiveValidationStatus
+    session = make_session(status=SessionState.ATTACHED)
+    tasks = Mock()
+    discovery_task = type("Task", (), {"task_id": f"TASK_{uuid.uuid4().hex}", "task_type": TaskType.FRIDA_SCRIPT_EXECUTE})()
+    discovery_result = successful_result(discovery_task, [instance_obs(42)])
+    active_task = type("Task", (), {"task_id": f"TASK_{uuid.uuid4().hex}", "task_type": TaskType.FRIDA_SCRIPT_EXECUTE, "timeout": 12.0})()
+    running_result = TaskResult(
+        task_id=active_task.task_id,
+        task_type=TaskType.FRIDA_SCRIPT_EXECUTE,
+        status=TaskStatus.RUNNING,
+        result={"script_status": "SCRIPT_RUNNING"},
+        script_execution_id=f"EXE_{uuid.uuid4().hex}",
+        operation_may_still_be_running=True,
+    )
+    task_results = {active_task.task_id: running_result}
+    wait_calls = []
+    tasks.submit_task.side_effect = lambda task: (
+        task_results.__setitem__(task.task_id, discovery_result) or discovery_result
+        if task.metadata.get("test_name") == "WEBVIEW_RUNTIME_DISCOVERY" else running_result
+    )
+    tasks.wait_task.side_effect = lambda task_id, timeout=35: wait_calls.append((task_id, timeout)) or task_results[task_id]
+    tasks.get_task.side_effect = lambda task_id: task_results[task_id]
+    tasks.get_task_definition.side_effect = lambda task_id: active_task
+    sessions = Mock()
+    sessions.get_session.return_value = session
+    response = Mock()
+    response.validation = SimpleNamespace(validation_type="WEBVIEW_NAVIGATION_VALIDATION", status=ActiveValidationStatus.AUTHORIZED)
+    response.execution = ActiveExecutionResult(
+        validation_id="VAL_" + "a" * 32,
+        task_id=active_task.task_id,
+        execution_id=running_result.script_execution_id,
+        target_package=session.package_name,
+        device_id=session.device_serial,
+        session_id=session.session_id,
+        execution_status=ActiveValidationStatus.RUNNING,
+        evidence_chain_status="INSUFFICIENT_EVIDENCE",
+    )
+    response.runtime_result = running_result
+    active = Mock()
+    active.get_status.return_value = response
+    active.submit.return_value = response
+    runner = WebViewTestRunner(tasks, sessions, tmp_path, active_validation=active)
+    report = runner.run(input_for(session, metadata={
+        "navigation_test_url": "https://runtime-planner.example",
+        "active_validation_id": "VAL_" + "a" * 32,
+    }))
+    assert any(
+        item.test_name == "WEBVIEW_NAVIGATION_ACTIVE_TEST" and item.status == "BLOCKED"
+        for item in report.skipped_tests
+    )
+    assert all(
+        item.data.get("payload", item.data).get("type") != "webview_url_load"
+        for item in report.observations
+    )
+    assert any("task remained non-terminal" in item for item in report.limitations)
+
+
+
+def test_same_url_different_navigation_apis_get_unique_ids_and_ambiguous_callback_is_not_confirmed():
+    source = WebViewScriptGenerator().build([WebViewTestScope.NAVIGATION]).source
+    # Each invocation increments the global sequence and includes the unique ID in its key.
+    assert source.count("navigationSequence += 1;") == 1
+    assert 'navigationAssociations[key] = navigationId;' in source
+    assert 'navigationAssociations[instanceId + "\\u0000" + String(url)]' not in source
+    # Callbacks use the active synchronous decision context; without it they are ambiguous.
+    assert 'var navigationId = navigationCurrentDecision;' in source
+    assert '"AMBIGUOUS_CALLBACK" : "MATCHED_TO_ACTIVE_CALLBACK"' in source
+
+    observations = [
+        navigation_obs("webview_url_load", {
+            "navigation_id": "NAV_1", "webview_instance_id": 42, "url": "https://same.test",
+            "method": "loadUrl", "harness_input": True, "untrusted_input": False,
+        }),
+        navigation_obs("webview_url_load", {
+            "navigation_id": "NAV_2", "webview_instance_id": 42, "url": "https://same.test",
+            "method": "postUrl", "harness_input": True, "untrusted_input": False,
+        }),
+        navigation_obs("webview_navigation_callback", {
+            "navigation_id": None, "webview_instance_id": 42, "url": "https://same.test",
+            "callback": "onPageFinished", "load_status": "LOADED",
+            "association_status": "AMBIGUOUS_CALLBACK",
+        }),
+    ]
+    findings = [item for item in FindingValidator().analyze(observations).findings if item.category == "WEBVIEW_NAVIGATION"]
+    assert findings
+    assert all(item.validation_status != FindingValidationStatus.CONFIRMED for item in findings)
