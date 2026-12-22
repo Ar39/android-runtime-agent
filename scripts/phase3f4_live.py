@@ -209,6 +209,26 @@ def navigation_method_evidence(
                     "reason": "Returned Observation target/source differs from Attempt",
                 })
                 continue
+            if hook.target != observation.target or hook.source != observation.source:
+                invalid.append({
+                    "method": method,
+                    "status": status,
+                    "navigation_id": navigation_id,
+                    "webview_instance_id": instance_id,
+                    "evidence_ref": observation.evidence_ref,
+                    "reason": "Returned Observation target/source differs from Hook Invocation",
+                })
+                continue
+            if hook.target != attempt.target or hook.source != attempt.source:
+                invalid.append({
+                    "method": method,
+                    "status": status,
+                    "navigation_id": navigation_id,
+                    "webview_instance_id": instance_id,
+                    "evidence_ref": observation.evidence_ref,
+                    "reason": "Hook Invocation target/source differs from Attempt",
+                })
+                continue
             if key in returned:
                 invalid.append({
                     "method": method,

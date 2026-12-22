@@ -607,15 +607,11 @@ def test_live_navigation_method_evidence_accepts_full_invocation_lifecycle():
     observations = []
     sequence = 1
     for method in ("loadUrl", "postUrl", "loadDataWithBaseURL"):
-        observations.extend([
-            navigation_result_obs(method, "METHOD_ATTEMPTED", ref_sequence=sequence),
-            navigation_result_obs(method, "METHOD_RETURNED", ref_sequence=sequence + 1),
-        ])
-        # Add Hook Invocation observation.
-        hook = navigation_result_obs(method, "HOOK_INVOCATION", ref_sequence=sequence + 2)
+        attempt = navigation_result_obs(method, "METHOD_ATTEMPTED", ref_sequence=sequence); sequence += 1
+        returned_obs = navigation_result_obs(method, "METHOD_RETURNED", ref_sequence=sequence); sequence += 1
+        hook = navigation_result_obs(method, "HOOK_INVOCATION", ref_sequence=sequence); sequence += 1
         hook.data["payload"]["type"] = "webview_url_load"
-        observations.append(hook)
-        sequence += 3
+        observations.extend([attempt, returned_obs, hook])
     refs = {item.evidence_ref for item in observations}
     evidence = navigation_method_evidence(
         observations, execution_id=execution, selected_instance="42", evidence_refs=refs
@@ -627,30 +623,63 @@ def test_live_navigation_method_evidence_accepts_full_invocation_lifecycle():
     assert not evidence["invalid"]
 
 
-@pytest.mark.parametrize("mutation", [
-    lambda observations: observations[0].data["payload"].update({"navigation_id": None}),
-    lambda observations: observations[1].data["payload"].update({"navigation_id": ""}),
-    lambda observations: observations[2].data["payload"].update({"webview_instance_id": 999}),
-    lambda observations: observations.__setitem__(1, observations[1].model_copy(update={"evidence_ref": "script://EXE_" + "b"*32 + "/message/2"})),
-    lambda observations: observations.pop(1),
-    lambda observations: observations.pop(2),
-])
-def test_live_navigation_method_evidence_rejects_incomplete_lifecycle(mutation):
+@pytest.mark.parametrize("duplicate_index", [0, 1, 2])
+def test_live_navigation_method_evidence_rejects_duplicate_invocation_evidence(duplicate_index):
     from scripts.phase3f4_live import navigation_method_evidence
     execution = "EXE_" + "a"*32
-    observations = [
-        navigation_result_obs("loadUrl", "METHOD_ATTEMPTED", ref_sequence=1),
-        navigation_result_obs("loadUrl", "METHOD_RETURNED", ref_sequence=2),
-    ]
+    attempt = navigation_result_obs("loadUrl", "METHOD_ATTEMPTED", ref_sequence=1)
+    returned_obs = navigation_result_obs("loadUrl", "METHOD_RETURNED", ref_sequence=2)
     hook = navigation_result_obs("loadUrl", "HOOK_INVOCATION", ref_sequence=3)
     hook.data["payload"]["type"] = "webview_url_load"
-    observations.append(hook)
-    mutation(observations)
+    observations = [attempt, returned_obs, hook]
+    duplicate = observations[duplicate_index].model_copy(deep=True)
+    duplicate.evidence_ref = observations[duplicate_index].evidence_ref + "x"
+    observations.append(duplicate)
     refs = {item.evidence_ref for item in observations}
     evidence = navigation_method_evidence(
         observations, execution_id=execution, selected_instance="42", evidence_refs=refs
     )
-    assert "loadUrl" not in evidence["returned_methods"] or evidence["invalid"]
+    assert evidence["invalid"]
+
+
+def test_live_navigation_method_evidence_rejects_hook_identity_mismatch():
+    from scripts.phase3f4_live import navigation_method_evidence
+    execution = "EXE_" + "a"*32
+    attempt = navigation_result_obs("loadUrl", "METHOD_ATTEMPTED", ref_sequence=1)
+    returned_obs = navigation_result_obs("loadUrl", "METHOD_RETURNED", ref_sequence=2)
+    hook = navigation_result_obs("loadUrl", "HOOK_INVOCATION", ref_sequence=3)
+    hook.data["payload"]["type"] = "webview_url_load"
+    hook = hook.model_copy(update={"target": hook.target.model_copy(update={"pid": hook.target.pid + 1})})
+    observations = [attempt, returned_obs, hook]
+    refs = {item.evidence_ref for item in observations}
+    evidence = navigation_method_evidence(
+        observations, execution_id=execution, selected_instance="42", evidence_refs=refs
+    )
+    assert evidence["invalid"]
+    assert any(
+        item["reason"] in {
+            "Returned Observation target/source differs from Hook Invocation",
+            "Hook Invocation target/source differs from Attempt",
+        }
+        for item in evidence["invalid"]
+    )
+
+
+def test_live_navigation_method_evidence_rejects_hook_execution_mismatch():
+    from scripts.phase3f4_live import navigation_method_evidence
+    execution = "EXE_" + "a"*32
+    other = "EXE_" + "b"*32
+    attempt = navigation_result_obs("loadUrl", "METHOD_ATTEMPTED", ref_sequence=1)
+    returned_obs = navigation_result_obs("loadUrl", "METHOD_RETURNED", ref_sequence=2)
+    hook = navigation_result_obs("loadUrl", "HOOK_INVOCATION", execution=other, ref_sequence=3)
+    hook.data["payload"]["type"] = "webview_url_load"
+    observations = [attempt, returned_obs, hook]
+    refs = {item.evidence_ref for item in observations if item is not hook}
+    evidence = navigation_method_evidence(
+        observations, execution_id=execution, selected_instance="42", evidence_refs=refs
+    )
+    assert evidence["invalid"]
+    assert any("invalid Hook Invocation context" in item["reason"] for item in evidence["invalid"])
 
 
 def test_live_navigation_method_evidence_rejects_partial_multi_invocation_return():

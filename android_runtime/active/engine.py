@@ -1010,6 +1010,10 @@ class ActiveValidationEngine:
             hook_invocations: set[tuple[str, str]] = set()
             returned_invocations: set[tuple[str, str]] = set()
             failed_invocations: set[tuple[str, str]] = set()
+            attempted_evidence: list[tuple[str, str]] = []
+            hook_evidence: list[tuple[str, str]] = []
+            returned_evidence: list[tuple[str, str]] = []
+            failed_evidence: list[tuple[str, str]] = []
             invocation_methods: set[str] = set()
             for observation in result.observations:
                 value = observation.data.get("payload", observation.data)
@@ -1047,6 +1051,7 @@ class ActiveValidationEngine:
                             evidence_valid = False
                             limitations.append("A Navigation METHOD_ATTEMPTED Observation has invalid Invocation identity or Evidence provenance")
                         else:
+                            attempted_evidence.append((str(value.get("method")), str(value.get("navigation_id"))))
                             attempted_invocations.add((str(value.get("method")), str(value.get("navigation_id"))))
                         continue
                     if value.get("status") == "METHOD_RETURNED":
@@ -1069,12 +1074,14 @@ class ActiveValidationEngine:
                             evidence_valid = False
                             limitations.append("A Navigation METHOD_RETURNED Observation is not bound to a matching METHOD_ATTEMPTED")
                             continue
+                        returned_evidence.append((str(value.get("method")), str(value.get("navigation_id"))))
                         returned_invocations.add((str(value.get("method")), str(value.get("navigation_id"))))
                         invocation_methods.add(str(value.get("method")))
                         continue
                     if value.get("status") == "METHOD_FAILED":
                         if method_valid:
                             evidence_valid = False
+                            failed_evidence.append((str(value.get("method")), str(value.get("navigation_id"))))
                             failed_invocations.add((str(value.get("method")), str(value.get("navigation_id"))))
                             limitations.append(
                                 f"Navigation API {value.get('method')} failed: {value.get('error') or 'unknown error'}"
@@ -1099,6 +1106,7 @@ class ActiveValidationEngine:
                     limitations.append("A Navigation Invocation Observation has incomplete Task/Execution/Instance Evidence provenance")
                     continue
                 invocation_observations += 1
+                hook_evidence.append((str(value.get("method")), str(value.get("navigation_id"))))
                 hook_invocations.add((str(value.get("method")), str(value.get("navigation_id"))))
                 matching_observations += 1
                 if message_ref and message_ref not in observation_refs:
@@ -1114,6 +1122,18 @@ class ActiveValidationEngine:
                 if not invocation_methods:
                     evidence_valid = False
                     limitations.append("No Navigation API method returned successfully for the selected WebView Instance")
+                if len(attempted_evidence) != len(set(attempted_evidence)):
+                    evidence_valid = False
+                    limitations.append("Duplicate Navigation METHOD_ATTEMPTED Invocation Evidence was observed")
+                if len(hook_evidence) != len(set(hook_evidence)):
+                    evidence_valid = False
+                    limitations.append("Duplicate Navigation Hook Invocation Evidence was observed")
+                if len(returned_evidence) != len(set(returned_evidence)):
+                    evidence_valid = False
+                    limitations.append("Duplicate Navigation METHOD_RETURNED Invocation Evidence was observed")
+                if len(failed_evidence) != len(set(failed_evidence)):
+                    evidence_valid = False
+                    limitations.append("Duplicate Navigation METHOD_FAILED Invocation Evidence was observed")
                 if attempted_invocations != returned_invocations:
                     evidence_valid = False
                     limitations.append("Navigation METHOD_ATTEMPTED and METHOD_RETURNED Invocations do not match")
