@@ -35,11 +35,12 @@ def navigation_obs(kind, payload=None):
     )
 
 
-def instance_obs(instance_id=42):
+def instance_obs(instance_id=42, **payload_updates):
     return navigation_obs("webview_instance", {
         "webview_instance_id": instance_id,
         "java_class": "android.webkit.WebView",
         "current_url": "https://current.example",
+        **payload_updates,
     })
 
 
@@ -382,7 +383,13 @@ def test_authorized_active_navigation_runner_waits_for_terminal_task(tmp_path):
     tasks.get_task_definition.side_effect = lambda task_id: active_task if task_id == active_task.task_id else discovery_task
     sessions = Mock()
     sessions.get_session.return_value = session
-    record = SimpleNamespace(validation_type="WEBVIEW_NAVIGATION_VALIDATION", status=ActiveValidationStatus.AUTHORIZED)
+    record = SimpleNamespace(
+        validation_type="WEBVIEW_NAVIGATION_VALIDATION",
+        status=ActiveValidationStatus.AUTHORIZED,
+        session_id=session.session_id,
+        target=make_target(session),
+        script_artifact=SimpleNamespace(metadata={"webview_instance_id": 42}),
+    )
     execution = ActiveExecutionResult(
         validation_id="VAL_" + "a" * 32,
         task_id=active_task.task_id,
@@ -427,6 +434,33 @@ def test_planner_uses_explicit_second_webview_instance():
     assert 'var navigationTest = {"webview_instance_id": "2"' in plan.planned.script.source
 
 
+def test_planner_automatically_selects_only_webview():
+    session = make_session(status=SessionState.ATTACHED)
+    plan = WebViewNavigationPlanner().plan([instance_obs(42)], input_for(session))
+    assert plan.planned is not None
+    assert plan.planned.webview_instance_id == "42"
+
+
+def test_planner_selects_unique_resumed_activity_webview():
+    session = make_session(status=SessionState.ATTACHED)
+    observations = [
+        instance_obs(1, activity_context_class="com.example.app.BackgroundActivity", activity_lifecycle_state="STOPPED"),
+        instance_obs(2, activity_context_class="com.example.app.MainActivity", activity_lifecycle_state="RESUMED"),
+    ]
+    plan = WebViewNavigationPlanner().plan(observations, input_for(session))
+    assert plan.planned is not None
+    assert plan.planned.webview_instance_id == "2"
+    assert "unique WebView associated with a RESUMED Activity" in plan.planned.reason
+
+
+def test_planner_blocks_ambiguous_multiple_webviews_without_defaulting_to_first():
+    session = make_session(status=SessionState.ATTACHED)
+    plan = WebViewNavigationPlanner().plan([instance_obs(1), instance_obs(2)], input_for(session))
+    assert plan.planned is None
+    assert plan.reason.startswith("BLOCKED: Multiple WebView instances")
+    assert "navigation_webview_instance_id is required" in plan.reason
+
+
 def test_planner_rejects_missing_explicit_instance_without_fallback():
     session = make_session(status=SessionState.ATTACHED)
     result = WebViewNavigationPlanner().plan([instance_obs(1)], input_for(
@@ -468,7 +502,13 @@ def test_runner_does_not_use_nonterminal_active_navigation_observations(tmp_path
     sessions = Mock()
     sessions.get_session.return_value = session
     response = Mock()
-    response.validation = SimpleNamespace(validation_type="WEBVIEW_NAVIGATION_VALIDATION", status=ActiveValidationStatus.AUTHORIZED)
+    response.validation = SimpleNamespace(
+        validation_type="WEBVIEW_NAVIGATION_VALIDATION",
+        status=ActiveValidationStatus.AUTHORIZED,
+        session_id=session.session_id,
+        target=make_target(session),
+        script_artifact=SimpleNamespace(metadata={"webview_instance_id": 42}),
+    )
     response.execution = ActiveExecutionResult(
         validation_id="VAL_" + "a" * 32,
         task_id=active_task.task_id,

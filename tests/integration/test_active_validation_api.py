@@ -448,14 +448,15 @@ def test_webview_navigation_validation_requires_operator_authorization(client, r
         **webview_input,
         "metadata": {
             "navigation_analysis_task_id": discovery_task["task_id"],
-            "navigation_webview_instance_id": webview_instance_id,
             "navigation_test_url": "https://harness.example/navigation",
         },
     }
     configure_navigation_validation_script_mock(service.devices.frida, validation_url="https://harness.example/navigation")
     response = client.post("/api/v1/webview/navigation/active-validation/prepare", json=navigation_input)
     assert response.status_code == 201, response.text
-    validation_id = response.json()["validation"]["validation_id"]
+    prepared = response.json()
+    assert prepared["validation"]["script_artifact"]["metadata"]["webview_instance_id"] == str(webview_instance_id)
+    validation_id = prepared["validation"]["validation_id"]
 
     denied = submit_validation(client, validation_id)
     assert denied.status_code == 403

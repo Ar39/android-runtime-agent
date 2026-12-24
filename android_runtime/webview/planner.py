@@ -79,9 +79,31 @@ class WebViewNavigationPlanner:
             instance_id = instance_id_of(matching[0])
             reason = f"The explicitly selected WebView instance {instance_id} was used"
         else:
-            payload = instances[0].data.get("payload", instances[0].data)
-            instance_id = instance_id_of(instances[0])
-            reason = f"The observed WebView instance {instance_id} was selected; no explicit instance was supplied"
+            candidates = instances
+            selection_reason = "The only observed WebView instance was selected"
+            if len(instances) > 1:
+                def lifecycle_of(item):
+                    payload = item.data.get("payload", item.data)
+                    lifecycle = payload.get("activity_lifecycle_state")
+                    if isinstance(lifecycle, dict):
+                        if lifecycle.get("status") != "CONFIRMED":
+                            return None
+                        lifecycle = lifecycle.get("value")
+                    return lifecycle if isinstance(lifecycle, str) else None
+
+                resumed = [item for item in instances if lifecycle_of(item) == "RESUMED"]
+                if len(resumed) != 1:
+                    return NavigationPlan(
+                        None,
+                        "BLOCKED: Multiple WebView instances were observed and Activity/Lifecycle information "
+                        "does not identify one RESUMED instance; navigation_webview_instance_id is required",
+                    )
+                candidates = resumed
+                selection_reason = "The unique WebView associated with a RESUMED Activity was selected"
+            selected_instance = candidates[0]
+            payload = selected_instance.data.get("payload", selected_instance.data)
+            instance_id = instance_id_of(selected_instance)
+            reason = f"{selection_reason}: {instance_id}; no explicit instance was supplied"
         generator = self.generator or WebViewScriptGenerator()
         script = generator.build_navigation_test_script(instance_id, test_url)
         planned = PlannedNavigationTest(

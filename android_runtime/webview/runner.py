@@ -99,6 +99,39 @@ class WebViewTestRunner:
         lowered = source.lower()
         return ".loadurl(" in lowered and ("http://" in lowered or "https://" in lowered)
 
+    @staticmethod
+    def _active_navigation_binding_reason(validation, test_input, discovery_observations) -> str | None:
+        reasons = []
+        if validation.session_id != test_input.session_id:
+            reasons.append("Active Validation Session does not match the WebView test Session")
+        expected_target = test_input.task_target()
+        target_fields = ("device_serial", "package_name", "process_name", "pid", "process_identity")
+        mismatched_fields = [
+            name for name in target_fields
+            if getattr(validation.target, name) != getattr(expected_target, name)
+        ]
+        if mismatched_fields:
+            reasons.append(
+                "Active Validation TaskTarget differs for " + ", ".join(mismatched_fields)
+            )
+        selected = validation.script_artifact.metadata.get("webview_instance_id")
+        if selected is None:
+            reasons.append("Active Validation does not bind a WebView instance ID")
+        else:
+            discovered_ids = set()
+            for observation in discovery_observations:
+                payload = observation.data.get("payload", observation.data)
+                if payload.get("type") != "webview_instance":
+                    continue
+                instance_id = payload.get("webview_instance_id") or payload.get("instance_id")
+                if instance_id is not None:
+                    discovered_ids.add(str(instance_id))
+            if str(selected) not in discovered_ids:
+                reasons.append(
+                    f"Active Validation WebView instance {selected} is absent from the current Discovery result"
+                )
+        return "; ".join(reasons) if reasons else None
+
     def _execute_task(
         self,
         *,
@@ -243,6 +276,17 @@ class WebViewTestRunner:
                             reason=f"Active Validation status is {response.validation.status.value}",
                             status="BLOCKED",
                         ))
+                    elif (binding_reason := self._active_navigation_binding_reason(
+                        response.validation, test_input, first_result.observations
+                    )) is not None:
+                        skipped.append(SkippedWebViewTest(
+                            test_name="WEBVIEW_NAVIGATION_ACTIVE_TEST",
+                            reason=binding_reason,
+                            status="BLOCKED",
+                        ))
+                        limitations.append(
+                            f"WEBVIEW_NAVIGATION_ACTIVE_TEST: submission blocked; {binding_reason}"
+                        )
                     else:
                         active_response = self.active_validation.submit(validation_id)
                         task_id = active_response.runtime_result.task_id

@@ -38,6 +38,24 @@ def pytest_result(paths, junit):
     return result
 
 
+def mixed_content_state(live_result):
+    observed = bool(live_result and live_result.get("mixed_content_request_observed"))
+    loaded = bool(live_result and live_result.get("loaded_confirmed"))
+    blocked = bool(live_result and live_result.get("blocked_confirmed"))
+    return {
+        "script_load_succeeded": bool(live_result and live_result.get("production_script_loaded")),
+        "hook_enumeration_completed": bool(live_result and live_result.get("webviewclient_enumeration_completed")),
+        "mixed_content_request_observed": observed,
+        "loaded_confirmed": loaded,
+        "blocked_confirmed": blocked,
+        "mixed_content_test_status": (
+            "COMPLETED" if observed and (loaded or blocked)
+            else "INCOMPLETE" if observed
+            else "NOT_RUN"
+        ),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--source-commit")
@@ -55,12 +73,14 @@ def main():
     live_evidence = json.loads((PROJECT / args.live_evidence).read_text()) if (PROJECT / args.live_evidence).is_file() else None
     live = {
         "status": "PASS" if live_result and live_result.get("webviewclient_enumeration_completed") and live_result.get("production_script_loaded") else "FAIL",
+        "status_scope": "SCRIPT_LOAD_AND_WEBVIEWCLIENT_ENUMERATION_ONLY",
         "source_commit_evidence_was_generated_from": "a904b2bfa05cd480b366c3d5908933172c8c0452",
         "result": args.live_result,
         "evidence": args.live_evidence,
         "script_status": live_evidence.get("execution_status") if live_evidence else None,
         "message_count": live_evidence.get("message_count") if live_evidence else None,
         "runner_received_final_report": bool(live_result and live_result.get("webviewclient_enumeration_completed") is True),
+        **mixed_content_state(live_result),
     }
     document = {
         "schema_version": 1,
@@ -75,9 +95,6 @@ def main():
         "not_run": {
             "custom_subclass_override_hooks": live_result.get("custom_subclass_override_status") if live_result else "NOT_RUN",
             "reason": "InsecureShop CustomWebViewClient currently overrides onReceivedSslError, not the three Mixed Content callbacks.",
-            "mixed_content_request_observed": not bool(live_result.get("mixed_content_request_observed")) if live_result else True,
-            "loaded_confirmed": not bool(live_result.get("loaded_confirmed")) if live_result else True,
-            "blocked_confirmed": not bool(live_result.get("blocked_confirmed")) if live_result else True,
         },
         "limitations": [
             "Live evidence in this report was generated during the async fix validation run before the final commit hash existed; source_commit records the implementation base a904b2b.",

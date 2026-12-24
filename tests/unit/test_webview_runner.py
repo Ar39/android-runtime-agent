@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import stat
 import uuid
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
@@ -11,7 +12,7 @@ from android_runtime.models import SessionState
 from android_runtime.tasks.models import TaskResult, TaskStatus, TaskType
 from android_runtime.webview.models import WebViewTestInput, WebViewTestScope
 from android_runtime.webview.runner import WebViewTestRunner
-from tests.fakes.frida import make_session
+from tests.fakes.frida import make_session, make_target
 from tests.unit.test_webview_analysis import instance, obs
 
 
@@ -51,6 +52,97 @@ def manager_with_results(results):
     tasks.submit_task.side_effect = lambda task: results[task.task_id]
     tasks.wait_task.side_effect = lambda task_id, timeout=35: results[task_id]
     return tasks
+
+
+def run_bound_navigation(tmp_path, *, session_updates=None, target_updates=None, validated_webview_id=42):
+    session = make_session(status=SessionState.ATTACHED)
+    discovery_task = type("Task", (), {
+        "task_id": f"TASK_{uuid.uuid4().hex}", "task_type": TaskType.FRIDA_SCRIPT_EXECUTE,
+    })()
+    active_task = type("Task", (), {
+        "task_id": f"TASK_{uuid.uuid4().hex}", "task_type": TaskType.FRIDA_SCRIPT_EXECUTE, "timeout": 12.0,
+    })()
+    discovery_result = successful_result(discovery_task, [instance(webview_instance_id=42)])
+    wrong_validation_observation = obs("wrong_validation_observation", {"origin": "different-validation"})
+    active_result = successful_result(active_task, [wrong_validation_observation])
+    tasks = Mock()
+    tasks.submit_task.return_value = discovery_result
+    tasks.wait_task.side_effect = [discovery_result, active_result]
+    tasks.get_task_definition.return_value = active_task
+    sessions = Mock()
+    sessions.get_session.return_value = session
+    target = make_target(session).model_copy(update=target_updates or {})
+    validation_values = {
+        "validation_type": "WEBVIEW_NAVIGATION_VALIDATION",
+        "status": "AUTHORIZED",
+        "session_id": session.session_id,
+        "target": target,
+        "script_artifact": SimpleNamespace(metadata={"webview_instance_id": validated_webview_id}),
+    }
+    validation_values.update(session_updates or {})
+    response = SimpleNamespace(
+        validation=SimpleNamespace(**validation_values),
+        execution=SimpleNamespace(execution_id=active_result.script_execution_id),
+        runtime_result=active_result,
+    )
+    active = Mock()
+    active.get_status.return_value = response
+    active.submit.return_value = response
+    runner = WebViewTestRunner(tasks, sessions, tmp_path, active_validation=active)
+    test_input = input_for(
+        session,
+        test_scope=[WebViewTestScope.DISCOVERY, WebViewTestScope.NAVIGATION],
+        test_constraints={"observe_only": True, "allow_network": True},
+        metadata={
+            "navigation_test_url": "https://runtime-planner.example",
+            "active_validation_id": "VAL_" + "a" * 32,
+        },
+    )
+    report = runner.run(test_input)
+    return report, active, wrong_validation_observation
+
+
+def test_runner_executes_matching_active_validation_target(tmp_path):
+    report, active, expected_observation = run_bound_navigation(tmp_path)
+    active.submit.assert_called_once_with("VAL_" + "a" * 32)
+    assert any(item.test_name == "WEBVIEW_NAVIGATION_ACTIVE_TEST" for item in report.executed_tests)
+    assert expected_observation.observation_id in {item.observation_id for item in report.observations}
+
+
+def test_runner_blocks_cross_session_active_validation_before_submit(tmp_path):
+    report, active, wrong_observation = run_bound_navigation(
+        tmp_path, session_updates={"session_id": make_session().session_id},
+    )
+    active.submit.assert_not_called()
+    blocked = next(item for item in report.skipped_tests if item.test_name == "WEBVIEW_NAVIGATION_ACTIVE_TEST")
+    assert blocked.status == "BLOCKED"
+    assert "Session does not match" in blocked.reason
+    assert wrong_observation.observation_id not in {item.observation_id for item in report.observations}
+
+
+@pytest.mark.parametrize("field,value", [
+    ("device_serial", "emulator-5555"),
+    ("package_name", "com.other.app"),
+    ("process_name", "com.example.app:other"),
+    ("pid", 4321),
+    ("process_identity", "pi.v1.otheridentity"),
+])
+def test_runner_blocks_mismatched_active_validation_task_target_before_submit(tmp_path, field, value):
+    report, active, wrong_observation = run_bound_navigation(tmp_path, target_updates={field: value})
+    active.submit.assert_not_called()
+    blocked = next(item for item in report.skipped_tests if item.test_name == "WEBVIEW_NAVIGATION_ACTIVE_TEST")
+    assert blocked.status == "BLOCKED"
+    assert field in blocked.reason
+    assert wrong_observation.observation_id not in {item.observation_id for item in report.observations}
+
+
+def test_runner_blocks_validation_webview_missing_from_current_discovery(tmp_path):
+    report, active, wrong_observation = run_bound_navigation(tmp_path, validated_webview_id=999)
+    active.submit.assert_not_called()
+    blocked = next(item for item in report.skipped_tests if item.test_name == "WEBVIEW_NAVIGATION_ACTIVE_TEST")
+    assert blocked.status == "BLOCKED"
+    assert "instance 999 is absent from the current Discovery result" in blocked.reason
+    assert wrong_observation.observation_id not in {item.observation_id for item in report.observations}
 
 
 def test_runner_no_webview_completes_normally(tmp_path):

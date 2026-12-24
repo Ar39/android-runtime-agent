@@ -27,7 +27,7 @@ from ..scripts.models import (
 )
 from ..tasks.manager import TaskManager
 from ..webview.models import WebViewTestInput
-from ..webview.planner import WebViewNavigationPlanner
+from ..webview.planner import PlannedNavigationTest, WebViewNavigationPlanner
 from ..tasks.models import RuntimeTask, TaskResult, TaskStatus, TaskType
 from . import delivery
 from .approval import approval_token_digest
@@ -415,7 +415,7 @@ class ActiveValidationEngine:
         result = self.tasks.get_task(record.analysis_task_id)
         return list(result.observations)
 
-    def _navigation_validation_source_for_task(self, analysis_task_id: str, test_input: WebViewTestInput) -> str:
+    def _navigation_validation_plan_for_task(self, analysis_task_id: str, test_input: WebViewTestInput) -> PlannedNavigationTest:
         result = self.tasks.get_task(analysis_task_id)
         plan = WebViewNavigationPlanner().plan(list(result.observations), test_input)
         if plan.planned is None:
@@ -425,7 +425,7 @@ class ActiveValidationEngine:
                 status=409,
                 context={"analysis_task_id": analysis_task_id},
             )
-        return plan.planned.script.source
+        return plan.planned
 
     def _navigation_validation_source(
         self,
@@ -458,7 +458,8 @@ class ActiveValidationEngine:
             raise _error("ACTIVE_NAVIGATION_ANALYSIS_TASK_NOT_FOUND", "The preceding WebView discovery Task does not exist", status=404)
         session = self.tasks.sessions.get_session(context_task.session_id, refresh=False)
         target = context_task.target
-        source = self._navigation_validation_source_for_task(analysis_task_id, test_input).strip()
+        navigation_plan = self._navigation_validation_plan_for_task(analysis_task_id, test_input)
+        source = navigation_plan.script.source.strip()
         policy = ActiveExecutionPolicy(
             allowed_capabilities=[ActiveCapability.WEBVIEW_NAVIGATION_VALIDATION],
             max_execution_time=12.0,
@@ -491,7 +492,7 @@ class ActiveValidationEngine:
                 "active_dispatch": False,
                 "active_navigation": True,
                 "navigation_test_url": test_input.metadata.get("navigation_test_url"),
-                "webview_instance_id": test_input.metadata.get("navigation_webview_instance_id"),
+                "webview_instance_id": navigation_plan.webview_instance_id,
             },
         )
         record = ActiveValidation(
