@@ -6,6 +6,7 @@ import re
 import stat
 import time
 from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
 
 from android_runtime.active.operator import TrustedOperatorConsole
 from android_runtime.active.store import ActiveValidationStore
@@ -26,6 +27,82 @@ from tests.integration.test_runtime_api import (  # noqa: F401 - imported pytest
     wait_for_task,
 )
 from tests.integration.test_runtime_api import configure_webview_script_mock
+
+
+def navigation_discovery_input(client, runtime):
+    service, session, _analysis, _ = analysis_binding(client, runtime)
+    configure_webview_script_mock(service.devices.frida)
+    test_input = {
+        "device_serial": session["device_serial"],
+        "session_id": session["session_id"],
+        "package_name": session["package_name"],
+        "process_name": session["process_name"],
+        "pid": session["pid"],
+        "process_identity": session["process_identity"],
+        "test_scope": ["DISCOVERY", "NAVIGATION"],
+        "test_constraints": {
+            "observe_only": True, "allow_network": True,
+            "allow_file_reads": False, "max_script_timeout": 12,
+        },
+        "custom_scripts": [],
+        "metadata": {},
+    }
+    discovery_response = client.post("/api/v1/webview/tests", json=test_input)
+    assert discovery_response.status_code == 200, discovery_response.text
+    discovery_task_id = discovery_response.json()["executed_tests"][0]["task_id"]
+    test_input["metadata"] = {
+        "navigation_analysis_task_id": discovery_task_id,
+        "navigation_test_url": "https://harness.example/navigation",
+    }
+    return service, test_input
+
+
+def assert_navigation_preparation_mismatch_has_no_side_effects(
+    client, service, test_input, expected_code, expected_message,
+):
+    store = service.active_validation.store
+    records_before = set(store._records)
+    files_before = set(store.state_dir.glob("VAL_*.json"))
+    with (
+        patch("android_runtime.active.engine.WebViewNavigationPlanner.plan") as planning,
+        patch("android_runtime.active.engine.ActiveScriptArtifact") as artifact,
+    ):
+        response = client.post("/api/v1/webview/navigation/active-validation/prepare", json=test_input)
+    assert response.status_code == 409, response.text
+    assert response.json()["error_code"] == expected_code
+    assert expected_message in response.json()["error_message"]
+    assert "Navigation Validation Preparation was rejected" in response.json()["error_message"]
+    planning.assert_not_called()
+    artifact.assert_not_called()
+    assert set(store._records) == records_before
+    assert set(store.state_dir.glob("VAL_*.json")) == files_before
+
+
+def test_navigation_preparation_rejects_cross_session_discovery_task(client, runtime):
+    service, test_input = navigation_discovery_input(client, runtime)
+    test_input["session_id"] = "SES_" + "b" * 32
+    assert_navigation_preparation_mismatch_has_no_side_effects(
+        client, service, test_input,
+        "ACTIVE_NAVIGATION_ANALYSIS_SESSION_MISMATCH",
+        "Discovery Task Session does not match the WebViewTestInput Session",
+    )
+
+
+@pytest.mark.parametrize("field,value", [
+    ("device_serial", "emulator-5555"),
+    ("package_name", "com.other.app"),
+    ("process_name", "com.example.app:other"),
+    ("pid", 4321),
+    ("process_identity", "pi.v1.otheridentity"),
+])
+def test_navigation_preparation_rejects_mismatched_discovery_target(client, runtime, field, value):
+    service, test_input = navigation_discovery_input(client, runtime)
+    test_input[field] = value
+    assert_navigation_preparation_mismatch_has_no_side_effects(
+        client, service, test_input,
+        "ACTIVE_NAVIGATION_ANALYSIS_TARGET_MISMATCH",
+        "Discovery Task Target does not match the WebViewTestInput TaskTarget",
+    )
 
 
 def configure_active_probe_mock(frida, *, complete=True, fail_after_probe=False, omit_probe=False):

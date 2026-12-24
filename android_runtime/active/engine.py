@@ -456,6 +456,28 @@ class ActiveValidationEngine:
         context_task = self._definition_or_none(analysis_task_id)
         if context_task is None:
             raise _error("ACTIVE_NAVIGATION_ANALYSIS_TASK_NOT_FOUND", "The preceding WebView discovery Task does not exist", status=404)
+        if context_task.session_id != test_input.session_id:
+            raise _error(
+                "ACTIVE_NAVIGATION_ANALYSIS_SESSION_MISMATCH",
+                "WebView Discovery Task Session does not match the WebViewTestInput Session; "
+                "Navigation Validation Preparation was rejected",
+                context={
+                    "analysis_task_id": analysis_task_id,
+                    "discovery_session_id": context_task.session_id,
+                    "input_session_id": test_input.session_id,
+                },
+            )
+        if context_task.target != test_input.task_target():
+            raise _error(
+                "ACTIVE_NAVIGATION_ANALYSIS_TARGET_MISMATCH",
+                "WebView Discovery Task Target does not match the WebViewTestInput TaskTarget; "
+                "Navigation Validation Preparation was rejected",
+                context={
+                    "analysis_task_id": analysis_task_id,
+                    "discovery_target": context_task.target.model_dump(mode="json"),
+                    "input_target": test_input.task_target().model_dump(mode="json"),
+                },
+            )
         session = self.tasks.sessions.get_session(context_task.session_id, refresh=False)
         target = context_task.target
         navigation_plan = self._navigation_validation_plan_for_task(analysis_task_id, test_input)
