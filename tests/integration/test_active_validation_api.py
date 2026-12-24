@@ -492,6 +492,46 @@ def configure_navigation_validation_script_mock(
 
 
 
+def configure_navigation_runner_script_mock(frida, *, validation_url: str):
+    discovery_create = frida.create_script.side_effect
+    discovery_load = frida.load_script.side_effect
+    discovery_unload = frida.unload_script.side_effect
+    discovery_status = frida.get_script_runtime_status.side_effect
+    validation_executions = configure_navigation_validation_script_mock(
+        frida, validation_url=validation_url,
+    )
+    validation_create = frida.create_script.side_effect
+    validation_load = frida.load_script.side_effect
+    validation_unload = frida.unload_script.side_effect
+    validation_status = frida.get_script_runtime_status.side_effect
+
+    def create(attachment_id, execution_id, source, message_handler):
+        if "var navigationTest = " in source:
+            return validation_create(attachment_id, execution_id, source, message_handler)
+        return discovery_create(attachment_id, execution_id, source, message_handler)
+
+    def load(execution_id):
+        if execution_id in validation_executions:
+            return validation_load(execution_id)
+        return discovery_load(execution_id)
+
+    def unload(execution_id):
+        if execution_id in validation_executions:
+            return validation_unload(execution_id)
+        return discovery_unload(execution_id)
+
+    def status(execution_id):
+        if execution_id in validation_executions:
+            return validation_status(execution_id)
+        return discovery_status(execution_id)
+
+    frida.create_script.side_effect = create
+    frida.load_script.side_effect = load
+    frida.unload_script.side_effect = unload
+    frida.get_script_runtime_status.side_effect = status
+    return validation_executions
+
+
 def test_webview_navigation_validation_requires_operator_authorization(client, runtime):
     service, session, analysis, _ = analysis_binding(client, runtime)
     executions = configure_webview_script_mock(service.devices.frida)
@@ -573,6 +613,51 @@ def test_webview_navigation_validation_requires_operator_authorization(client, r
     )
     assert "navigationHarnessInput = true" in completed["validation"]["script_artifact"]["source"]
     assert "untrusted_input: false" in completed["validation"]["script_artifact"]["source"]
+
+
+def test_navigation_validation_authorized_runner_executes_matching_url(client, runtime):
+    service, test_input = navigation_discovery_input(client, runtime)
+    prepared = client.post("/api/v1/webview/navigation/active-validation/prepare", json=test_input)
+    assert prepared.status_code == 201, prepared.text
+    validation = prepared.json()["validation"]
+    validation_id = validation["validation_id"]
+    assert validation["script_artifact"]["metadata"]["navigation_test_url"] == "https://harness.example/navigation"
+
+    expiry = datetime.now(timezone.utc) + timedelta(seconds=30)
+    _request, token = issue_operator_token(client, validation_id, expiry)
+    assert token is not None
+    authorized = client.post(f"/api/v1/active-validations/{validation_id}/authorize", json={
+        "level": "ACTIVE_VALIDATION",
+        "allowed_capabilities": ["WEBVIEW_NAVIGATION_VALIDATION"],
+        "expires_at": expiry.isoformat(),
+        "approval_token": token,
+    })
+    assert authorized.status_code == 200, authorized.text
+
+    executions = configure_navigation_runner_script_mock(
+        service.devices.frida, validation_url="https://harness.example/navigation",
+    )
+    runner_input = {
+        **test_input,
+        "metadata": {**test_input["metadata"], "active_validation_id": validation_id},
+    }
+    response = client.post("/api/v1/webview/tests", json=runner_input)
+    assert response.status_code == 200, response.text
+    report = response.json()
+    active_test = next(
+        item for item in report["executed_tests"]
+        if item["test_name"] == "WEBVIEW_NAVIGATION_ACTIVE_TEST"
+    )
+    assert active_test["task_status"] == "SUCCEEDED"
+    assert len(executions) == 1
+    completed = wait_validation(client, validation_id)
+    assert completed["validation"]["status"] == "COMPLETED"
+    assert completed["execution"]["evidence_chain_status"] == "COMPLETE"
+    assert completed["execution"]["execution_id"] == active_test["execution_id"]
+    assert any(
+        item["data"].get("payload", {}).get("type") == "webview_url_load"
+        for item in report["observations"]
+    )
 
 
 @pytest.mark.parametrize("evidence_mode,expected_limitation", [

@@ -54,7 +54,10 @@ def manager_with_results(results):
     return tasks
 
 
-def run_bound_navigation(tmp_path, *, session_updates=None, target_updates=None, validated_webview_id=42):
+def run_bound_navigation(
+    tmp_path, *, session_updates=None, target_updates=None, validated_webview_id=42,
+    validated_url="https://runtime-planner.example", runner_url=None, constraint_updates=None,
+):
     session = make_session(status=SessionState.ATTACHED)
     discovery_task = type("Task", (), {
         "task_id": f"TASK_{uuid.uuid4().hex}", "task_type": TaskType.FRIDA_SCRIPT_EXECUTE,
@@ -77,7 +80,10 @@ def run_bound_navigation(tmp_path, *, session_updates=None, target_updates=None,
         "status": "AUTHORIZED",
         "session_id": session.session_id,
         "target": target,
-        "script_artifact": SimpleNamespace(metadata={"webview_instance_id": validated_webview_id}),
+        "script_artifact": SimpleNamespace(metadata={
+            "webview_instance_id": validated_webview_id,
+            "navigation_test_url": validated_url,
+        }),
     }
     validation_values.update(session_updates or {})
     response = SimpleNamespace(
@@ -89,12 +95,14 @@ def run_bound_navigation(tmp_path, *, session_updates=None, target_updates=None,
     active.get_status.return_value = response
     active.submit.return_value = response
     runner = WebViewTestRunner(tasks, sessions, tmp_path, active_validation=active)
+    constraints = {"observe_only": True, "allow_network": True}
+    constraints.update(constraint_updates or {})
     test_input = input_for(
         session,
         test_scope=[WebViewTestScope.DISCOVERY, WebViewTestScope.NAVIGATION],
-        test_constraints={"observe_only": True, "allow_network": True},
+        test_constraints=constraints,
         metadata={
-            "navigation_test_url": "https://runtime-planner.example",
+            "navigation_test_url": runner_url if runner_url is not None else validated_url,
             "active_validation_id": "VAL_" + "a" * 32,
         },
     )
@@ -142,6 +150,71 @@ def test_runner_blocks_validation_webview_missing_from_current_discovery(tmp_pat
     blocked = next(item for item in report.skipped_tests if item.test_name == "WEBVIEW_NAVIGATION_ACTIVE_TEST")
     assert blocked.status == "BLOCKED"
     assert "instance 999 is absent from the current Discovery result" in blocked.reason
+    assert wrong_observation.observation_id not in {item.observation_id for item in report.observations}
+
+
+def test_runner_blocks_active_validation_navigation_url_mismatch_before_submit(tmp_path):
+    report, active, wrong_observation = run_bound_navigation(
+        tmp_path,
+        validated_url="https://runtime-planner.example/approved",
+        runner_url="https://runtime-planner.example/current",
+    )
+    active.submit.assert_not_called()
+    blocked = next(item for item in report.skipped_tests if item.test_name == "WEBVIEW_NAVIGATION_ACTIVE_TEST")
+    assert blocked.status == "BLOCKED"
+    assert "Navigation URL does not match" in blocked.reason
+    assert wrong_observation.observation_id not in {item.observation_id for item in report.observations}
+
+
+@pytest.mark.parametrize("url", ["http://runtime-planner.example", "https://runtime-planner.example"])
+def test_runner_blocks_active_navigation_when_current_network_access_is_denied(tmp_path, url):
+    report, active, wrong_observation = run_bound_navigation(
+        tmp_path, validated_url=url, constraint_updates={"allow_network": False},
+    )
+    active.submit.assert_not_called()
+    blocked = next(item for item in report.skipped_tests if item.test_name == "WEBVIEW_NAVIGATION_ACTIVE_TEST")
+    assert blocked.status == "BLOCKED"
+    assert "current test constraints" in blocked.reason
+    assert "allow_network is false" in blocked.reason
+    assert wrong_observation.observation_id not in {item.observation_id for item in report.observations}
+
+
+def test_runner_blocks_active_navigation_when_current_file_access_is_denied(tmp_path):
+    report, active, wrong_observation = run_bound_navigation(
+        tmp_path,
+        validated_url="file:///data/local/tmp/navigation.html",
+        constraint_updates={"allow_file_reads": False},
+    )
+    active.submit.assert_not_called()
+    blocked = next(item for item in report.skipped_tests if item.test_name == "WEBVIEW_NAVIGATION_ACTIVE_TEST")
+    assert blocked.status == "BLOCKED"
+    assert "current test constraints" in blocked.reason
+    assert "allow_file_reads is false" in blocked.reason
+    assert wrong_observation.observation_id not in {item.observation_id for item in report.observations}
+
+
+@pytest.mark.parametrize("approved_url", [None, "", 42])
+def test_runner_blocks_missing_or_invalid_approved_navigation_url(tmp_path, approved_url):
+    report, active, wrong_observation = run_bound_navigation(
+        tmp_path,
+        validated_url=approved_url,
+        runner_url="https://runtime-planner.example",
+    )
+    active.submit.assert_not_called()
+    blocked = next(item for item in report.skipped_tests if item.test_name == "WEBVIEW_NAVIGATION_ACTIVE_TEST")
+    assert blocked.status == "BLOCKED"
+    assert "does not bind a valid Navigation URL" in blocked.reason
+    assert wrong_observation.observation_id not in {item.observation_id for item in report.observations}
+
+
+def test_runner_uses_existing_planner_rule_for_unsupported_navigation_scheme(tmp_path):
+    report, active, wrong_observation = run_bound_navigation(
+        tmp_path, validated_url="custom://runtime-planner.example",
+    )
+    active.submit.assert_not_called()
+    blocked = next(item for item in report.skipped_tests if item.test_name == "WEBVIEW_NAVIGATION_ACTIVE_TEST")
+    assert blocked.status == "BLOCKED"
+    assert "Custom scheme custom" in blocked.reason
     assert wrong_observation.observation_id not in {item.observation_id for item in report.observations}
 
 

@@ -388,7 +388,10 @@ def test_authorized_active_navigation_runner_waits_for_terminal_task(tmp_path):
         status=ActiveValidationStatus.AUTHORIZED,
         session_id=session.session_id,
         target=make_target(session),
-        script_artifact=SimpleNamespace(metadata={"webview_instance_id": 42}),
+        script_artifact=SimpleNamespace(metadata={
+            "webview_instance_id": 42,
+            "navigation_test_url": "https://runtime-planner.example",
+        }),
     )
     execution = ActiveExecutionResult(
         validation_id="VAL_" + "a" * 32,
@@ -507,7 +510,10 @@ def test_runner_does_not_use_nonterminal_active_navigation_observations(tmp_path
         status=ActiveValidationStatus.AUTHORIZED,
         session_id=session.session_id,
         target=make_target(session),
-        script_artifact=SimpleNamespace(metadata={"webview_instance_id": 42}),
+        script_artifact=SimpleNamespace(metadata={
+            "webview_instance_id": 42,
+            "navigation_test_url": "https://runtime-planner.example",
+        }),
     )
     response.execution = ActiveExecutionResult(
         validation_id="VAL_" + "a" * 32,

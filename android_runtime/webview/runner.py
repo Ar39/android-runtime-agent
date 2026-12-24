@@ -130,6 +130,23 @@ class WebViewTestRunner:
                 reasons.append(
                     f"Active Validation WebView instance {selected} is absent from the current Discovery result"
                 )
+        approved_url = validation.script_artifact.metadata.get("navigation_test_url")
+        current_url = test_input.metadata.get("navigation_test_url")
+        if not isinstance(approved_url, str) or not approved_url.strip():
+            reasons.append("Active Validation does not bind a valid Navigation URL")
+        elif not isinstance(current_url, str) or not current_url.strip():
+            reasons.append("The current WebView test does not provide a valid Navigation URL")
+        elif approved_url != current_url:
+            reasons.append("Active Validation Navigation URL does not match the current WebView test URL")
+        else:
+            constraint_reason = WebViewNavigationPlanner._constraint_reason(
+                current_url, test_input.test_constraints
+            )
+            if constraint_reason is not None:
+                reasons.append(
+                    "Active Validation Navigation URL violates the current test constraints: "
+                    + constraint_reason
+                )
         return "; ".join(reasons) if reasons else None
 
     def _execute_task(
