@@ -336,6 +336,19 @@
         "confidence": {
           "$ref": "#/$defs/FindingConfidence"
         },
+        "data_flow": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Data Flow"
+        },
         "evidence_refs": {
           "items": {
             "type": "string"

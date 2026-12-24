@@ -108,6 +108,21 @@ def test_intent_provenance_can_be_app_untrusted_input():
     assert finding.navigation_status.value == "EXTERNAL_LAUNCHED"
 
 
+def test_intent_data_uri_query_url_is_an_input_candidate_without_fixed_parameter_names():
+    from types import SimpleNamespace
+    event = SimpleNamespace(
+        data_uri=SimpleNamespace(
+            uri="insecureshop://com.insecureshop/web?destination=https%3A%2F%2Fexternal.example%2Fcanary&other=plain"
+        ),
+        extras=SimpleNamespace(items=[]),
+    )
+    candidates = FindingValidator._intent_input_urls(event)
+    match = next(item for item in candidates if item["source"] == "DATA_URI_QUERY:destination")
+    assert match["raw"] == "https://external.example/canary"
+    assert match["normalized"] == "https://external.example/canary"
+    assert all(item["raw"] != "plain" for item in candidates)
+
+
 def test_untrusted_loaded_navigation_is_confirmed_without_hook_only_claim():
     observations = [
         navigation_obs("webview_url_load", {

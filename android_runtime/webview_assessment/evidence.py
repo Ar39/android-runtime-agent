@@ -31,6 +31,8 @@ ANCHOR_METHODS = {
     "WebView.$init": "$init", "WebView.loadUrl": "loadUrl", "WebView.loadData": "loadData",
     "WebView.loadDataWithBaseURL": "loadDataWithBaseURL", "WebView.setWebViewClient": "setWebViewClient",
     "WebViewClient.shouldOverrideUrlLoading": "shouldOverrideUrlLoading",
+    "WebViewClient.onPageStarted": "onPageStarted",
+    "WebViewClient.onPageFinished": "onPageFinished",
 }
 NAVIGATION_METHODS = {
     "WebView.loadUrl": "loadUrl", "WebView.loadData": "loadData",
@@ -73,7 +75,9 @@ def verify_posture_execution(validation_path, task_path, evidence_path, source_p
     registered_source = Path(source_path).read_text()
     execution_source = Path(execution_path).read_text()
     artifact = validation["script_artifact"]
-    intent = validation["intent"]
+    intent = dict(validation["intent"])
+    if not intent.get("string_extras"):
+        intent.pop("string_extras", None)
     target = validation["target"]
     dispatch_id = intent["dispatch_id"]
     execution_id = evidence.get("execution_id")

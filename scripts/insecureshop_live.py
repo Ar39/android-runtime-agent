@@ -292,6 +292,7 @@ def live_response(service, session, record, response, target: InstalledAppTarget
         "hook_statuses": intent.hook_statuses,
         "webview_observations": [item.model_dump(mode="json") for item in intent.runtime_events if item.webview_instance_id or "WebView" in item.hook_name],
         "runtime_events": [item.model_dump(mode="json") for item in intent.runtime_events],
+        "findings": [item.model_dump(mode="json") for item in intent.findings],
         "evidence_chain_status": execution.evidence_chain_status.value,
         "evidence_refs": execution.evidence_refs,
         "observation_refs": execution.observation_refs,

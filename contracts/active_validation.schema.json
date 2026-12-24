@@ -603,6 +603,14 @@
           "title": "Resolver Required",
           "type": "boolean"
         },
+        "string_extras": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "maxProperties": 16,
+          "title": "String Extras",
+          "type": "object"
+        },
         "target_id": {
           "pattern": "^[a-f0-9]{64}$",
           "title": "Target Id",

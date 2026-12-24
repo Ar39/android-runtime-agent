@@ -160,6 +160,13 @@ def installed_case(request, client, runtime, monkeypatch):
                 activity_instance, hint = "activity-conflict", "AMBIGUOUS_ATTRIBUTION"
             elif scenario == "missing_time":
                 monotonic = None
+            observed_url = options.get("webview_url") or (
+                f"file:///data/user/0/{PACKAGE}/cache/phase3f2/{file_fixture['fixture_id']}/source/page.html"
+                if file_fixture and file_fixture["scenario"] not in {"CONTENT_URI", "FILE_ORIGIN"} else
+                "https://phase3f2.invalid" if file_fixture else binding["data_uri"] or "about:blank"
+            )
+            if options.get("webview_monotonic") is not None:
+                monotonic = options["webview_monotonic"]
             emit("webview_invocation", dispatch_id=None if before else binding["dispatch_id"],
                  webview_instance=f"wv-{index}", webview_instance_id=f"wv-{index}",
                  controlled_fixture_id=file_fixture["fixture_id"] if index == 1 and file_fixture is not None else None,
@@ -167,9 +174,19 @@ def installed_case(request, client, runtime, monkeypatch):
                  activity_instance_id=activity_instance, activity_lifecycle_state="RESUMED",
                  attribution_hint=hint, event_monotonic_ms=monotonic,
                  hook="WebView.loadUrl", method="loadUrl",
-                 observed_url=(f"file:///data/user/0/{PACKAGE}/cache/phase3f2/{file_fixture['fixture_id']}/source/page.html"
-                               if file_fixture and file_fixture["scenario"] not in {"CONTENT_URI", "FILE_ORIGIN"} else
-                               "https://phase3f2.invalid" if file_fixture else binding["data_uri"] or "about:blank"))
+                 observed_url=observed_url,
+                 call_stack="com.example.WebViewActivity.onCreate <- android.app.Activity.performCreate")
+            if options.get("navigation_callbacks") and not before:
+                common = dict(
+                    dispatch_id=binding["dispatch_id"], webview_instance=f"wv-{index}", webview_instance_id=f"wv-{index}",
+                    context_class=component, activity_class=activity_class, activity_instance_id=activity_instance,
+                    activity_lifecycle_state="RESUMED", attribution_hint=hint,
+                )
+                emit("webview_invocation", **common, event_monotonic_ms=monotonic + 1,
+                     hook="WebViewClient.onPageStarted", method="onPageStarted", observed_url=observed_url)
+                emit("webview_invocation", **common, event_monotonic_ms=monotonic + 2,
+                     hook="WebViewClient.onPageFinished", method="onPageFinished", observed_url=observed_url,
+                     current_url=options.get("current_url", observed_url))
         if options.get("webview_before_dispatch"):
             webview_event(before=True)
         if should_send:
@@ -181,10 +198,24 @@ def installed_case(request, client, runtime, monkeypatch):
             if options["receive"]:
                 instances = options.get("activity_instances", ["activity-1"])
                 for receive_index, instance in enumerate(instances):
+                    extras_by_instance = options.get("intent_extras_sequence", [])
+                    extra_values = (
+                        extras_by_instance[receive_index] if receive_index < len(extras_by_instance)
+                        else options.get("intent_extras", {})
+                    )
+                    extras = {
+                        "status": "COMPLETE", "total_count": len(extra_values), "truncated": False,
+                        "filtered": False, "reason": None,
+                        "items": [
+                            {"name": name, "value_type": "java.lang.String", "value": value,
+                             "value_available": True, "filtered": False, "truncated": False, "reason": None}
+                            for name, value in extra_values.items()
+                        ],
+                    }
                     emit("activity_received", dispatch_id=binding["dispatch_id"], component=component,
                          activity_instance_id=instance, activity_lifecycle_state="RESUMED",
                          event_monotonic_ms=1001 + receive_index, action=binding["action"], data_uri=binding["data_uri"],
-                         hook="Activity.onCreate", pid=PID)
+                         hook="Activity.onCreate", pid=PID, extras=extras)
             if options.get("posture") and options["webview"] and not options.get("webview_before_receive"):
                 webview_event()
                 property_values = {
@@ -836,3 +867,167 @@ def test_multiple_activity_instances_use_independent_received_boundaries(client,
         assert event["dispatch_id"] == receipt["dispatch_id"]
         assert event["received_monotonic_time"] == receipt["received_monotonic_time"]
         assert event["event_monotonic_ms"] > receipt["received_monotonic_time"]
+
+
+def external_navigation_findings(report):
+    return [
+        item for item in report["findings"]
+        if item["title"] == "External Intent Controls WebView Navigation"
+    ]
+
+
+@pytest.mark.parametrize("installed_case", [LINK], indirect=True)
+def test_external_deeplink_webview_navigation_generates_confirmed_finding(client, installed_case):
+    body, _, options, _, _ = installed_case
+    options["navigation_callbacks"] = True
+    validation = prepare(client, body)
+    submit(client, validation)
+    result = wait_validation(client, validation)
+    report = result["execution"]["intent"]
+    finding = next(item for item in external_navigation_findings(report) if item["validation_status"] == "CONFIRMED")
+    assert finding["finding_id"].startswith("FND_")
+    assert finding["navigation_source"] == "EXTERNAL_INTENT"
+    assert finding["untrusted_input"] is True
+    assert finding["navigation_status"] == "LOADED"
+    assert finding["data_flow"]["input_url"] == URI
+    assert finding["data_flow"]["final_url"] == URI
+    assert finding["data_flow"]["correlation_status"] == "EXTERNAL_INPUT_LOAD_CONFIRMED"
+    assert finding["data_flow"]["input_activity_instance_id"] == "activity-1"
+    assert finding["data_flow"]["call_stack"]
+    raw_refs = {item["evidence_ref"] for item in result["runtime_result"]["observations"]}
+    assert set(finding["evidence_refs"]) <= raw_refs
+    assert len(finding["evidence_refs"]) == 4
+
+
+@pytest.mark.parametrize("installed_case", [EXPLICIT], indirect=True)
+def test_external_intent_extra_url_generates_confirmed_finding(client, installed_case):
+    body, _, options, _, _ = installed_case
+    url = "https://external.example/path"
+    options["intent_extras"] = {"destination": url}
+    options["webview_url"] = url
+    options["navigation_callbacks"] = True
+    validation = prepare(client, body)
+    submit(client, validation)
+    report = wait_validation(client, validation)["execution"]["intent"]
+    finding = next(item for item in external_navigation_findings(report) if item["validation_status"] == "CONFIRMED")
+    assert finding["data_flow"]["input_url"] == url
+    assert finding["data_flow"]["input_url_source"] == "EXTRA:destination"
+    assert finding["data_flow"]["final_url"] == url
+
+
+@pytest.mark.parametrize("installed_case", [LINK], indirect=True)
+def test_app_internal_url_is_not_marked_as_external_intent(client, installed_case):
+    body, _, options, _, _ = installed_case
+    options["webview_url"] = "https://internal.example/path"
+    options["navigation_callbacks"] = True
+    validation = prepare(client, body)
+    submit(client, validation)
+    report = wait_validation(client, validation)["execution"]["intent"]
+    assert external_navigation_findings(report) == []
+
+
+@pytest.mark.parametrize("installed_case", [LINK], indirect=True)
+def test_same_url_on_another_activity_is_not_confirmed(client, installed_case):
+    body, _, options, _, _ = installed_case
+    options["webview_attribution"] = "other_activity"
+    options["navigation_callbacks"] = True
+    validation = prepare(client, body)
+    submit(client, validation)
+    report = wait_validation(client, validation)["execution"]["intent"]
+    findings = external_navigation_findings(report)
+    assert findings
+    assert all(item["validation_status"] == "INCONCLUSIVE" for item in findings)
+    assert all(item["navigation_source"] == "UNKNOWN" for item in findings)
+
+
+@pytest.mark.parametrize("installed_case", [EXPLICIT], indirect=True)
+def test_same_activity_latest_intent_prevents_stale_url_association(client, installed_case):
+    body, _, options, _, _ = installed_case
+    old_url = "https://external.example/old"
+    new_url = "https://external.example/new"
+    options["activity_instances"] = ["activity-1", "activity-1"]
+    options["intent_extras_sequence"] = [{"destination": old_url}, {"destination": new_url}]
+    options["webview_url"] = old_url
+    options["webview_monotonic"] = 1010
+    options["navigation_callbacks"] = True
+    validation = prepare(client, body)
+    submit(client, validation)
+    report = wait_validation(client, validation)["execution"]["intent"]
+    findings = external_navigation_findings(report)
+    assert findings
+    assert all(item["validation_status"] == "INCONCLUSIVE" for item in findings)
+    assert all(item["data_flow"]["correlation_status"] == "UNRELIABLE_ACTIVITY_OR_TEMPORAL_ASSOCIATION" for item in findings)
+
+
+@pytest.mark.parametrize("installed_case", [LINK], indirect=True)
+def test_missing_intent_receipt_does_not_fabricate_external_source(client, installed_case):
+    body, _, options, _, _ = installed_case
+    options["receive"] = False
+    options["navigation_callbacks"] = True
+    validation = prepare(client, body)
+    submit(client, validation)
+    report = wait_validation(client, validation)["execution"]["intent"]
+    assert external_navigation_findings(report) == []
+
+
+@pytest.mark.parametrize("installed_case", [LINK], indirect=True)
+def test_external_input_without_final_page_load_is_only_potential(client, installed_case):
+    body, _, _, _, _ = installed_case
+    validation = prepare(client, body)
+    submit(client, validation)
+    report = wait_validation(client, validation)["execution"]["intent"]
+    findings = external_navigation_findings(report)
+    assert findings
+    assert all(item["validation_status"] == "POTENTIAL" for item in findings)
+    assert all(item["navigation_status"] == "ATTEMPTED" for item in findings)
+    assert all(item["data_flow"]["final_url"] is None for item in findings)
+
+
+@pytest.mark.parametrize("installed_case", [LINK], indirect=True)
+def test_mismatched_final_current_url_is_not_confirmed(client, installed_case):
+    body, _, options, _, _ = installed_case
+    options["navigation_callbacks"] = True
+    options["current_url"] = "https://different.example/final"
+    validation = prepare(client, body)
+    submit(client, validation)
+    report = wait_validation(client, validation)["execution"]["intent"]
+    findings = external_navigation_findings(report)
+    assert findings
+    assert all(item["validation_status"] == "POTENTIAL" for item in findings)
+
+
+def test_approved_observation_string_extras_are_bound_and_dispatched(client, installed_case, runtime):
+    from android_runtime.active import delivery as active_delivery
+    from android_runtime.intents.candidate_models import IntentValidationInput
+
+    service = runtime[0]
+    body, _, _, _, _ = installed_case
+    context, candidate, plan = service.active_validation.intents.load_candidate_plan(
+        body["analysis_task_id"], body["candidate_id"], body["validation_plan_id"],
+    )
+    url = "https://external.example/from-observation"
+    observed_input = IntentValidationInput(
+        source="OBSERVATION",
+        observation_id="OBS_" + "a" * 32,
+        action=None,
+        categories=[],
+        data_uri={"uri": None, "scheme": None, "host": None, "path": None},
+        extras={
+            "status": "COMPLETE", "total_count": 1,
+            "items": [{
+                "name": "destination", "value_type": "java.lang.String", "value": url,
+                "value_available": True, "filtered": False, "truncated": False, "reason": None,
+            }],
+            "truncated": False, "filtered": False, "reason": None,
+        },
+    )
+    plan = plan.model_copy(update={"test_inputs": [observed_input]})
+    intent = active_delivery.binding(
+        context.definition.target, candidate, plan, "DSP_" + "d" * 32, "b" * 64,
+    )
+    assert intent.string_extras == {"destination": url}
+    script = active_delivery.source(
+        intent, "VAL_" + "d" * 32, "TASK_" + "d" * 32, context.definition.session_id,
+    )
+    assert 'value.putExtra(name, binding.string_extras[name])' in script
+    assert '"string_extras":{"destination":"https://external.example/from-observation"}' in script

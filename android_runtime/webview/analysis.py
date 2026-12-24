@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass, field
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlsplit, urlunsplit, urlparse
 
 from ..errors import sanitize_text
 from ..tasks.models import TaskObservation
@@ -587,6 +587,234 @@ class FindingValidator:
                 continue
             attempts[str(navigation_id)]["observations"].append(observation)
         return list(attempts.values())
+
+    @staticmethod
+    def _normalized_input_url(value) -> str | None:
+        if not isinstance(value, str) or not value.strip():
+            return None
+        try:
+            parsed = urlsplit(value.strip())
+            if not parsed.scheme:
+                return None
+            scheme = parsed.scheme.lower()
+            path = parsed.path
+            if scheme in {"http", "https"} and not path:
+                path = "/"
+            return urlunsplit((scheme, parsed.netloc.lower(), path, parsed.query, parsed.fragment))
+        except (TypeError, ValueError):
+            return None
+
+    @staticmethod
+    def _intent_input_urls(event) -> list[dict]:
+        candidates = []
+        seen = set()
+
+        def add(raw, source):
+            normalized = FindingValidator._normalized_input_url(raw)
+            if normalized is None or (raw, source) in seen:
+                return
+            seen.add((raw, source))
+            candidates.append({"raw": raw, "normalized": normalized, "source": source})
+
+        if event.data_uri is not None:
+            add(event.data_uri.uri, "DATA_URI")
+            if isinstance(event.data_uri.uri, str):
+                try:
+                    query = urlsplit(event.data_uri.uri).query
+                    for name, value in parse_qsl(query, keep_blank_values=True):
+                        add(value, f"DATA_URI_QUERY:{name}")
+                except (TypeError, ValueError):
+                    pass
+        extras = event.extras
+        if extras is not None:
+            for item in extras.items:
+                if item.value_available and isinstance(item.value, str):
+                    add(item.value, f"EXTRA:{item.name}")
+        return candidates
+
+    def intent_delivery_findings(self, report, observations: list[TaskObservation]) -> list[WebViewFinding]:
+        """Correlate governed Intent receipts with their attributed WebView events."""
+        observations_by_ref = {item.evidence_ref: item for item in observations if item.evidence_ref}
+        events_by_ref = {
+            ref: event for event in report.events for ref in event.evidence_refs
+        }
+        inputs = []
+        for receipt in report.runtime_events:
+            if receipt.hook_name not in {"Activity.onCreate", "Activity.onNewIntent"}:
+                continue
+            event = events_by_ref.get(receipt.evidence_ref)
+            if event is None:
+                continue
+            urls = self._intent_input_urls(event)
+            if urls:
+                inputs.append({"receipt": receipt, "event": event, "urls": urls})
+
+        findings = []
+        for load in report.runtime_events:
+            if load.hook_name != "WebView.loadUrl" or load.method_invocation != "loadUrl":
+                continue
+            load_url = self._normalized_input_url(load.observed_url)
+            if load_url is None:
+                continue
+            matching_inputs = [
+                item for item in inputs
+                if any(candidate["normalized"] == load_url for candidate in item["urls"])
+            ]
+            if not matching_inputs:
+                continue
+
+            prior_inputs = [
+                item for item in inputs
+                if item["receipt"].dispatch_id == load.dispatch_id
+                and item["receipt"].activity_instance_id is not None
+                and item["receipt"].activity_instance_id == load.activity_instance_id
+                and item["receipt"].received_monotonic_time is not None
+                and load.event_monotonic_ms is not None
+                and item["receipt"].received_monotonic_time < load.event_monotonic_ms
+                and (load.event_timestamp is None or item["receipt"].event_timestamp is None
+                     or item["receipt"].event_timestamp <= load.event_timestamp)
+            ]
+            latest_input = max(
+                prior_inputs,
+                key=lambda item: item["receipt"].received_monotonic_time,
+                default=None,
+            )
+            associated = bool(
+                latest_input is not None
+                and latest_input in matching_inputs
+                and load.attribution == "TARGET_ACTIVITY_OBSERVED"
+                and load.received_monotonic_time == latest_input["receipt"].received_monotonic_time
+            )
+            selected_input = latest_input if associated else max(
+                matching_inputs,
+                key=lambda item: item["receipt"].received_monotonic_time or -1,
+            )
+            selected_url = next(
+                candidate for candidate in selected_input["urls"]
+                if candidate["normalized"] == load_url
+            )
+
+            final_event = None
+            started_event = None
+            if associated:
+                finished = [
+                    event for event in report.runtime_events
+                    if event.hook_name == "WebViewClient.onPageFinished"
+                    and event.attribution == "TARGET_ACTIVITY_OBSERVED"
+                    and event.dispatch_id == load.dispatch_id
+                    and event.webview_instance_id == load.webview_instance_id
+                    and event.activity_instance_id == load.activity_instance_id
+                    and event.event_monotonic_ms is not None
+                    and event.event_monotonic_ms > load.event_monotonic_ms
+                    and self._normalized_input_url(event.observed_url) == load_url
+                    and self._normalized_input_url(event.current_url) == load_url
+                ]
+                final_event = min(finished, key=lambda event: event.event_monotonic_ms, default=None)
+                started = [
+                    event for event in report.runtime_events
+                    if event.hook_name == "WebViewClient.onPageStarted"
+                    and event.dispatch_id == load.dispatch_id
+                    and event.webview_instance_id == load.webview_instance_id
+                    and event.activity_instance_id == load.activity_instance_id
+                    and event.event_monotonic_ms is not None
+                    and event.event_monotonic_ms > load.event_monotonic_ms
+                    and self._normalized_input_url(event.observed_url) == load_url
+                ]
+                started_event = min(started, key=lambda event: event.event_monotonic_ms, default=None)
+
+            status = (
+                FindingValidationStatus.CONFIRMED if final_event is not None
+                else FindingValidationStatus.POTENTIAL if associated
+                else FindingValidationStatus.INCONCLUSIVE
+            )
+            receipt = selected_input["receipt"]
+            evidence_events = [receipt, load]
+            if started_event is not None:
+                evidence_events.append(started_event)
+            if final_event is not None:
+                evidence_events.append(final_event)
+            evidence_observations = [
+                observations_by_ref[event.evidence_ref]
+                for event in evidence_events if event.evidence_ref in observations_by_ref
+            ]
+            required_refs = {receipt.evidence_ref, load.evidence_ref}
+            if not required_refs.issubset({item.evidence_ref for item in evidence_observations}):
+                continue
+            final_url = final_event.current_url if final_event is not None else None
+            correlation_status = (
+                "EXTERNAL_INPUT_LOAD_CONFIRMED" if final_event is not None
+                else "EXTERNAL_INPUT_REACHED_LOAD_URL" if associated
+                else "UNRELIABLE_ACTIVITY_OR_TEMPORAL_ASSOCIATION"
+            )
+            data_flow = {
+                "input_source": "EXTERNAL_INTENT",
+                "input_activity": receipt.activity_class,
+                "input_activity_instance_id": receipt.activity_instance_id,
+                "input_url": selected_url["raw"],
+                "input_url_source": selected_url["source"],
+                "normalized_input_url": selected_url["normalized"],
+                "load_url": load.observed_url,
+                "normalized_load_url": load_url,
+                "final_url": final_url,
+                "correlation_status": correlation_status,
+                "dispatch_id": load.dispatch_id,
+                "session_id": selected_input["event"].session_id,
+                "task_id": selected_input["event"].task_id,
+                "execution_id": load.evidence_ref.split("/")[2],
+                "intent_received_monotonic_ms": receipt.received_monotonic_time,
+                "load_monotonic_ms": load.event_monotonic_ms,
+                "call_stack": load.call_stack,
+                "harness_trigger": "ACTIVE_VALIDATION_DISPATCH",
+                "harness_input": False,
+                "input_observation_ref": receipt.evidence_ref,
+                "load_observation_ref": load.evidence_ref,
+                "page_started_observation_ref": started_event.evidence_ref if started_event else None,
+                "page_finished_observation_ref": final_event.evidence_ref if final_event else None,
+            }
+            limitations = []
+            if status == FindingValidationStatus.POTENTIAL:
+                limitations.append("No matching onPageFinished and final current_url evidence was observed")
+            elif status == FindingValidationStatus.INCONCLUSIVE:
+                limitations.append("URL equality is not sufficient without the same Activity, Dispatch, latest-input boundary, and temporal order")
+            fingerprint = hashlib.sha256(
+                f"external-intent-webview|{load.dispatch_id}|{load.evidence_ref}|{status.value}".encode()
+            ).hexdigest()[:24]
+            findings.append(WebViewFinding(
+                finding_id=f"FND_{fingerprint}",
+                title="External Intent Controls WebView Navigation",
+                category="WEBVIEW_NAVIGATION",
+                severity=(
+                    FindingSeverity.HIGH if status == FindingValidationStatus.CONFIRMED
+                    else FindingSeverity.MEDIUM if status == FindingValidationStatus.POTENTIAL
+                    else FindingSeverity.LOW
+                ),
+                confidence=(
+                    FindingConfidence.HIGH if status == FindingValidationStatus.CONFIRMED
+                    else FindingConfidence.MEDIUM if status == FindingValidationStatus.POTENTIAL
+                    else FindingConfidence.LOW
+                ),
+                affected_component=receipt.activity_class or load.activity_class or report.package_name,
+                package_name=evidence_observations[0].target.package_name,
+                process_name=evidence_observations[0].target.process_name,
+                evidence_refs=list(dict.fromkeys(item.evidence_ref for item in evidence_observations)),
+                observation_refs=list(dict.fromkeys(item.observation_id for item in evidence_observations)),
+                root_cause=(
+                    f"External Intent input {selected_url['raw']} reached WebView.loadUrl on the same receiving Activity"
+                    + (" and the final loaded URL was confirmed" if final_event is not None else "")
+                ),
+                impact="An external Intent can influence the URL loaded by the target WebView" if associated else "URL equality was observed, but external control cannot be established reliably",
+                validation_status=status,
+                remediation="Validate external Intent data and extras before using them as WebView navigation targets",
+                limitations=limitations,
+                page_url=final_url or load.observed_url,
+                webview_instance_id=load.webview_instance_id,
+                navigation_status="LOADED" if final_event is not None else "ATTEMPTED" if associated else "UNKNOWN",
+                navigation_source="EXTERNAL_INTENT" if associated else "UNKNOWN",
+                untrusted_input=True if associated else None,
+                data_flow=data_flow,
+                uncertain_facts=[] if associated else limitations,
+            ))
+        return findings
 
     @staticmethod
     def _navigation_result(group: dict) -> dict:

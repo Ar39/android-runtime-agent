@@ -201,6 +201,7 @@ class WebViewFinding(ContractModel):
     navigation_source: str | None = Field(default=None, max_length=300)
     untrusted_input: bool | None = None
     external_navigation: dict[str, Any] | None = None
+    data_flow: dict[str, Any] | None = None
     uncertain_facts: list[str] = Field(default_factory=list)
 
 

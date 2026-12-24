@@ -15,6 +15,7 @@ from ..models import ContractModel, utc_now
 from ..scripts.models import ScriptExecutionStatus, compute_script_hash
 from ..tasks.models import TaskResult, TaskStatus, TaskTarget
 from ..validation import validate_package_name, validate_process_name, validate_serial, validate_session_id
+from ..webview.models import WebViewFinding
 
 ValidationId = Annotated[str, Field(pattern=r"^VAL_[a-f0-9]{32}$")]
 AuthorizationId = Annotated[str, Field(pattern=r"^AUT_[a-f0-9]{32}$")]
@@ -99,6 +100,7 @@ class IntentBinding(ContractModel):
     action: str | None = Field(default=None, max_length=255)
     categories: tuple[str, ...] = Field(default_factory=tuple, max_length=16)
     data_uri: str | None = Field(default=None, max_length=4096)
+    string_extras: dict[str, str] = Field(default_factory=dict, max_length=16)
     mime_type: None = None
     intent_type: Literal["EXPLICIT_ACTIVITY", "DEEP_LINK"]
     resolver_required: bool = False
@@ -142,6 +144,16 @@ class IntentBinding(ContractModel):
             raise ValueError("Intent URI contains control characters")
         return self
 
+    @field_validator("string_extras")
+    @classmethod
+    def _string_extras_valid(cls, value):
+        for name, item in value.items():
+            if not name or len(name) > 255 or not isinstance(item, str) or len(item) > 4096:
+                raise ValueError("Intent string extras must be bounded name/value pairs")
+            if any(ord(char) < 32 for char in name + item):
+                raise ValueError("Intent string extras cannot contain control characters")
+        return value
+
 
 class ActivityDispatchReceipt(ContractModel):
     dispatch_id: str = Field(pattern=r"^DSP_[a-f0-9]{32}$")
@@ -167,6 +179,8 @@ class RuntimeObservationEvidence(ContractModel):
     hook_status: Literal["INVOKED", "UNAVAILABLE", "FAILED"]
     method_invocation: str | None = Field(default=None, max_length=255)
     observed_url: str | None = Field(default=None, max_length=4096)
+    current_url: str | None = Field(default=None, max_length=4096)
+    call_stack: str | None = Field(default=None, max_length=8192)
     timestamp: datetime
     event_timestamp: datetime | None = None
     event_monotonic_ms: int | None = Field(default=None, ge=0)
@@ -193,6 +207,7 @@ class IntentDispatchObservation(IntentBinding):
     events: list[IntentObservationPayload] = Field(default_factory=list, max_length=16)
     runtime_events: list[RuntimeObservationEvidence] = Field(default_factory=list, max_length=64)
     activity_receipts: list[ActivityDispatchReceipt] = Field(default_factory=list, max_length=16)
+    findings: list[WebViewFinding] = Field(default_factory=list, max_length=32)
     capability: Literal["INTENT_DELIVERY_PROBE"] = "INTENT_DELIVERY_PROBE"
     dispatch_status: Literal["PREPARED", "AUTHORIZED", "SUBMITTED", "SENT", "BLOCKED", "FAILED", "TIMEOUT", "CANCELLED"]
     observation_status: Literal["INSUFFICIENT_EVIDENCE", "RECEIVED", "PROCESSING", "HANDLED"] = "INSUFFICIENT_EVIDENCE"

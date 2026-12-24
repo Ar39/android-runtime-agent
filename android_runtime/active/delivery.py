@@ -47,6 +47,23 @@ def binding(
             "Only a complete discovered installed-app Candidate and governed observation Plan are supported",
             http_status=403,
         )
+    string_extras = {}
+    for test_input in plan.test_inputs:
+        snapshot = test_input.extras
+        if snapshot is None:
+            continue
+        for item in snapshot.items:
+            if not item.value_available or item.value_type not in {"java.lang.String", "string"}:
+                continue
+            if not isinstance(item.value, str):
+                continue
+            if item.name in string_extras and string_extras[item.name] != item.value:
+                raise RuntimeEngineError(
+                    "ACTIVE_INTENT_BLOCKED",
+                    "Approved Intent string extras are inconsistent across the persisted Validation Plan",
+                    http_status=403,
+                )
+            string_extras[item.name] = item.value
     inputs = [candidate.model_dump(mode="json"), plan.model_dump(mode="json")]
     return IntentBinding(
         candidate_id=candidate.candidate_id,
@@ -61,6 +78,7 @@ def binding(
         action=route.action,
         categories=route.categories,
         data_uri=route.data_uri,
+        string_extras=string_extras,
         intent_type=route.kind,
         resolver_required=route.kind == "DEEP_LINK",
         apk_sha256=installed_hash,
@@ -68,11 +86,15 @@ def binding(
 
 
 def envelope(intent: IntentBinding, validation_id: str, task_id: str, session_id: str, file_access_fixture=None) -> dict:
+    binding_document = intent.model_dump(mode="json")
+    if not intent.string_extras:
+        # Preserve the established v1 binding shape when no extras are bound.
+        binding_document.pop("string_extras", None)
     result = {
         "validation_id": validation_id,
         "task_id": task_id,
         "session_id": session_id,
-        **intent.model_dump(mode="json"),
+        **binding_document,
     }
     if file_access_fixture is not None:
         result["file_access_fixture"] = file_access_fixture.model_dump(mode="json")
@@ -82,7 +104,7 @@ def envelope(intent: IntentBinding, validation_id: str, task_id: str, session_id
 
 def source(intent: IntentBinding, validation_id: str, task_id: str, session_id: str, file_access_fixture=None) -> str:
     document = canonical_json(envelope(intent, validation_id, task_id, session_id, file_access_fixture))
-    return "'use strict';\nconst binding = " + document + ";\n" + r"""Java.performNow(function () {
+    script = "'use strict';\nconst binding = " + document + ";\n" + r"""Java.performNow(function () {
   const app = Java.use('android.app.ActivityThread').currentApplication();
   if (!app || String(app.getPackageName()) !== binding.package_name || Process.id !== binding.process_id) {
     throw Error('Installed-app Target or process identity changed');
@@ -132,6 +154,29 @@ def source(intent: IntentBinding, validation_id: str, task_id: str, session_id: 
     return String(value.getAction()) === String(binding.action)
       && String(value.getDataString()) === String(binding.data_uri);
   }
+  function stringExtras(value) {
+    const result = {status:'COMPLETE', total_count:0, items:[]};
+    try {
+      const extras = value.getExtras();
+      if (extras === null) return result;
+      const keys = extras.keySet().toArray();
+      result.total_count = keys.length;
+      for (let index = 0; index < keys.length && index < 16; index += 1) {
+        const name = String(keys[index]);
+        try {
+          const extra = value.getStringExtra(name);
+          if (extra !== null) result.items.push({
+            name:name, value_type:'java.lang.String', value:String(extra), value_available:true
+          });
+        } catch (_) { result.status = 'PARTIAL'; }
+      }
+      if (keys.length > 16) result.status = 'PARTIAL';
+    } catch (error) {
+      result.status = 'UNAVAILABLE';
+      result.reason = String(error);
+    }
+    return result;
+  }
   function trackActivity(receiver, lifecycle) {
     const component = String(receiver.getClass().getName());
     if (component !== binding.component) return null;
@@ -152,6 +197,7 @@ def source(intent: IntentBinding, validation_id: str, task_id: str, session_id: 
       event_monotonic_ms: monotonicNow(),
       action: value.getAction(),
       data_uri: value.getDataString(),
+      extras: stringExtras(value),
       hook: hook,
       pid: Process.id
     });
@@ -313,7 +359,7 @@ def source(intent: IntentBinding, validation_id: str, task_id: str, session_id: 
       ownerConflict = previous !== undefined && previous !== owner;
       if (previous === undefined) webViewOwners[webviewId] = owner;
     }
-    emit('webview_invocation', {
+    const event = {
       dispatch_id: dispatchMonotonicMs === null ? null : binding.dispatch_id,
       webview_instance: webviewId,
       webview_instance_id: webviewId,
@@ -327,7 +373,18 @@ def source(intent: IntentBinding, validation_id: str, task_id: str, session_id: 
       hook: hook,
       method: method,
       observed_url: url === undefined || url === null ? null : String(url)
-    });
+    };
+    if (hook === 'WebViewClient.onPageFinished') {
+      try { event.current_url = String(view.getUrl()); } catch (_) { event.current_url = null; }
+    }
+    if (hook === 'WebView.loadUrl') {
+      try {
+        const frames = Java.use('java.lang.Thread').currentThread().getStackTrace();
+        event.call_stack = '';
+        for (let index = 0; index < frames.length && index < 12; index += 1) event.call_stack += String(frames[index]) + ' <- ';
+      } catch (_) {}
+    }
+    emit('webview_invocation', event);
     try {
       if (fileFixture === null || hook !== 'WebView.$init') {
         collectPosture(view, details, webviewId, ownerConflict);
@@ -675,6 +732,22 @@ def source(intent: IntentBinding, validation_id: str, task_id: str, session_id: 
         };
       });
     });
+    ['onPageStarted', 'onPageFinished'].forEach(function (callback) {
+      optionalHook('WebViewClient.' + callback, function () {
+        const Client = Java.use('android.webkit.WebViewClient');
+        Client[callback].overloads.forEach(function (overload) {
+          overload.implementation = function () {
+            const args = arguments;
+            const result = overload.apply(this, args);
+            try {
+              const url = args.length > 1 && args[1] !== null ? String(args[1]) : null;
+              webviewEvent(args.length ? args[0] : null, 'WebViewClient.' + callback, callback, url);
+            } catch (_) {}
+            return result;
+          };
+        });
+      });
+    });
   }
 
   installActivityHooks();
@@ -686,6 +759,7 @@ def source(intent: IntentBinding, validation_id: str, task_id: str, session_id: 
   if (binding.action !== null) value.setAction(binding.action);
   binding.categories.forEach(function (category) { value.addCategory(category); });
   if (binding.data_uri !== null) value.setData(Uri.parse(binding.data_uri));
+  Object.keys(binding.string_extras || {}).forEach(function (name) { value.putExtra(name, binding.string_extras[name]); });
   value.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK.value);
 
   let resolverMatched = false;
@@ -737,6 +811,9 @@ def source(intent: IntentBinding, validation_id: str, task_id: str, session_id: 
     }
   }, 50);
 });"""
+    # Leading JavaScript indentation has no runtime semantics.  Keep the
+    # registered Artifact bounded without changing Hooks or policy limits.
+    return "\n".join(line.lstrip() for line in script.splitlines())
 
 
 def summary(record: ActiveValidation) -> IntentDispatchObservation:
@@ -941,11 +1018,12 @@ def read_events(
             report.dispatch_status = "SENT"
             report.dispatched_at = message.timestamp
         elif kind == "activity_received" and report.dispatch_started_at:
-            allowed = common | {
+            required = common | {
                 "dispatch_id", "component", "action", "data_uri", "hook", "pid",
                 "activity_instance_id", "activity_lifecycle_state", "event_monotonic_ms",
             }
-            if set(payload) != allowed:
+            allowed = required | {"extras"}
+            if not required.issubset(payload) or not set(payload).issubset(allowed):
                 return False
             if (payload["dispatch_id"] != record.intent.dispatch_id
                     or payload["component"] != record.intent.component
@@ -971,11 +1049,8 @@ def read_events(
                     received_monotonic_time=payload["event_monotonic_ms"],
                 )
                 key = (payload["dispatch_id"], instance)
-                if key not in activity_receipts:
-                    activity_receipts[key] = receipt
-                    report.activity_receipts.append(receipt)
-                else:
-                    receipt = activity_receipts[key]
+                activity_receipts[key] = receipt
+                report.activity_receipts.append(receipt)
             normalized = IntentObservationPayload(
                 task_id=record.runtime_task_id,
                 session_id=record.session_id,
@@ -993,7 +1068,7 @@ def read_events(
                     "host": record.intent.data_uri.split("://", 1)[1].split("/", 1)[0] if "://" in record.intent.data_uri else None,
                     "path": "/" + record.intent.data_uri.split("://", 1)[1].split("/", 1)[1] if "://" in record.intent.data_uri and "/" in record.intent.data_uri.split("://", 1)[1] else None,
                 } if record.intent.data_uri else None,
-                extras={"status": "UNAVAILABLE", "total_count": 0, "items": []},
+                extras=payload.get("extras", {"status": "UNAVAILABLE", "total_count": None, "items": []}),
                 observation_source="frida_activity_hook",
                 hook_name=payload["hook"],
                 runtime_behavior="RECEIVED",
@@ -1001,6 +1076,13 @@ def read_events(
                 evidence_refs=[ref],
                 confidence="HIGH",
             )
+            actual_extras = {
+                item.get("name"): item.get("value")
+                for item in payload.get("extras", {}).get("items", [])
+                if isinstance(item, dict) and item.get("value_available") is True
+            }
+            if any(actual_extras.get(name) != value for name, value in record.intent.string_extras.items()):
+                return False
             report.events.append(normalized)
             report.observed_at = message.timestamp
             report.received_at = report.received_at or message.timestamp
@@ -1032,6 +1114,7 @@ def read_events(
                 "dispatch_id", "hook", "observed_url", "event_monotonic_ms",
                 "activity_class", "activity_instance_id", "activity_lifecycle_state",
                 "context_class", "attribution_hint", "webview_instance_id", "controlled_fixture_id",
+                "current_url", "call_stack",
             }
             if kind == "webview_invocation":
                 allowed |= {"webview_instance", "method"}
@@ -1052,6 +1135,12 @@ def read_events(
                 return False
             url = payload.get("observed_url")
             if url is not None and (not isinstance(url, str) or len(url) > 4096):
+                return False
+            current_url = payload.get("current_url")
+            if current_url is not None and (not isinstance(current_url, str) or len(current_url) > 4096):
+                return False
+            call_stack = payload.get("call_stack")
+            if call_stack is not None and (not isinstance(call_stack, str) or len(call_stack) > 8192):
                 return False
             if kind == "webview_invocation" and not isinstance(payload.get("webview_instance"), str):
                 return False
@@ -1221,6 +1310,8 @@ def read_events(
             hook_status="INVOKED",
             method_invocation=method,
             observed_url=url,
+            current_url=payload.get("current_url"),
+            call_stack=payload.get("call_stack"),
             timestamp=message.timestamp,
             event_timestamp=message.timestamp,
             event_monotonic_ms=payload.get("event_monotonic_ms"),
@@ -1236,4 +1327,6 @@ def read_events(
         refs.append(ref)
     if record.intent.intent_type == "DEEP_LINK" and not resolver_seen:
         return False
+    from ..webview.analysis import FindingValidator
+    report.findings.extend(FindingValidator().intent_delivery_findings(report, result.observations))
     return complete and hooks_seen

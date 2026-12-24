@@ -1040,6 +1040,27 @@
       "title": "FindingConfidence",
       "type": "string"
     },
+    "FindingSeverity": {
+      "enum": [
+        "CRITICAL",
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+        "INFO"
+      ],
+      "title": "FindingSeverity",
+      "type": "string"
+    },
+    "FindingValidationStatus": {
+      "enum": [
+        "CONFIRMED",
+        "POTENTIAL",
+        "NOT_REPRODUCED",
+        "INCONCLUSIVE"
+      ],
+      "title": "FindingValidationStatus",
+      "type": "string"
+    },
     "IntentBinding": {
       "additionalProperties": false,
       "properties": {
@@ -1138,6 +1159,14 @@
           "default": false,
           "title": "Resolver Required",
           "type": "boolean"
+        },
+        "string_extras": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "maxProperties": 16,
+          "title": "String Extras",
+          "type": "object"
         },
         "target_id": {
           "pattern": "^[a-f0-9]{64}$",
@@ -1371,6 +1400,14 @@
           "title": "Events",
           "type": "array"
         },
+        "findings": {
+          "items": {
+            "$ref": "#/$defs/WebViewFinding"
+          },
+          "maxItems": 32,
+          "title": "Findings",
+          "type": "array"
+        },
         "handled_at": {
           "anyOf": [
             {
@@ -1522,6 +1559,14 @@
           "maxItems": 64,
           "title": "Runtime Events",
           "type": "array"
+        },
+        "string_extras": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "maxProperties": 16,
+          "title": "String Extras",
+          "type": "object"
         },
         "target_id": {
           "pattern": "^[a-f0-9]{64}$",
@@ -1992,6 +2037,20 @@
       "title": "IntentUriSnapshot",
       "type": "object"
     },
+    "NavigationOutcome": {
+      "enum": [
+        "ATTEMPTED",
+        "ALLOWED",
+        "APP_HANDLED",
+        "LOADED",
+        "LOAD_FAILED",
+        "EXTERNAL_START_ACCEPTED",
+        "EXTERNAL_LAUNCHED",
+        "UNKNOWN"
+      ],
+      "title": "NavigationOutcome",
+      "type": "string"
+    },
     "RuntimeObservationEvidence": {
       "additionalProperties": false,
       "properties": {
@@ -2069,6 +2128,19 @@
           "title": "Attribution Reason",
           "type": "string"
         },
+        "call_stack": {
+          "anyOf": [
+            {
+              "maxLength": 8192,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Call Stack"
+        },
         "context_class": {
           "anyOf": [
             {
@@ -2081,6 +2153,19 @@
           ],
           "default": null,
           "title": "Context Class"
+        },
+        "current_url": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Current Url"
         },
         "detail": {
           "anyOf": [
@@ -2531,6 +2616,268 @@
       ],
       "title": "TaskType",
       "type": "string"
+    },
+    "WebViewFinding": {
+      "additionalProperties": false,
+      "properties": {
+        "affected_component": {
+          "title": "Affected Component",
+          "type": "string"
+        },
+        "category": {
+          "title": "Category",
+          "type": "string"
+        },
+        "confidence": {
+          "$ref": "#/$defs/FindingConfidence"
+        },
+        "data_flow": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Data Flow"
+        },
+        "evidence_refs": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "external_navigation": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "External Navigation"
+        },
+        "finding_id": {
+          "pattern": "^FND_[a-f0-9]{24}$",
+          "title": "Finding Id",
+          "type": "string"
+        },
+        "impact": {
+          "title": "Impact",
+          "type": "string"
+        },
+        "limitations": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Limitations",
+          "type": "array"
+        },
+        "navigation_id": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Navigation Id"
+        },
+        "navigation_source": {
+          "anyOf": [
+            {
+              "maxLength": 300,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Navigation Source"
+        },
+        "navigation_status": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NavigationOutcome"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "observation_refs": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Observation Refs",
+          "type": "array"
+        },
+        "observed_result": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Observed Result"
+        },
+        "package_name": {
+          "title": "Package Name",
+          "type": "string"
+        },
+        "page_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Page Url"
+        },
+        "process_name": {
+          "title": "Process Name",
+          "type": "string"
+        },
+        "remediation": {
+          "title": "Remediation",
+          "type": "string"
+        },
+        "renderer_pid": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Renderer Pid"
+        },
+        "resource_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resource Type"
+        },
+        "resource_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resource Url"
+        },
+        "root_cause": {
+          "title": "Root Cause",
+          "type": "string"
+        },
+        "severity": {
+          "$ref": "#/$defs/FindingSeverity"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "uncertain_facts": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Uncertain Facts",
+          "type": "array"
+        },
+        "untrusted_input": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Untrusted Input"
+        },
+        "validation_status": {
+          "$ref": "#/$defs/FindingValidationStatus"
+        },
+        "webview_configuration": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Webview Configuration"
+        },
+        "webview_instance_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Webview Instance Id"
+        }
+      },
+      "required": [
+        "finding_id",
+        "title",
+        "category",
+        "severity",
+        "confidence",
+        "affected_component",
+        "package_name",
+        "process_name",
+        "evidence_refs",
+        "observation_refs",
+        "root_cause",
+        "impact",
+        "validation_status",
+        "remediation"
+      ],
+      "title": "WebViewFinding",
+      "type": "object"
     }
   },
   "$id": "https://local.android-runtime/contracts/active_validation_response.schema.json",

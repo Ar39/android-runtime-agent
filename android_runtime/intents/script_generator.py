@@ -234,7 +234,13 @@ function intentSnapshot(intent, depth) {
     extras: extras,
     target_component: component.name,
     intent_target_package: component.package_name,
-    limitations: [component.reason, extras.reason].filter(function (item) { return item !== null && item !== undefined; })
+    limitations: [
+      component.reason, extras.reason,
+      action.error ? "getAction: " + action.error : null,
+      categories.error ? "getCategories: " + categories.error : null,
+      flags.error ? "getFlags: " + flags.error : null,
+      mimeType.error ? "getType: " + mimeType.error : null
+    ].filter(function (item) { return item !== null && item !== undefined; })
   };
 }
 function callerSnapshot(receiver) {
@@ -255,7 +261,15 @@ function activityIntentField(activity) {
 var internalDepth = 0;
 function currentIntent(activity) {
   internalDepth++;
-  try { return activityIntentField(activity); } finally { internalDepth--; }
+  try {
+    var field = activityIntentField(activity);
+    if (field.status === "CONFIRMED" && field.value !== null) {
+      var probe = safeCall(function () { return field.value.getAction(); });
+      if (probe.status === "CONFIRMED") return field.value;
+    }
+    var current = safeCall(function () { return activity.getIntent(); });
+    return current.status === "CONFIRMED" ? current.value : null;
+  } finally { internalDepth--; }
 }
 function emitIntent(eventType, stage, receiver, intent, hookName, behavior, completed, exception, source) {
   if (intent === null || intent === undefined) return;
