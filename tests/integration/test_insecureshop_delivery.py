@@ -1031,3 +1031,61 @@ def test_approved_observation_string_extras_are_bound_and_dispatched(client, ins
     )
     assert 'value.putExtra(name, binding.string_extras[name])' in script
     assert '"string_extras":{"destination":"https://external.example/from-observation"}' in script
+
+
+@pytest.mark.parametrize("installed_case", [LINK], indirect=True)
+def test_multiple_webviews_keep_navigation_callbacks_instance_scoped(client, installed_case):
+    body, _, options, _, _ = installed_case
+    options["multiple_webviews"] = True
+    options["navigation_callbacks"] = True
+    validation = prepare(client, body)
+    submit(client, validation)
+    report = wait_validation(client, validation)["execution"]["intent"]
+    findings = [
+        item for item in external_navigation_findings(report)
+        if item["validation_status"] == "CONFIRMED"
+    ]
+    assert len(findings) == 2
+    assert {item["webview_instance_id"] for item in findings} == {"wv-1", "wv-2"}
+    events_by_ref = {item["evidence_ref"]: item for item in report["runtime_events"]}
+    for finding in findings:
+        flow = finding["data_flow"]
+        assert events_by_ref[flow["load_observation_ref"]]["webview_instance_id"] == finding["webview_instance_id"]
+        assert events_by_ref[flow["page_started_observation_ref"]]["webview_instance_id"] == finding["webview_instance_id"]
+        assert events_by_ref[flow["page_finished_observation_ref"]]["webview_instance_id"] == finding["webview_instance_id"]
+
+
+@pytest.mark.parametrize("installed_case", [LINK], indirect=True)
+def test_later_navigation_on_same_webview_cannot_reuse_its_callback(client, installed_case):
+    from android_runtime.active.models import IntentDispatchObservation
+    from android_runtime.tasks.models import TaskObservation
+    from android_runtime.webview.analysis import FindingValidator
+
+    body, _, options, _, _ = installed_case
+    options["navigation_callbacks"] = True
+    validation = prepare(client, body)
+    submit(client, validation)
+    result = wait_validation(client, validation)
+    report = IntentDispatchObservation.model_validate(result["execution"]["intent"])
+    observations = [TaskObservation.model_validate(item) for item in result["runtime_result"]["observations"]]
+    original_load = next(
+        item for item in report.runtime_events
+        if item.hook_name == "WebView.loadUrl" and item.webview_instance_id == "wv-1"
+    )
+    intervening = original_load.model_copy(
+        deep=True,
+        update={
+            "observed_url": "https://different.example/intervening",
+            "current_url": None,
+            "event_monotonic_ms": original_load.event_monotonic_ms + 1,
+            "evidence_ref": original_load.evidence_ref.rsplit("/", 1)[0] + "/99",
+        },
+    )
+    report.runtime_events.insert(report.runtime_events.index(original_load) + 1, intervening)
+    findings = FindingValidator().intent_delivery_findings(report, observations)
+    original = next(
+        item for item in findings
+        if item.data_flow["load_observation_ref"] == original_load.evidence_ref
+    )
+    assert original.validation_status.value == "POTENTIAL"
+    assert original.data_flow["page_finished_observation_ref"] is None

@@ -697,6 +697,23 @@ class FindingValidator:
             final_event = None
             started_event = None
             if associated:
+                intervening_loads = [
+                    other for other in report.runtime_events
+                    if other is not load
+                    and other.hook_name == "WebView.loadUrl"
+                    and other.dispatch_id == load.dispatch_id
+                    and other.webview_instance_id == load.webview_instance_id
+                    and other.activity_instance_id == load.activity_instance_id
+                    and other.event_monotonic_ms is not None
+                    and other.event_monotonic_ms > load.event_monotonic_ms
+                ]
+
+                def callback_is_uninterrupted(event):
+                    return not any(
+                        other.event_monotonic_ms < event.event_monotonic_ms
+                        for other in intervening_loads
+                    )
+
                 finished = [
                     event for event in report.runtime_events
                     if event.hook_name == "WebViewClient.onPageFinished"
@@ -708,17 +725,20 @@ class FindingValidator:
                     and event.event_monotonic_ms > load.event_monotonic_ms
                     and self._normalized_input_url(event.observed_url) == load_url
                     and self._normalized_input_url(event.current_url) == load_url
+                    and callback_is_uninterrupted(event)
                 ]
                 final_event = min(finished, key=lambda event: event.event_monotonic_ms, default=None)
                 started = [
                     event for event in report.runtime_events
                     if event.hook_name == "WebViewClient.onPageStarted"
+                    and event.attribution == "TARGET_ACTIVITY_OBSERVED"
                     and event.dispatch_id == load.dispatch_id
                     and event.webview_instance_id == load.webview_instance_id
                     and event.activity_instance_id == load.activity_instance_id
                     and event.event_monotonic_ms is not None
                     and event.event_monotonic_ms > load.event_monotonic_ms
                     and self._normalized_input_url(event.observed_url) == load_url
+                    and callback_is_uninterrupted(event)
                 ]
                 started_event = min(started, key=lambda event: event.event_monotonic_ms, default=None)
 
