@@ -158,7 +158,10 @@ def source(intent: IntentBinding, validation_id: str, task_id: str, session_id: 
     const result = {status:'COMPLETE', total_count:0, items:[]};
     try {
       const extras = value.getExtras();
-      if (extras === null) return result;
+      if (extras === null) {
+        if (Object.keys(binding.string_extras || {}).length > 0) result.status = 'PARTIAL';
+        return result;
+      }
       const keys = Array.from(new Set(extras.keySet().toArray().map(String)));
       const bound = Object.keys(binding.string_extras || {});
       const ordered = bound.concat(keys.filter(function (name) { return !bound.includes(name); }));

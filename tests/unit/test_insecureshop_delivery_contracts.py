@@ -49,7 +49,7 @@ const binding = {{string_extras: {json.dumps(bound)}}};
 {function_source}
 const keys = {json.dumps(keys)};
 const values = {json.dumps(values)};
-const bundle = {{keySet: function () {{ return {{toArray: function () {{ return keys; }}}}; }}}};
+const bundle = keys === null ? null : {{keySet: function () {{ return {{toArray: function () {{ return keys; }}}}; }}}};
 const intent = {{
   getExtras: function () {{ return bundle; }},
   getStringExtra(name) {{
@@ -92,6 +92,16 @@ def test_non_string_bound_extra_is_not_an_available_url_input():
     assert result["status"] == "PARTIAL"
     assert [item["name"] for item in result["items"]] == ["ordinary"]
     assert all(item.get("value_available") is not True for item in result["items"] if item["name"] == "target")
+
+
+def test_empty_bundle_with_bound_string_extra_is_partial():
+    result = evaluate_string_extras(None, {}, {"target": "https://external.example/missing"})
+    assert result == {"status": "PARTIAL", "total_count": 0, "items": []}
+
+
+def test_empty_bundle_without_bound_string_extra_remains_complete():
+    result = evaluate_string_extras(None, {}, {})
+    assert result == {"status": "COMPLETE", "total_count": 0, "items": []}
 
 
 def test_discovered_route_contract_and_implicit_source():
