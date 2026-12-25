@@ -159,10 +159,12 @@ def source(intent: IntentBinding, validation_id: str, task_id: str, session_id: 
     try {
       const extras = value.getExtras();
       if (extras === null) return result;
-      const keys = extras.keySet().toArray();
+      const keys = Array.from(new Set(extras.keySet().toArray().map(String)));
+      const bound = Object.keys(binding.string_extras || {});
+      const ordered = bound.concat(keys.filter(function (name) { return !bound.includes(name); }));
       result.total_count = keys.length;
-      for (let index = 0; index < keys.length && index < 16; index += 1) {
-        const name = String(keys[index]);
+      for (let index = 0; index < ordered.length && index < 16; index += 1) {
+        const name = ordered[index];
         try {
           const extra = value.getStringExtra(name);
           if (extra !== null) result.items.push({
@@ -170,7 +172,7 @@ def source(intent: IntentBinding, validation_id: str, task_id: str, session_id: 
           });
         } catch (_) { result.status = 'PARTIAL'; }
       }
-      if (keys.length > 16) result.status = 'PARTIAL';
+      if (ordered.length > 16 || bound.some(function (name) { return !keys.includes(name); })) result.status = 'PARTIAL';
     } catch (error) {
       result.status = 'UNAVAILABLE';
       result.reason = String(error);

@@ -1,4 +1,5 @@
 import json
+import subprocess
 from unittest.mock import Mock
 
 import jsonschema
@@ -27,6 +28,70 @@ def binding(**changes):
     )
     data.update(changes)
     return IntentBinding(**data)
+
+
+def evaluate_string_extras(keys, values, bound):
+    script = source(binding(), "VAL_" + "a" * 32, "TASK_" + "b" * 32, "SES_" + "c" * 32)
+    start = script.index("function stringExtras(value) {")
+    depth = 0
+    end = None
+    for index in range(script.index("{", start), len(script)):
+        if script[index] == "{":
+            depth += 1
+        elif script[index] == "}":
+            depth -= 1
+            if depth == 0:
+                end = index + 1
+                break
+    function_source = script[start:end]
+    harness = f"""
+const binding = {{string_extras: {json.dumps(bound)}}};
+{function_source}
+const keys = {json.dumps(keys)};
+const values = {json.dumps(values)};
+const bundle = {{keySet: function () {{ return {{toArray: function () {{ return keys; }}}}; }}}};
+const intent = {{
+  getExtras: function () {{ return bundle; }},
+  getStringExtra(name) {{
+    if (!Object.hasOwn(values, name)) return null;
+    if (typeof values[name] !== 'string') throw new TypeError('not a string');
+    return values[name];
+  }}
+}};
+console.log(JSON.stringify(stringExtras(intent)));
+"""
+    completed = subprocess.run(["node", "-e", harness], capture_output=True, text=True, check=True, timeout=10)
+    return json.loads(completed.stdout)
+
+
+def test_bound_string_extra_is_prioritized_and_partial_when_others_are_truncated():
+    keys = [f"ordinary-{index:02}" for index in range(20)] + ["target"]
+    values = {name: f"value-{name}" for name in keys}
+    values["target"] = "https://external.example/target"
+    result = evaluate_string_extras(keys, values, {"target": values["target"]})
+    assert result["items"][0]["name"] == "target"
+    assert result["items"][0]["value"] == values["target"]
+    assert result["total_count"] == 21
+    assert result["status"] == "PARTIAL"
+    assert len(result["items"]) == 16
+
+
+def test_missing_bound_string_extra_is_not_fabricated():
+    keys = [f"ordinary-{index}" for index in range(18)]
+    values = {name: name for name in keys}
+    result = evaluate_string_extras(keys, values, {"target": "https://external.example/missing"})
+    assert result["status"] == "PARTIAL"
+    assert all(item["name"] != "target" for item in result["items"])
+
+
+def test_non_string_bound_extra_is_not_an_available_url_input():
+    result = evaluate_string_extras(
+        ["ordinary", "target"], {"ordinary": "safe", "target": {"url": "https://external.example"}},
+        {"target": "https://external.example/not-a-string"},
+    )
+    assert result["status"] == "PARTIAL"
+    assert [item["name"] for item in result["items"]] == ["ordinary"]
+    assert all(item.get("value_available") is not True for item in result["items"] if item["name"] == "target")
 
 
 def test_discovered_route_contract_and_implicit_source():

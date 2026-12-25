@@ -889,6 +889,7 @@ def test_external_deeplink_webview_navigation_generates_confirmed_finding(client
     assert finding["navigation_source"] == "EXTERNAL_INTENT"
     assert finding["untrusted_input"] is True
     assert finding["navigation_status"] == "LOADED"
+    assert finding["severity"] == "LOW"
     assert finding["data_flow"]["input_url"] == URI
     assert finding["data_flow"]["final_url"] == URI
     assert finding["data_flow"]["correlation_status"] == "EXTERNAL_INPUT_LOAD_CONFIRMED"
@@ -900,9 +901,12 @@ def test_external_deeplink_webview_navigation_generates_confirmed_finding(client
 
 
 @pytest.mark.parametrize("installed_case", [EXPLICIT], indirect=True)
-def test_external_intent_extra_url_generates_confirmed_finding(client, installed_case):
+@pytest.mark.parametrize("url,expected_severity", [
+    ("https://external.example/path", "LOW"),
+    ("javascript:externalNavigation", "MEDIUM"),
+])
+def test_external_intent_extra_url_generates_confirmed_finding(client, installed_case, url, expected_severity):
     body, _, options, _, _ = installed_case
-    url = "https://external.example/path"
     options["intent_extras"] = {"destination": url}
     options["webview_url"] = url
     options["navigation_callbacks"] = True
@@ -913,6 +917,9 @@ def test_external_intent_extra_url_generates_confirmed_finding(client, installed
     assert finding["data_flow"]["input_url"] == url
     assert finding["data_flow"]["input_url_source"] == "EXTRA:destination"
     assert finding["data_flow"]["final_url"] == url
+    assert finding["severity"] == expected_severity
+    assert finding["validation_status"] == "CONFIRMED"
+    assert finding["evidence_refs"]
 
 
 @pytest.mark.parametrize("installed_case", [LINK], indirect=True)
@@ -994,6 +1001,37 @@ def test_mismatched_final_current_url_is_not_confirmed(client, installed_case):
     findings = external_navigation_findings(report)
     assert findings
     assert all(item["validation_status"] == "POTENTIAL" for item in findings)
+
+
+@pytest.mark.parametrize("installed_case", [EXPLICIT], indirect=True)
+def test_potential_external_navigation_severity_uses_scheme_impact(client, installed_case):
+    body, _, options, _, _ = installed_case
+    url = "javascript:externalNavigation"
+    options["intent_extras"] = {"destination": url}
+    options["webview_url"] = url
+    validation = prepare(client, body)
+    submit(client, validation)
+    report = wait_validation(client, validation)["execution"]["intent"]
+    finding = next(item for item in external_navigation_findings(report) if item["validation_status"] == "POTENTIAL")
+    assert finding["severity"] == "MEDIUM"
+    assert finding["evidence_refs"]
+
+
+@pytest.mark.parametrize("installed_case", [EXPLICIT], indirect=True)
+def test_inconclusive_external_navigation_severity_uses_scheme_impact(client, installed_case):
+    body, _, options, _, _ = installed_case
+    url = "javascript:externalNavigation"
+    options["intent_extras"] = {"destination": url}
+    options["webview_url"] = url
+    options["webview_attribution"] = "other_activity"
+    options["navigation_callbacks"] = True
+    validation = prepare(client, body)
+    submit(client, validation)
+    report = wait_validation(client, validation)["execution"]["intent"]
+    finding = next(item for item in external_navigation_findings(report) if item["validation_status"] == "INCONCLUSIVE")
+    assert finding["severity"] == "MEDIUM"
+    assert finding["navigation_source"] == "UNKNOWN"
+    assert finding["evidence_refs"]
 
 
 def test_approved_observation_string_extras_are_bound_and_dispatched(client, installed_case, runtime):

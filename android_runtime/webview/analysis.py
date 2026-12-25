@@ -799,15 +799,17 @@ class FindingValidator:
             fingerprint = hashlib.sha256(
                 f"external-intent-webview|{load.dispatch_id}|{load.evidence_ref}|{status.value}".encode()
             ).hexdigest()[:24]
+            navigation_scheme = urlparse(load.observed_url or "").scheme.lower()
+            severity = (
+                FindingSeverity.MEDIUM
+                if navigation_scheme in {"javascript", "data", "file", "content", "intent", "adb"}
+                else FindingSeverity.LOW
+            )
             findings.append(WebViewFinding(
                 finding_id=f"FND_{fingerprint}",
                 title="External Intent Controls WebView Navigation",
                 category="WEBVIEW_NAVIGATION",
-                severity=(
-                    FindingSeverity.HIGH if status == FindingValidationStatus.CONFIRMED
-                    else FindingSeverity.MEDIUM if status == FindingValidationStatus.POTENTIAL
-                    else FindingSeverity.LOW
-                ),
+                severity=severity,
                 confidence=(
                     FindingConfidence.HIGH if status == FindingValidationStatus.CONFIRMED
                     else FindingConfidence.MEDIUM if status == FindingValidationStatus.POTENTIAL
